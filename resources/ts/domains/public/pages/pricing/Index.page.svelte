@@ -191,8 +191,8 @@
         <div class="hero-assurances">
           <Assurances
             items={[
-              { lead: 'No', text: 'per-member charge' },
-              { lead: 'No', text: 'trial to expire' },
+              { lead: 'Free', text: 'forever tier' },
+              { lead: 'No', text: 'credit card' },
             ]}
           />
         </div>
@@ -343,7 +343,7 @@
   <ClosingCta
     heading="Start with free. It stays useful."
     body="Document what you did, ask the people who were there to confirm it, and share a record anyone can check."
-    meta={['No per-member charge', 'No trial to expire', 'Verification never capped']}
+    meta={['Free forever tier', 'No credit card']}
   />
 </main>
 

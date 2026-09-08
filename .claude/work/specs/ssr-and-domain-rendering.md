@@ -85,7 +85,7 @@ That subgroup is only half of what a form needs. `HandlePublicInertiaRequests` s
 ## Client-side safety
 
 The mobile menu is the one piece of apex navigation that needs JavaScript. Below `md`
-the header's links collapse into a Bits UI Dialog, so with scripting off, or in the
+the header's links collapse into a Bits UI Collapsible, so with scripting off, or in the
 window before hydration, the hamburger does nothing. Crawlers are unaffected: the desktop
 links are in the server-rendered HTML and only hidden by CSS. Human visitors are not left
 stranded either, because the footer carries the same destinations and needs no script.

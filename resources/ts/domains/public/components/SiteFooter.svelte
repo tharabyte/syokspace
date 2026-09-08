@@ -1,6 +1,16 @@
 <script lang="ts">
   import { Logo } from '$components/layout/logo';
 
+  const columns = [
+    {
+      heading: 'Product',
+      links: [
+        { label: 'How it works', href: '/how-it-works' },
+        { label: 'For organizations', href: '/for-organizations' },
+        { label: 'Pricing', href: '/pricing' },
+      ],
+    },
+  ];
 </script>
 
 <footer class="footer">
@@ -17,26 +27,22 @@
         </p>
       </div>
 
-      <div class="column">
-        <h2>Product</h2>
-        <ul>
-          <li><a href="/#how-it-works">How verification works</a></li>
-          <li><a href="/pricing">Pricing</a></li>
-        </ul>
-      </div>
-
-      <div class="column">
-        <h2>For organizations</h2>
-        <ul>
-          <li><a href="/for-organizations">Why syoksheet</a></li>
-          <li><a href="/pricing#organizations">Organization plans</a></li>
-        </ul>
+      <div class="columns">
+        {#each columns as column (column.heading)}
+          <div class="column">
+            <h2>{column.heading}</h2>
+            <ul>
+              {#each column.links as link (link.href)}
+                <li><a href={link.href}>{link.label}</a></li>
+              {/each}
+            </ul>
+          </div>
+        {/each}
       </div>
     </div>
 
     <div class="bottom">
       <span class="meta">© 2026 syoksheet Sdn Bhd</span>
-      <a class="meta" href="/.well-known/security.txt">security.txt</a>
     </div>
   </div>
 </footer>
@@ -58,15 +64,26 @@
   }
 
   .top {
-    display: grid;
-    grid-template-columns: 1fr;
+    display: flex;
+    flex-direction: column;
     gap: var(--space-8);
     margin-block-end: clamp(36px, 5vw, 56px);
 
     @include bp.at-least('md') {
-      grid-template-columns: 2fr 1fr 1fr;
+      flex-direction: row;
       gap: clamp(28px, 4vw, 48px);
+      justify-content: space-between;
     }
+  }
+
+  .brand-block {
+    max-inline-size: 46ch;
+  }
+
+  .columns {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-8) clamp(32px, 5vw, 64px);
   }
 
   .brand {
@@ -105,12 +122,9 @@
   .column a {
     color: var(--color-on-inverse-hover);
     text-decoration: none;
+    transition: color var(--duration-fast) var(--ease-fade);
 
     @include marketing.marketing-small;
-  }
-
-  .column a {
-    transition: color var(--duration-fast) var(--ease-fade);
   }
 
   .column a:hover {
@@ -118,23 +132,13 @@
   }
 
   .bottom {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-4) var(--space-6);
-    align-items: center;
-    justify-content: space-between;
     padding-block-start: var(--space-6);
     border-block-start: 1px solid color-mix(in srgb, var(--color-on-inverse-muted) 26%, transparent);
   }
 
   .meta {
     color: var(--color-on-inverse-muted);
-    text-decoration: none;
 
     @include marketing.marketing-meta;
-  }
-
-  a.meta:hover {
-    color: var(--color-on-inverse);
   }
 </style>

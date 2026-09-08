@@ -64,7 +64,7 @@
     {
       label: '02 · Verify',
       heading: 'Confirmed by the company that employed you.',
-      body: 'An organization proves it owns its domain with a single DNS record. From then on its people can confirm work done there, and peers can confirm too. Every verification is traceable, revocable, and never capped by plan.',
+      body: 'An organization proves it owns its domain with a single DNS record. From then on its people can confirm work done there, and peers can confirm too. Every verification records who vouched and when, and is never capped by plan.',
       placeholder: 'Screenshot: verification requests',
     },
     {
@@ -146,7 +146,7 @@
     </ol>
   </Band>
 
-  <Band id="how-it-works">
+  <Band>
       <SectionHead
         number="01"
         kicker="How verification works"
@@ -168,6 +168,8 @@
           </li>
         {/each}
       </ol>
+
+      <a class="more" href="/how-it-works">See how verification works in full</a>
   </Band>
 
   <Band tone="sunken">
@@ -231,23 +233,23 @@
         number="05"
         kicker="Pricing"
         heading="Free to add to the record. Paid to pull value out."
-        subheading="Writing achievements, requesting verification and holding a public wall are never capped or charged. Analytics, exports, talent search and API access are what people pay for."
+        subheading="Writing achievements, requesting verification and holding a public wall are never charged. Analytics, exports, talent search and API access are what people pay for."
       />
       <div class="teasers">
         <div class="teaser">
           <span class="audience">For individuals</span>
           <dl>
-            <div><dt>Free<small>Unlimited achievements and verification</small></dt><dd>$0</dd></div>
-            <div><dt>Pro<small>Attachments, analytics, PDF export</small></dt><dd>$10 / mo</dd></div>
+            <div><dt>Free</dt><dd>Unlimited achievements and verification</dd></div>
+            <div><dt>Pro</dt><dd>Attachments, analytics, PDF export</dd></div>
           </dl>
           <a class="more" href="/pricing#individuals">Compare individual plans</a>
         </div>
         <div class="teaser">
           <span class="audience">For organizations</span>
           <dl>
-            <div><dt>Free<small>Verification, wall, 3 job postings</small></dt><dd>$0</dd></div>
-            <div><dt>Growth<small>Talent search, analytics, branding</small></dt><dd>$39 / mo</dd></div>
-            <div><dt>Business<small>API, webhooks, SSO</small></dt><dd>$99 / mo</dd></div>
+            <div><dt>Free</dt><dd>Verification, wall and job postings</dd></div>
+            <div><dt>Growth</dt><dd>Talent search, analytics, branding</dd></div>
+            <div><dt>Business</dt><dd>API, webhooks, SSO</dd></div>
           </dl>
           <a class="more" href="/pricing#organizations">Compare organization plans</a>
         </div>
@@ -261,7 +263,7 @@
   <ClosingCta
     heading="Start the record before you need it."
     body="Write the work down while you still remember the numbers, and get it confirmed by the people who were in the room."
-    meta={['Free forever tier', 'No credit card', 'Verification never capped']}
+    meta={['Free forever tier', 'No credit card']}
   />
 </main>
 
@@ -507,11 +509,8 @@
 
   .wall-visual,
   .teasers {
-    margin-block-start: clamp(40px, 5vw, 56px);
-  }
-
-  .teasers {
     display: grid;
+    margin-block-start: clamp(40px, 5vw, 56px);
     grid-template-columns: 1fr;
     gap: var(--space-4);
 
@@ -541,10 +540,6 @@
   }
 
   .teaser dl > div {
-    display: flex;
-    gap: var(--space-4);
-    align-items: baseline;
-    justify-content: space-between;
     padding-block-end: var(--space-3);
     border-block-end: 1px solid var(--color-border-subtle);
   }
@@ -553,20 +548,19 @@
     @include marketing.marketing-h4;
   }
 
-  .teaser dt small {
-    display: block;
+  .teaser dd {
+    margin-block-start: var(--space-2);
     color: var(--color-text-secondary);
 
     @include marketing.marketing-small;
   }
 
-  .teaser dd {
-    flex-shrink: 0;
-
-    @include marketing.marketing-meta;
+  .steps + .more {
+    margin-block-start: var(--space-6);
   }
 
   .more {
+    display: inline-block;
     color: var(--color-action);
     font-weight: 500;
     text-decoration: none;

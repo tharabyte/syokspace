@@ -74,6 +74,15 @@ it('serves the organizations page on the apex', function () {
 });
 
 /**
+ * The how-it-works page is linked from the homepage steps and the site footer.
+ */
+it('serves the how it works page on the apex', function () {
+    $this->get('https://'.Domain::Public->host().'/how-it-works')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->component('how-it-works/Index'));
+});
+
+/**
  * Apex responses are cached at the edge, and a session cookie stops that.
  */
 it('serves the pricing page without a cookie', function () {
@@ -89,6 +98,7 @@ it('serves the pricing page without a cookie', function () {
 it('does not serve marketing pages on any other host', function (Domain $domain) {
     $this->get('https://'.$domain->host().'/pricing')->assertNotFound();
     $this->get('https://'.$domain->host().'/for-organizations')->assertNotFound();
+    $this->get('https://'.$domain->host().'/how-it-works')->assertNotFound();
 })->with([
     'app' => Domain::App,
     'admin' => Domain::Admin,

@@ -32,7 +32,7 @@
   const hiring = [
     {
       heading: 'Post roles',
-      body: 'Publish openings that appear in a public, indexed directory. Three at a time on Free, unlimited on paid plans.',
+      body: 'Publish openings that appear in a public, indexed directory. Free covers a working set of open roles, and paid plans lift the ceiling.',
       placeholder: 'Screenshot: publishing a role',
     },
     {
@@ -48,9 +48,9 @@
   ];
 
   const plans = [
-    { tier: 'Free', price: '$0', body: 'Verification, your wall, and three active roles.' },
-    { tier: 'Growth', price: '$39 / mo', body: 'Talent search, analytics and custom branding.' },
-    { tier: 'Business', price: '$99 / mo', body: 'Jobs Push API, webhooks and single sign-on.' },
+    { tier: 'Free', body: 'Verification, your wall and job postings.' },
+    { tier: 'Growth', body: 'Talent search, analytics and custom branding.' },
+    { tier: 'Business', body: 'Jobs Push API, webhooks and single sign-on.' },
   ];
 </script>
 
@@ -93,8 +93,8 @@
         <div class="hero-assurances">
           <Assurances
             items={[
-              { lead: 'Never', text: 'charged per member' },
-              { lead: 'Free', text: 'verification, at any size' },
+              { lead: 'Free', text: 'forever tier' },
+              { lead: 'No', text: 'credit card' },
             ]}
           />
         </div>
@@ -134,7 +134,7 @@
       number="02"
       kicker="Verify your domain"
       heading="One DNS record, then your confirmations carry your name."
-      subheading="Verification is free on every plan, including Free, and it is never capped. It is the part of this that makes everything else worth anything."
+      subheading="Verification is free on every plan, including Free, and it is never capped by plan. It is the part of this that makes everything else worth anything."
     />
 
     <ol class="steps">
@@ -201,8 +201,8 @@
     <dl class="plans">
       {#each plans as plan (plan.tier)}
         <div>
-          <dt>{plan.tier}<small>{plan.body}</small></dt>
-          <dd>{plan.price}</dd>
+          <dt>{plan.tier}</dt>
+          <dd>{plan.body}</dd>
         </div>
       {/each}
     </dl>
@@ -214,7 +214,7 @@
     heading="Confirm the work your people did."
     body="Verify your domain, confirm what your team achieved, and let that record do the hiring argument for you."
     action={{ label: 'Create an organization', href: '/signup' }}
-    meta={['No per-member charge', 'Verification never capped', 'No trial to expire']}
+    meta={['Free forever tier', 'No credit card']}
   />
 </main>
 
@@ -377,19 +377,11 @@
     @include marketing.marketing-h4;
   }
 
-  .plans dt small {
-    display: block;
+  .plans dd {
     margin-block-start: var(--space-2);
     color: var(--color-text-secondary);
 
     @include marketing.marketing-small;
-  }
-
-  .plans dd {
-    margin-block-start: var(--space-4);
-    color: var(--color-text-muted);
-
-    @include marketing.marketing-meta;
   }
 
   .more {

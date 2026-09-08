@@ -1,9 +1,16 @@
 <script lang="ts">
   import { Button } from '$components/actions/button';
+  import { ButtonGroup } from '$components/actions/button-group';
   import { Badge } from '$components/data/badge';
-  import { ClosingCta, SiteFooter, SiteHeader } from '../../components';
-  import ImageSlot from './ImageSlot.svelte';
-  import SectionHead from './SectionHead.svelte';
+  import {
+    Assurances,
+    Band,
+    ClosingCta,
+    ImageSlot,
+    SectionHead,
+    SiteFooter,
+    SiteHeader,
+  } from '../../components';
 
   const premise = [
     {
@@ -29,7 +36,7 @@
       stage: 'Draft',
       heading: 'You write it down',
       body: 'Describe the work, the outcome and the dates. Add private context only your verifiers see.',
-      placeholder: 'Screenshot: writing a brag',
+      placeholder: 'Screenshot: writing an achievement',
     },
     {
       number: '2',
@@ -42,8 +49,8 @@
       number: '3',
       stage: 'Confirmed',
       heading: 'It earns a checkmark',
-      body: 'Confirmed brags show who vouched and when. Unverified ones stay visible, and clearly marked.',
-      placeholder: 'Screenshot: a verified brag',
+      body: 'Confirmed achievements show who vouched and when. Unverified ones stay visible, and clearly marked.',
+      placeholder: 'Screenshot: a verified achievement',
     },
   ];
 
@@ -52,7 +59,7 @@
       label: '01 · Document',
       heading: 'Every achievement in one tight card.',
       body: 'Title, organization, dates, impact and the skills it exercised. Attach the deck, the dashboard or the commit range as evidence, and keep private context for your verifiers off the public page.',
-      placeholder: 'Screenshot: the brag composer',
+      placeholder: 'Screenshot: the achievement composer',
     },
     {
       label: '02 · Verify',
@@ -63,7 +70,7 @@
     {
       label: '03 · Share',
       heading: 'One link instead of a list of bullet points.',
-      body: 'Publish a clean wall at syoksheet.com/you, or export a recruiter-ready PDF with the verification trail attached. Pin your strongest brags, keep drafts private, and see what people actually read.',
+      body: 'Publish a clean wall at syoksheet.com/you, or export a recruiter-ready PDF with the verification trail attached. Pin your strongest achievements, keep drafts private, and see what people actually read.',
       placeholder: 'Screenshot: a public wall',
     },
   ];
@@ -98,40 +105,48 @@
 <main>
   <section class="hero">
     <div class="container">
-      <h1>Your career, <em>verified.</em></h1>
-      <p class="intro">
-        syoksheet is the record of your work that hiring managers can actually check.
-        Document what you did, and let the people who were there confirm it.
-      </p>
-      <div class="hero-actions">
-        <Button variant="primary" size="lg" href="/signup">Get started for free</Button>
+      <div class="hero-copy">
+        <h1>Your career, <em>verified.</em></h1>
+        <p class="intro">
+          syoksheet is the record of your work that hiring managers can actually check.
+          Document what you did, and let the people who were there confirm it.
+        </p>
+        <div class="hero-actions">
+          <ButtonGroup>
+            <Button variant="primary" size="lg" href="/signup">Get started for free</Button>
+            <Button variant="secondary" size="lg" href="mailto:support@syoksheet.com">
+              Talk to sales
+            </Button>
+          </ButtonGroup>
+        </div>
+        <div class="hero-assurances">
+          <Assurances
+            items={[
+              { lead: 'Free', text: 'forever tier' },
+              { lead: 'No', text: 'credit card' },
+            ]}
+          />
+        </div>
       </div>
-      <ul class="hero-reassurance">
-        <li><b>Free</b> forever tier</li>
-        <li><b>No</b> credit card</li>
-      </ul>
       <div class="hero-visual">
         <ImageSlot label="Hero: a verified achievement on a public wall" ratio="16 / 9" />
       </div>
     </div>
   </section>
 
-  <section class="premise">
-    <div class="container">
-      <ol class="premise-grid">
+  <Band>
+    <ol class="premise-grid">
         {#each premise as cell (cell.number)}
           <li>
             <span class="number">{cell.number}</span>
             <h2>{cell.heading}</h2>
             <p>{cell.body}</p>
           </li>
-        {/each}
-      </ol>
-    </div>
-  </section>
+      {/each}
+    </ol>
+  </Band>
 
-  <section class="band" id="how-it-works">
-    <div class="container">
+  <Band id="how-it-works">
       <SectionHead
         number="01"
         kicker="How verification works"
@@ -153,12 +168,10 @@
           </li>
         {/each}
       </ol>
-    </div>
-  </section>
+  </Band>
 
-  <section class="band sunken">
-    <div class="container">
-      <SectionHead
+  <Band tone="sunken">
+    <SectionHead
         number="02"
         kicker="What you get"
         heading="A headline says you did it. syoksheet shows who agrees."
@@ -176,11 +189,9 @@
           </div>
         {/each}
       </div>
-    </div>
-  </section>
+  </Band>
 
-  <section class="organizations" id="for-organizations">
-    <div class="container">
+  <Band id="for-organizations">
       <SectionHead
         number="03"
         kicker="For organizations"
@@ -201,12 +212,10 @@
           See what organizations get
         </Button>
       </div>
-    </div>
-  </section>
+  </Band>
 
-  <section class="band sunken">
-    <div class="container">
-      <SectionHead
+  <Band tone="sunken">
+    <SectionHead
         number="04"
         kicker="The public wall"
         heading="This is what a hiring manager opens."
@@ -215,11 +224,9 @@
       <div class="wall-visual">
         <ImageSlot label="Screenshot: a public syoksheet wall" ratio="16 / 10" />
       </div>
-    </div>
-  </section>
+  </Band>
 
-  <section class="band">
-    <div class="container">
+  <Band>
       <SectionHead
         number="05"
         kicker="Pricing"
@@ -249,8 +256,7 @@
         No per-member charge and no per-verification fee. Building the record is always
         free. You pay only to get more out of it.
       </p>
-    </div>
-  </section>
+  </Band>
 
   <ClosingCta
     heading="Start the record before you need it."
@@ -270,15 +276,6 @@
     max-inline-size: calc(var(--layout-content-wide) + var(--layout-gutter) * 2);
     margin-inline: auto;
     padding-inline: var(--layout-gutter);
-  }
-
-  .band {
-    padding-block: clamp(64px, 9vw, 112px);
-  }
-
-  .band.sunken {
-    border-block: 1px solid var(--color-border);
-    background: var(--color-surface-sunken);
   }
 
   /* ---------- hero ---------- */
@@ -310,32 +307,17 @@
   }
 
   .hero-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-3);
     margin-block-start: var(--space-8);
   }
 
-  .hero-reassurance,
+  .hero-assurances {
+    margin-block-start: var(--space-6);
+  }
+
   .organization-grid,
   .premise-grid,
   .steps {
     list-style: none;
-  }
-
-  .hero-reassurance {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2) var(--space-5);
-    margin-block-start: var(--space-6);
-    color: var(--color-text-muted);
-
-    @include marketing.marketing-meta;
-  }
-
-  .hero-reassurance b {
-    color: var(--color-text);
-    font-weight: 500;
   }
 
   .hero-visual {
@@ -343,11 +325,6 @@
   }
 
   /* ---------- premise ---------- */
-
-  .premise {
-    padding-block: clamp(48px, 6vw, 72px);
-    border-block: 1px solid var(--color-border);
-  }
 
   .premise-grid {
     display: grid;
@@ -493,11 +470,6 @@
   }
 
   /* ---------- organizations ---------- */
-
-  .organizations {
-    padding-block: clamp(64px, 9vw, 112px);
-    border-block: 1px solid var(--color-border);
-  }
 
   .organization-grid {
     display: grid;

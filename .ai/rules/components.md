@@ -46,7 +46,7 @@ A component that needs the breakpoint mixin imports it by relative path: `@use '
 
 Do not replace this with a bare `@use 'breakpoints'` plus a Vite `css.preprocessorOptions.scss.loadPaths` entry. That reads better but resolves only where the tooling is configured: every editor then needs its own equivalent setting, JetBrains through Mark Directory as Resources Root, others through their own, and until someone sets it they see an error on correct code. The relative form resolves by plain filesystem rules everywhere, with no configuration for anyone.
 
-This should stay rare. Layout tokens step themselves in `_semantic.scss`, so a component normally reads a token and writes no media query at all. The announcement bar needs one because it changes alignment rather than a value.
+This should stay rare. Layout tokens step themselves in `_semantic.scss`, so a component normally reads a token and writes no media query at all. The announcement bar needs one because it changes alignment rather than a value, and ButtonGroup because it changes direction. Both are structure, not a value a token could carry. A component reaching for a media query to change a size or a spacing is doing something the token layer should.
 
 ## Content type comes from a mixin; control type does not
 Any component rendering **content text** uses a mixin from `_typography.scss` (app) or `_typography-marketing.scss` (apex), never a raw `font-size`. Badge, Tag and the Announcement do this via `type-chip`.

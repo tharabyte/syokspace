@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\V1\IndexController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -8,5 +9,5 @@ use Illuminate\Support\Facades\Route;
 */
 
 Route::prefix('v1')->group(function () {
-    Route::get('/', fn () => response('api'))->name('api.v1.index');
+    Route::get('/', IndexController::class)->name('api.v1.index');
 });

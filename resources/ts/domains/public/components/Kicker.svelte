@@ -16,7 +16,7 @@
 </div>
 
 <style lang="scss">
-  @use '../../../../../scss/typography-marketing' as marketing;
+  @use '../../../../scss/typography-marketing' as marketing;
 
   .kicker {
     display: flex;

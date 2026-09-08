@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Dialog } from 'bits-ui';
+  import { collapse } from '@/lib/motion';
   import { Announcement } from '$components/feedback/announcement';
   import { Button } from '$components/actions/button';
   import { Logo } from '$components/layout/logo';
@@ -55,56 +56,62 @@
     </div>
 
     <Dialog.Root bind:open={menuOpen}>
-      <Dialog.Trigger>
-        {#snippet child({ props })}
-          <button {...props} class="toggle" aria-label="Open menu">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <line x1="4" y1="9" x2="20" y2="9" />
-              <line x1="4" y1="15" x2="20" y2="15" />
-            </svg>
-          </button>
-        {/snippet}
-      </Dialog.Trigger>
-
-      <Dialog.Portal>
-        <Dialog.Content>
+      <!-- Trigger and Close are different components: a Trigger only ever opens. Which
+           one occupies the slot follows the menu state, so one visible control does both
+           jobs by pointer and by keyboard. -->
+      {#if menuOpen}
+        <Dialog.Close>
           {#snippet child({ props })}
-            <div {...props} class="panel">
-              <Dialog.Title class="visually-hidden">Menu</Dialog.Title>
+            <button {...props} class="toggle" aria-label="Close menu">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
+            </button>
+          {/snippet}
+        </Dialog.Close>
+      {:else}
+        <Dialog.Trigger>
+          {#snippet child({ props })}
+            <button {...props} class="toggle" aria-label="Open menu">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <line x1="4" y1="9" x2="20" y2="9" />
+                <line x1="4" y1="15" x2="20" y2="15" />
+              </svg>
+            </button>
+          {/snippet}
+        </Dialog.Trigger>
+      {/if}
 
-              <div class="panel-bar">
-                <a class="brand" href="/" onclick={() => (menuOpen = false)}>
-                  <Logo size={24} />
-                  <span>syoksheet</span>
-                </a>
+      <!-- The portal is disabled so the panel stays inside the sticky header and hangs
+           beneath it rather than covering the screen. It is still a Dialog: focus is
+           trapped, scroll is locked, and aria-modal keeps assistive technology inside
+           the panel, which is what a navigation overlay should do on a phone. -->
+      <Dialog.Portal disabled>
+        <Dialog.Content forceMount>
+          {#snippet child({ props, open })}
+            {#if open}
+              <div {...props} class="panel" transition:collapse>
+                <Dialog.Title class="visually-hidden">Menu</Dialog.Title>
 
-                <Dialog.Close>
-                  {#snippet child({ props: closeProps })}
-                    <button {...closeProps} class="toggle" aria-label="Close menu">
-                      <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <line x1="18" y1="6" x2="6" y2="18" />
-                        <line x1="6" y1="6" x2="18" y2="18" />
-                      </svg>
-                    </button>
-                  {/snippet}
-                </Dialog.Close>
+                <nav class="panel-links" aria-label="Menu">
+                  <ul>
+                    {#each links as link (link.href)}
+                      <li>
+                        <a href={link.href} onclick={() => (menuOpen = false)}>{link.label}</a>
+                      </li>
+                    {/each}
+                  </ul>
+                </nav>
+
+                <div class="panel-actions">
+                  <Button variant="secondary" size="lg" href="/signin" width="full">Sign in</Button>
+                  <Button variant="primary" size="lg" href="/signup" width="full">
+                    Get started
+                  </Button>
+                </div>
               </div>
-
-              <nav class="panel-links" aria-label="Menu">
-                <ul>
-                  {#each links as link (link.href)}
-                    <li>
-                      <a href={link.href} onclick={() => (menuOpen = false)}>{link.label}</a>
-                    </li>
-                  {/each}
-                </ul>
-              </nav>
-
-              <div class="panel-actions">
-                <Button variant="secondary" size="lg" href="/signin" width="full">Sign in</Button>
-                <Button variant="primary" size="lg" href="/signup" width="full">Get started</Button>
-              </div>
-            </div>
+            {/if}
           {/snippet}
         </Dialog.Content>
       </Dialog.Portal>
@@ -131,7 +138,7 @@
     align-items: center;
     justify-content: space-between;
     max-inline-size: calc(var(--layout-content-wide) + var(--layout-gutter) * 2);
-    block-size: 64px;
+    block-size: var(--layout-header-height);
     margin-inline: auto;
     padding-inline: var(--layout-gutter);
   }
@@ -164,6 +171,7 @@
     color: var(--color-text-secondary);
     font-weight: 500;
     text-decoration: none;
+    transition: color var(--duration-fast) var(--ease-fade);
 
     @include marketing.marketing-small;
   }
@@ -180,6 +188,7 @@
     padding: 0;
     border-radius: var(--radius-sm);
     color: var(--color-text);
+    transition: background var(--duration-fast) var(--ease-fade);
 
     @include bp.at-least('md') {
       display: none;
@@ -199,30 +208,20 @@
     stroke-width: 2;
   }
 
-  // There is no overlay. The panel is opaque and covers the whole viewport, so a
-  // scrim behind it would only ever show if the panel failed to paint.
+  // Absolute inside the sticky header, so it follows the header on scroll with nothing
+  // to measure. No overlay: the panel is opaque and the page behind it is already inert.
   .panel {
-    position: fixed;
-    z-index: 100;
-    display: flex;
-    flex-direction: column;
-    inset: 0;
+    position: absolute;
+    inset-block-start: 100%;
+    inset-inline: 0;
+    max-block-size: calc(100dvh - var(--layout-header-height));
     overflow-y: auto;
-    background: var(--color-canvas);
-  }
-
-  .panel-bar {
-    display: flex;
-    flex: none;
-    align-items: center;
-    justify-content: space-between;
-    block-size: 64px;
-    padding-inline: var(--layout-gutter);
     border-block-end: 1px solid var(--color-border);
+    background: var(--color-canvas);
+    box-shadow: 0 12px 24px rgb(10 10 11 / 8%);
   }
 
   .panel-links {
-    flex: 1;
     padding-inline: var(--layout-gutter);
   }
 
@@ -242,7 +241,6 @@
 
   .panel-actions {
     display: flex;
-    flex: none;
     flex-direction: column;
     gap: var(--space-3);
     padding: var(--layout-gutter);

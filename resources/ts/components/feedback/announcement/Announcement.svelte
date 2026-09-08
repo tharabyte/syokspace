@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { collapse } from '@/lib/motion';
 
   interface Props {
     /**
@@ -33,6 +34,10 @@
    */
   let dismissed = $state(false);
 
+  // Only a click animates the bar away. Storage is read after mount, so animating that
+  // would make every returning visitor watch it slide shut on every page load.
+  let dismissedByClick = $state(false);
+
   $effect(() => {
     try {
       dismissed = localStorage.getItem(STORAGE_PREFIX + id) === '1';
@@ -42,6 +47,7 @@
   });
 
   function dismiss() {
+    dismissedByClick = true;
     dismissed = true;
     try {
       localStorage.setItem(STORAGE_PREFIX + id, '1');
@@ -52,7 +58,7 @@
 </script>
 
 {#if !dismissed}
-  <div class="announcement">
+  <div class="announcement" out:collapse={{ duration: dismissedByClick ? undefined : 0 }}>
     <div class="inner">
       {#if tag}<span class="tag">{tag}</span>{/if}
       <a class="message" {href}>

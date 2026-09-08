@@ -26,7 +26,7 @@
 </header>
 
 <style lang="scss">
-  @use '../../../../../scss/typography-marketing' as marketing;
+  @use '../../../../scss/typography-marketing' as marketing;
 
   h2 {
     max-inline-size: 20ch;

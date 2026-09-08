@@ -1,7 +1,8 @@
 <?php
 
+use App\Http\Controllers\Public\HomeController;
+use App\Http\Controllers\Public\PricingController;
 use Illuminate\Support\Facades\Route;
-use Inertia\Inertia;
 
 /*
 | The apex: marketing, public walls, the jobs directory and policy pages. Inertia
@@ -9,4 +10,5 @@ use Inertia\Inertia;
 | the server, because it is the only one that gets crawled.
 */
 
-Route::get('/', fn () => Inertia::render('home/Index'))->name('public.home');
+Route::get('/', HomeController::class)->name('public.home');
+Route::get('/pricing', PricingController::class)->name('public.pricing');

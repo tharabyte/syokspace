@@ -55,6 +55,37 @@ it('marks a successful apex page cacheable', function () {
 });
 
 /**
+ * The pricing page is linked from the announcement bar and both homepage teasers, so a
+ * route rename would break the only navigation the apex currently has.
+ */
+it('serves the pricing page on the apex', function () {
+    $this->get('https://'.Domain::Public->host().'/pricing')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->component('pricing/Index'));
+});
+
+/**
+ * Apex responses are cached at the edge, and a session cookie stops that.
+ */
+it('serves the pricing page without a cookie', function () {
+    $this->get('https://'.Domain::Public->host().'/pricing')
+        ->assertOk()
+        ->assertHeaderMissing('Set-Cookie');
+});
+
+/**
+ * Marketing pages belong to the apex alone. The other three hosts have their own route
+ * files, and a page leaking across them would ship the wrong bundle.
+ */
+it('does not serve the pricing page on any other host', function (Domain $domain) {
+    $this->get('https://'.$domain->host().'/pricing')->assertNotFound();
+})->with([
+    'app' => Domain::App,
+    'admin' => Domain::Admin,
+    'api' => Domain::Api,
+]);
+
+/**
  * An error cached at the edge for a day would still be served long after the fault was
  * fixed.
  */

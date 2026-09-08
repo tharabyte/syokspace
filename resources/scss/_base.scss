@@ -130,6 +130,26 @@ h3 {
   white-space: nowrap;
 }
 
+// The copy in the first section of every marketing page fades in as it arrives. Only
+// the copy: an image sliding or fading alongside the words it belongs to reads as two
+// things happening rather than one.
+//
+// This costs a little Largest Contentful Paint on the apex, because the browser does not
+// count an element as painted until it is visible. Nothing waits before it starts.
+@keyframes copy-enter {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+body.marketing main > section:first-child .hero-copy {
+  animation: copy-enter var(--duration-reveal) var(--ease-fade) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

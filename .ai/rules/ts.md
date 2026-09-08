@@ -17,7 +17,7 @@ Each domain is one subtree: `resources/ts/domains/{app,admin,public}/`, holding 
 
 Pages are `pages/{resource}/{Action}.page.svelte`, so `Inertia::render('jobs/Index')` finds `pages/jobs/Index.page.svelte`. The `.page.svelte` extension is load-bearing: it narrows both the Vite glob and `ensure_pages_exist` to page files, which is what lets a component sit beside its page without becoming its own chunk. A plain `.svelte` file in that tree is a component, never a page.
 
-See `.claude/work/specs/frontend-file-layout.md` for the promotion rule that decides when a component moves up, and for why domain-wide state on `public` must go through `setContext` rather than a module-level rune.
+See `.claude/work/specs/frontend-file-layout.md` for how a component's home is decided, and for why domain-wide state on `public` must go through `setContext` rather than a module-level rune.
 
 All four entries carry the identical literal `createInertiaApp({ pages: { path: './pages', extension: '.page.svelte' } })`. The path is relative to the entry's own domain folder, so it needs no domain name in it, and the extension is what does the narrowing. Never write the string shorthand `pages: './pages'`: it drops the extension, and every co-located component becomes routable and a chunk of its own with nothing failing. They deliberately pass no `resolve` or `setup`. Writing a manual `setup` costs three things: the adapter's default hydrate-or-mount handling, the Svelte context it builds, and `withApp` entirely, which is typed `never` whenever `setup` is present.
 

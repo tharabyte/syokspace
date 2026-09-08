@@ -1,5 +1,7 @@
 <script lang="ts">
   import { Button } from '$components/actions/button';
+  import { ButtonGroup } from '$components/actions/button-group';
+  import Assurances from './Assurances.svelte';
 
   interface Props {
     heading: string;
@@ -15,11 +17,14 @@
   <div class="inner">
     <h2>{heading}</h2>
     <p>{body}</p>
-    <Button variant="primary" size="lg" href="/signup">Get started for free</Button>
+    <ButtonGroup>
+      <Button variant="primary" size="lg" href="/signup">Get started for free</Button>
+      <Button variant="secondary" size="lg" href="mailto:support@syoksheet.com">
+        Talk to sales
+      </Button>
+    </ButtonGroup>
     {#if meta.length}
-      <ul class="meta">
-        {#each meta as item (item)}<li>{item}</li>{/each}
-      </ul>
+      <Assurances items={meta.map((text) => ({ text }))} align="center" />
     {/if}
   </div>
 </section>
@@ -58,15 +63,4 @@
     @include marketing.marketing-lead;
   }
 
-  .meta {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2) var(--space-5);
-    justify-content: center;
-    margin-block-start: var(--space-1);
-    color: var(--color-text-muted);
-    list-style: none;
-
-    @include marketing.marketing-meta;
-  }
 </style>

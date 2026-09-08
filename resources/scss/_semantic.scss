@@ -115,10 +115,13 @@
   --space-12: 48px;
   --space-16: 64px;
 
-  // Motion. Three durations, one curve for movement and plain ease for fades.
+  // Motion. Four durations, one curve for movement and plain ease for fades.
   --duration-fast: 120ms; // hover, color, background
   --duration-base: 160ms; // card lift, fades, toggles
-  --duration-slow: 240ms; // expand/collapse, overlay and drawer enter
+  --duration-slow: 320ms; // expand/collapse, overlay and drawer enter
+  // Reveals are not interaction feedback. Nothing is waiting on them, so they can take
+  // long enough to be noticed rather than merely registered.
+  --duration-reveal: 700ms; // a hero or section arriving
   --ease-move: cubic-bezier(0.32, 0.72, 0, 1);
   --ease-fade: ease;
 
@@ -132,6 +135,7 @@
   --layout-content: 760px; // forms and reading
   --layout-content-wide: 1080px; // tables and dense grids
   --layout-gutter: 20px; // below sm
+  --layout-header-height: 64px; // the apex and product top bars
 
   // Surfaces that are always dark, whatever the rest of the page is doing. The
   // announcement bar and the marketing footer sit on these. This is not a theme.

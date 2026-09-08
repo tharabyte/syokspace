@@ -109,6 +109,10 @@
     @include marketing.marketing-small;
   }
 
+  .column a {
+    transition: color var(--duration-fast) var(--ease-fade);
+  }
+
   .column a:hover {
     color: var(--color-on-inverse);
   }

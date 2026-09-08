@@ -37,16 +37,14 @@ resources/ts/
     public/
       entry.ts                  was public.ts
       ssr.ts                    apex only
-      components/               public-wide: SiteHeader, SiteFooter, ClosingCta
+      components/               shared across the domain, and its chrome
       stores/                   public-wide state
       pages/
         home/
           Index.page.svelte     Inertia::render('home/Index')
           Premise.svelte        home only
-          Steps.svelte
         pricing/
           Index.page.svelte
-          TierTable.svelte
     app/
       entry.ts
       components/
@@ -57,6 +55,7 @@ resources/ts/
       components/
       stores/
       pages/
+  lib/                          framework-agnostic helpers, no markup
   types/
 ```
 
@@ -72,22 +71,26 @@ The folder is the resource, the file is the action, following Inertia's own conv
 | `pages/jobs/Index.page.svelte` | `Inertia::render('jobs/Index')` |
 | `pages/jobs/Show.page.svelte` | `Inertia::render('jobs/Show')` |
 
-Parts used by more than one page in the same resource folder go in `pages/{resource}/components/`. Parts used by one page sit beside it.
+Where a page's parts live is covered below.
 
 ## Where a component lives
 
-Duplicate freely inside one page. Promotion is by count, not by taste:
+Four homes, decided case by case. There is no threshold that promotes a component automatically, because the right answer depends on what the thing is, not how many files import it.
 
-| Used by | Lives in |
-|---------|----------|
-| One page | Beside the page |
-| Two or more pages in one resource folder | `pages/{resource}/components/` |
-| Three or more pages across the domain | `domains/{domain}/components/` |
-| Two or more domains | `components/`, stripped of product logic |
+| Home | For |
+|------|-----|
+| Beside its page | Something this page invented and no other page would want |
+| `pages/{resource}/components/` | Shared by the pages of one resource, such as an index and a show view |
+| `domains/{domain}/components/` | Shared across a domain, or structural to it, such as site chrome |
+| `components/` | Product UI any domain could use |
 
-Moving down this table is a rename plus an import fix, so the cheap default is to leave it where it is until the count forces the move.
+Two things settle most cases.
 
-Site chrome is the one thing that starts at domain level rather than earning its way there. `SiteHeader`, `SiteFooter` and `ClosingCta` are on every page of the domain by definition, so their sharing is structural rather than speculative. Content primitives are not: `SectionHead`, `Kicker` and `ImageSlot` sit beside the home page until a second page actually needs them, because guessing that `/pricing` wants the same section head is exactly the speculation this table exists to prevent.
+**Check `design/docs/` first.** If the design system already names the component, build it there on first use and follow its spec. That list is the difference between a component whose shape is decided and one being invented, and building a private copy first means writing it twice, usually without reading the spec.
+
+**Otherwise ask what the component is, not who uses it.** A segmented control is product UI on its first use. A hero image placeholder is marketing furniture on its tenth. Duplication is a hint worth noticing, never the deciding argument: two pages sharing a component is a reason to look, and the answer may still be that they should each keep their own.
+
+Moving a component later is a rename plus an import fix. Getting it wrong in either direction is cheap, so prefer the placement that reads correctly today over the one that anticipates a caller who may not arrive.
 
 ## Where state lives
 

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\V1\IndexController;
+use App\Http\Controllers\SecurityTxtController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -11,3 +12,7 @@ use Illuminate\Support\Facades\Route;
 Route::prefix('v1')->group(function () {
     Route::get('/', IndexController::class)->name('api.v1.index');
 });
+
+// A security.txt covers only the host it is fetched from, so every host
+// publishes its own. This one carries the real attack surface.
+Route::get('/.well-known/security.txt', SecurityTxtController::class)->name('api.security-txt');

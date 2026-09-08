@@ -8,9 +8,16 @@
     body: string;
     /** Short reassurances under the button. Each must be verifiable. */
     meta?: string[];
+    /** The primary action, when the page closes on something other than personal signup. */
+    action?: { label: string; href: string };
   }
 
-  const { heading, body, meta = [] }: Props = $props();
+  const {
+    heading,
+    body,
+    meta = [],
+    action = { label: 'Get started for free', href: '/signup' },
+  }: Props = $props();
 </script>
 
 <section class="cta">
@@ -18,7 +25,7 @@
     <h2>{heading}</h2>
     <p>{body}</p>
     <ButtonGroup>
-      <Button variant="primary" size="lg" href="/signup">Get started for free</Button>
+      <Button variant="primary" size="lg" href={action.href}>{action.label}</Button>
       <Button variant="secondary" size="lg" href="mailto:support@syoksheet.com">
         Talk to sales
       </Button>

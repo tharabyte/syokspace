@@ -8,6 +8,9 @@ on:
     branches: [main, develop]
   push:
     branches: [main, develop]
+  # Weekly, so the security.txt expiry reminder fires even in a month with no pushes.
+  schedule:
+    - cron: '0 6 * * 1'
 
 permissions:
   contents: read

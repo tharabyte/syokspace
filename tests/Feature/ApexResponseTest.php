@@ -65,6 +65,15 @@ it('serves the pricing page on the apex', function () {
 });
 
 /**
+ * The organizations page is linked from the homepage band and the site footer.
+ */
+it('serves the organizations page on the apex', function () {
+    $this->get('https://'.Domain::Public->host().'/for-organizations')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->component('for-organizations/Index'));
+});
+
+/**
  * Apex responses are cached at the edge, and a session cookie stops that.
  */
 it('serves the pricing page without a cookie', function () {
@@ -77,8 +86,9 @@ it('serves the pricing page without a cookie', function () {
  * Marketing pages belong to the apex alone. The other three hosts have their own route
  * files, and a page leaking across them would ship the wrong bundle.
  */
-it('does not serve the pricing page on any other host', function (Domain $domain) {
+it('does not serve marketing pages on any other host', function (Domain $domain) {
     $this->get('https://'.$domain->host().'/pricing')->assertNotFound();
+    $this->get('https://'.$domain->host().'/for-organizations')->assertNotFound();
 })->with([
     'app' => Domain::App,
     'admin' => Domain::Admin,

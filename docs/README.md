@@ -9,6 +9,7 @@ Technical documentation for the syoksheet Laravel API. The implementation spec t
 - [Validation Conventions](validation.md): uploads, identifiers, business-rule error codes
 - [Localization](localization.md): locale handling, taxonomy translations, Weblate workflow, English-first launch
 - [AI Integration](ai.md). Laravel AI SDK, use cases, review gates, no-personal-data rule
+- [Known Gaps](known-gaps.md): what is wrong or accepted right now, and why it is still open
 
 ## 🗄️ Database
 

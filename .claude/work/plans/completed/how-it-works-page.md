@@ -1,5 +1,7 @@
 # How it works page
 
+> **Archived, completed 2026-09-08.** `marketing/pages.md` no longer carries per-page content sections. The rules that bind this page are in its `📏 Rules every page obeys` table, and the claim-by-claim traces are in Task 2 below.
+
 **Goal:** ship `/how-it-works` on the apex, explaining the verification mechanism in full for a visitor who read the three homepage steps and wants to know how a claim is actually stood behind.
 
 **Specs:**

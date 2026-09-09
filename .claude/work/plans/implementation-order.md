@@ -81,11 +81,6 @@ repeated.
 | Phase 14 | Cloudflare cache rules for the apex, including the `X-Inertia` bypass | `docs/infrastructure/deployment.md` § Cloudflare Rules |
 | Phase 14 | `Route::pattern` constraints on apex wildcards before any is added | `.claude/work/specs/ssr-and-domain-rendering.md` |
 
-### Known gaps, owned by nobody yet
+### Known gaps
 
-| Gap | Note |
-|---|---|
-| Sentry `before_send` PII scrubbing | Required before launch, tracked on the launch checklist in `syoksheet-docs → infrastructure/operations.md` |
-| No `traces_sampler`; the apex inherits the global sample rate | `config/sentry.php` is a single global rate. Costs money rather than correctness |
-| The Inertia SSR gateway sets no HTTP timeout | Laravel's 30s default applies, so a hung renderer can hold a PHP-FPM worker. Accepted deliberately; `stale-if-error` limits it to cold pages |
-| Whoever deletes `design/` | Its pages are not mockups: they carry behavior and accessibility rules Figma does not usually hold, such as validate-on-blur, focus return, the truncation order and the whole App Shell contract. Those need a home first, `.ai/rules` for what constrains code and this repo's `docs/` for the rest. CLAUDE.md's Frontend section and the DesignSync instruction both describe `design/` as it stands and would need rewriting with it | Raised in Phase 2 |
+Gaps that no phase owns live in `docs/known-gaps.md`, in the docs tree where someone reading the codebase will find them.

@@ -22,7 +22,7 @@ Tables for brags, their enrichment data, and verification requests and results.
 | is_confidential | boolean | Default false |
 | is_locked | boolean | Default false: set once any verification exists |
 | created_at, updated_at | timestamptz | Managed by Eloquent |
-| deleted_at | timestamptz | Soft delete |
+| deleted_at | timestamptz | Trash. Erased for good by `brags:purge-trash` 30 days later, verified rows included |
 
 **Indexes:** user_id, organization_id, occupation_id, industry_id, visibility, place_normalized, deleted_at, created_at
 
@@ -99,8 +99,8 @@ People credited on a brag, optionally linked to a user account.
 | requested_by | uuid FK → users | Required |
 | type | varchar(20) | `personal`, `organization` |
 | organization_id | uuid FK → organizations | Nullable: set for org type |
-| verifier_name | varchar(255) | For personal |
-| verifier_email | varchar(255) | For personal |
+| verifier_name | varchar(255) | For personal. Cleared when the request expires or is canceled |
+| verifier_email | varchar(255) | For personal. Cleared when the request expires or is canceled |
 | token | varchar(255) | Unique, one-time link |
 | status | varchar(20) | `pending`, `completed`, `rejected`, `expired`, `canceled` |
 | expires_at | timestamptz | 30 days from creation |

@@ -14,7 +14,7 @@ Append-only is enforced by Postgres permissions, not by application convention, 
 | User | Grants | Used by |
 |------|--------|---------|
 | Application | `INSERT`, `SELECT` | `AuditLogJob` and every read path. **No `UPDATE`, no `DELETE`, ever** |
-| Erasure | `UPDATE` on the anonymisable columns only | `gdpr:anonymize-accounts`, and nothing else |
+| Erasure | `UPDATE` on the anonymisable columns only | `gdpr:anonymize-accounts` and `gdpr:expire-identifiers`, and nothing else |
 
 > [!WARNING]
 > The second user exists because append-only and GDPR erasure genuinely conflict: erasure must modify existing rows (null the `causer_id`, strip personal fields from `properties` and `display`), which the application user cannot do. Granting `UPDATE` to the application user instead would dissolve the guarantee entirely. Splitting the identity keeps "the app cannot rewrite history" true while permitting the one modification the law requires, and makes the erasure path auditable in its own right, since it acts as a distinct database identity.
@@ -36,13 +36,20 @@ Every significant platform event, written via `spatie/laravel-activitylog` confi
 | visibility | varchar(20) | `internal` (admin only) or `management` (org Management team) |
 | properties | jsonb | Event data: changed fields, before/after state, metadata |
 | display | jsonb | Structured rendering context: `{ actor, subject, context }` |
-| ip_address | varchar(45) | Nullable: null for System events |
-| user_agent | text | Nullable: null for System events |
+| trace_id | char(32) | Nullable: the W3C trace-id of the request that caused the event. Links the row to its Sentry trace and to the application log lines from the same request |
+| ip_address | varchar(45) | Nullable: null for System events, and nulled at 18 months by `gdpr:expire-identifiers` |
+| user_agent | text | Nullable: null for System events, and nulled at 18 months by `gdpr:expire-identifiers` |
 | created_at | timestamptz | Set on insert |
 
-**Indexes:** `(log_name, event)`, `(causer_type, causer_id)`, `(subject_type, subject_id)`, organization_id, created_at
+**Indexes:** `(log_name, event)`, `(causer_type, causer_id)`, `(subject_type, subject_id)`, organization_id, created_at, trace_id
+
+**On `trace_id`:** only the 32-hex trace-id from `traceparent` is stored. The parent-id names a single span and changes constantly, so it means nothing in a compliance record, and the sampled flag is Sentry's concern rather than ours. It is null for System events fired outside any transaction. A value arriving on an inbound request (the Jobs Push API continues the caller's trace) is a correlation hint, never a key.
 
 **On account erasure:** `causer_id` set null, personal fields in `properties` and `display` anonymized: performed by the **erasure user**, never the application user. Records are never deleted.
+
+**Identifier expiry:** `gdpr:expire-identifiers` (daily, chunked) nulls `ip_address` and `user_agent` on rows older than 18 months. Forever retention of an event is defensible as a compliance record; forever retention of the IP address attached to it is not. It runs on the same erasure connection, reusing the grant Tier 2 already needs, so the application user still cannot modify a row.
+
+**Archival:** `audit:archive` dumps without `ip_address` and `user_agent`. Monthly dumps are kept forever and cannot be edited, so archiving those columns would preserve identifiers permanently and defeat the expiry on the live rows.
 
 ## 🚨 security_incidents
 

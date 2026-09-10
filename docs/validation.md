@@ -43,7 +43,7 @@ Rule violations return 422 with a stable `code` alongside the message, so fronte
 | `fields_locked` | Editing locked brag fields |
 | `owned_orgs_exist` | Account deletion while owning orgs |
 | `export_cooldown` / `export_in_progress` | Data/PDF export rules |
-| `consents_required` | Open-to-work enable without JobMatching + AiProcessing |
+| `consents_required` | Open-to-work enable without the `CandidateVisibility` consent |
 | `reserved_name` | Username/slug on the reserved list |
 
 New business rules add their code here and to the OpenAPI `BusinessRuleError` component.

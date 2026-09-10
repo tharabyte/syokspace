@@ -13,7 +13,7 @@ While suspended: login rejected except for the cancellation flow; profile exclud
 
 ## ⚙️ Tier 1: Hard Deletes
 
-`gdpr:process-deletions` (daily) picks up requests past `cooling_off_ends_at`:
+`gdpr:process-deletions` (daily) picks up requests past `cooling_off_ends_at`, skipping any user under an active legal hold:
 
 - `personal_access_tokens`: all deleted
 - `social_accounts`: deleted
@@ -23,12 +23,17 @@ While suspended: login rejected except for the cancellation flow; profile exclud
 - `org_members` rows: removed
 - `job_interests` and `match_scores`: deleted; `is_open_to_work` forced false
 - `custom_slug` and `notification_preferences`: cleared
+- `consent_records` and `agreement_acceptances`: deleted with the account. A row with `user_id` nulled proves nothing about a person, and the `consent.given` and `agreement.accepted` audit events say the same thing on a database the application cannot rewrite
 
 Status → `tier1_complete`. **Irreversible from here.**
 
+## ⚖️ Legal Holds
+
+A `legal_holds` row pauses every automated erasure for that user: Tier 1, Tier 2 and the trash purge. The deletion request stalls at `on_hold` rather than being refused, so erasure resumes on its own when the hold lifts. Article 17(3)(e) permits the pause where the data is needed to establish, exercise or defend legal claims, and Article 12 requires telling the user their request is paused and why. Holds are placed by an admin holding `legal_holds.manage`, never automatically.
+
 ## ⚙️ Tier 2: Anonymization
 
-`gdpr:anonymize-accounts` (daily) processes `tier1_complete` records within 30 days:
+`gdpr:anonymize-accounts` (daily) processes `tier1_complete` records within 30 days, skipping any user under an active legal hold:
 
 | Data | Action |
 |------|--------|
@@ -36,7 +41,6 @@ Status → `tier1_complete`. **Irreversible from here.**
 | `users` bio, current_role, current_company, website_url, social_links, country/state/city | → null |
 | `user_emails` | Anonymized or removed (structure retained if referenced by verification records) |
 | Published brags | title → `[Deleted]`, description → `[Content removed]`, place_text → `[Location removed]`; tags, links, attachments deleted |
-| `consent_records.user_id` | → null (records retained) |
 | `audit_logs` (audit DB) | `causer_id` → null; personal fields in `properties`/`display` → `[Deleted User]` |
 
 Status → `tier2_complete` → `completed`; completion email sent. **Every new field containing personal data must be handled here.**
@@ -77,7 +81,7 @@ Requested (confirmation + deadline + cancel link), canceled (restoration), compl
 
 ## 📋 Audit Events
 
-`account_deletion.requested/canceled/tier1_applied/tier2_applied/completed`. See [../audit/events.md](../audit/events.md).
+`account_deletion.requested/canceled/tier1_applied/tier2_applied/completed`, plus `legal_hold.placed` and `legal_hold.released`. See [../audit/events.md](../audit/events.md).
 
 ## 🗄️ Tables
 

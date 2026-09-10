@@ -19,8 +19,9 @@ The response carries a per-factor breakdown, rendered as "why you match", never 
 
 - **Users always see** match scores on the jobs browse/detail endpoints, their own data, their own view.
 - **Orgs see candidates** (`GET /api/v1/organizations/{org}/jobs/{job}/candidates`) only for users with `is_open_to_work = true`.
-- Enabling open-to-work the first time requires granting the `JobMatching` + `AiProcessing` consents together (inseparable, see [../privacy/consent.md](../privacy/consent.md)). Withdrawing either consent forces `is_open_to_work` off immediately and removes the user from all candidate lists.
-- `PATCH /api/v1/me/open-to-work`: `{ enabled: bool }`; enabling without the consents returns 422 with the consent requirement.
+- Enabling open-to-work the first time requires the `CandidateVisibility` consent (see [../privacy/consent.md](../privacy/consent.md)). Withdrawing it forces `is_open_to_work` off immediately and removes the user from all candidate lists.
+- `PATCH /api/v1/me/open-to-work`: `{ enabled: bool }`; enabling without the consent returns 422 with the consent requirement.
+- Scoring itself is not consented. It runs for every user, over their own data, and drives their own alerts; its legal basis is contract. The single thing a user chooses is whether organizations can find them.
 
 ## ⚙️ Computation: Precomputed Scores
 

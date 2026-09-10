@@ -27,6 +27,7 @@ New subscribable events are added here and to the payload contract together.
 
 - Queued (default queue). Payload: `{ event, occurred_at, organization_id, data }` where `data` mirrors the audit `display` structure (actor/subject/context).
 - **Signature:** `X-syoksheet-Signature: sha256=HMAC_SHA256(secret, "{timestamp}.{raw_body}")` with the timestamp sent as `X-syoksheet-Timestamp`. Receivers must verify both, and reject deliveries whose timestamp falls outside their tolerance window. Signing the body alone leaves receivers no way to detect a replay. Secret stored encrypted; see the Security section.
+- **Trace propagation:** deliveries carry a W3C `traceparent` header so the receiving organization can correlate their processing with ours. `baggage` is never sent: the spec places no restriction on its contents, and it is the wrong channel for anything we intend a receiver to have.
 - **Retries:** initial attempt + 4 retries with exponential backoff (1 min → ~1 h). Non-2xx or timeout (10 s) counts as failure.
 - **Auto-disable:** 20 consecutive failed deliveries → endpoint `is_active = false`, org notified (in-app + team@). Re-enable via PATCH.
 - Deliveries are recorded per attempt; `webhooks:cleanup` prunes delivery rows older than 30 days. See [scheduled-jobs.md](../../scheduled-jobs.md).

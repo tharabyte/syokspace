@@ -104,6 +104,14 @@ Laravel Scout + Meilisearch (a process on the app VPS) for taxonomy search. See 
 - No browser OpenTelemetry: frontend errors go to Sentry, frontend performance to Cloudflare Analytics.
 - Every phase reviews what it sends: see the Observability review gate in `.claude/skills/build-step/SKILL.md`. Expected conditions (validation failures, 404s, auth challenges, invalid webhook signatures) are never reported as errors.
 
+### Trace context
+
+The SDK speaks W3C Trace Context, so one trace-id spans the browser, the request and the queued jobs it dispatches. That id is stored on every audit row and put on every application log line by a Monolog processor, which is what lets an audit entry lead back to what the request actually did.
+
+Inbound `traceparent` is honored: a request to the Jobs Push API continues the caller's trace, so the stored id may be one an organization chose. It is a correlation hint, never a key.
+
+Inbound **`baggage` is stripped at the edge and never stored**. The W3C specification places no restriction on its contents and warns it may carry sensitive information, so an organization's system could propagate their internal user identifiers into our request and make us the recipient of personal data nobody agreed to send. Internally it buys nothing either: one service plus queue workers, and a job payload already carries whatever context it needs. Outbound webhook deliveries send `traceparent` and never `baggage`.
+
 ## 🧱 Code Conventions
 
 - PHP 8.4, Laravel 13. Pint + Larastan + Pest gate CI.

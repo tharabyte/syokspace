@@ -12,7 +12,7 @@ Controllers live in `app/Http/Controllers/Auth/User/`.
 
 | Route | Controller | Behavior |
 |-------|-----------|-----------|
-| `POST /api/auth/register` | `RegisterController` | name, email, password + confirmation (`Password::default()`, min 8). Creates `User` + `UserEmail` (type=primary, unverified) in one transaction, fires `Registered` → verification email. 201. Duplicate email → 422. |
+| `POST /api/auth/register` | `RegisterController` | name, email, password + confirmation (`Password::default()`, min 8), plus acceptance of the service agreements and privacy policy. Creates `User` + `UserEmail` (type=primary, unverified) and both `agreement_acceptances` rows in one transaction, fires `Registered` → verification email. 201. Duplicate email → 422. |
 | `POST /api/auth/login` | `LoginController` | Credentials resolved via `UserEmailProvider`. Sanctum session. 204 on success. |
 | `POST /api/auth/logout` | `LoginController` | Ends the session. 204. |
 | `POST /api/auth/forgot-password` | `PasswordResetController@sendLink` | Accepts the primary address; also accepts the **recovery** address when the primary inbox is unreachable. The link is sent to whichever was submitted. Always 200 with a generic message, no email enumeration. Token valid 60 minutes. |

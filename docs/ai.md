@@ -36,7 +36,7 @@ Any new AI use case must be added to this table, with its data classification, b
 ## 🔒 Hard Rules
 
 - **Human review gate:** AI output is never auto-applied. Dedup merges need admin confirmation; job mappings need org confirmation. No exceptions.
-- **No personal data:** only public taxonomy data and org-authored job text may be sent to a provider. Brag content, profile data, and anything user-personal never leaves the platform: matching is deterministic ([features/jobs/matching.md](features/jobs/matching.md)), so the `AiProcessing` consent governs profiling, not LLM calls.
+- **No personal data:** only public taxonomy data and org-authored job text may be sent to a provider. Brag content, profile data, and anything user-personal never leaves the platform. Matching is deterministic ([features/jobs/matching.md](features/jobs/matching.md)), which is why there is no `AiProcessing` consent type: a consent for AI processing of achievements would ask permission for something that never happens.
 - The provider is listed as a data processor for non-personal content in syoksheet-docs → features/privacy.md.
 
 ## ⚙️ Configuration

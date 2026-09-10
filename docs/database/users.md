@@ -26,9 +26,10 @@ There is **no `email` column**: all emails live in `user_emails`.
 
 | locale | varchar(15) | Default `en`. BCP 47; see [localization.md](../localization.md) |
 | plan | varchar(20) | Default `free` (`free`, `pro`) |
-| is_open_to_work | boolean | Default false: requires JobMatching + AiProcessing consents to enable |
+| is_open_to_work | boolean | Default false: requires the `CandidateVisibility` consent to enable |
 | notification_preferences | jsonb | Nullable, per-category email toggles, e.g. `{"verification": {"email": false}}`; null = all on. Categories: `verification`, `collaboration`, `organization`, `jobs` |
 | suspended_at | timestamptz | Nullable: set by admin suspension and deletion cooling-off; suspended users are 404 on public pages, 403 on login |
+| last_active_at | timestamptz | Nullable. Last sign-in, read by `users:dormant-check-in`. Dormant accounts are never deleted; the yearly email only confirms the account is still wanted |
 | remember_token | varchar(100) | Laravel session persistence |
 | created_at, updated_at | timestamptz | Managed by Eloquent |
 | deleted_at | timestamptz | Soft delete |

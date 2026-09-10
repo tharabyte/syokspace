@@ -24,10 +24,11 @@ GDPR Article 15/20 export pipeline. Product behavior in syoksheet-docs → featu
 export-{uuid}.zip
   ├── README.md          - explains the structure
   ├── profile.json       - name, email addresses, bio, location, social links, current role, notification preferences, consent-relevant settings
-  ├── brags.json         - all brags incl. soft-deleted, with tags, links, skills, attachment metadata
+  ├── brags.json         - all brags including those in the trash, with tags, links, skills, attachment metadata
   ├── verifications.json - verifications received and given
   ├── skills.json        - brag skill selections with canonical skill names
   ├── consent.json       - full consent_records history
+  ├── agreements.json    - which version of each legal document was accepted, and when
   ├── jobs.json          - job interests expressed, open-to-work state, current match scores with factors (Art. 15 covers profiling output)
   └── notifications.json - notification history (within the 90-day retention window)
 ```

@@ -12,7 +12,7 @@ The authenticated user's own profile.
 | `DELETE /api/v1/me/avatar` | Remove avatar (deletes the `syoksheet-public-{env}` object) |
 | `PUT /api/v1/me/password` | Change password (current password required) → fires `user.password_changed` audit event |
 | `PUT /api/v1/me/custom-slug` | Set/change the custom wall URL slug (Pro): identifier rules + reserved list per [validation.md](../../validation.md) |
-| `PATCH /api/v1/me/open-to-work` | `{ enabled: bool }`: first enable requires JobMatching + AiProcessing consents (422 `consents_required` otherwise); see [../jobs/matching.md](../jobs/matching.md) |
+| `PATCH /api/v1/me/open-to-work` | `{ enabled: bool }`: first enable requires the `CandidateVisibility` consent (422 `consents_required` otherwise); see [../jobs/matching.md](../jobs/matching.md) |
 
 ## 📏 Validation Notes
 

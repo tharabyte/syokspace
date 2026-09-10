@@ -25,7 +25,7 @@ Controllers and models never write to the audit DB directly, always through the 
 
 ## 📐 Record Contract
 
-Every record: `log_name` (domain), `event` (dot notation), causer (`User`/`Admin`/`System`), subject, optional `organization_id` (enables org-scoped views), `visibility`, `properties`, `display`, `ip_address`, `user_agent`. Column details in [database/audit.md](../../database/audit.md).
+Every record: `log_name` (domain), `event` (dot notation), causer (`User`/`Admin`/`System`), subject, optional `organization_id` (enables org-scoped views), `visibility`, `properties`, `display`, `trace_id`, `ip_address`, `user_agent`. Column details in [database/audit.md](../../database/audit.md).
 
 **Changed-fields policy**
 
@@ -33,6 +33,12 @@ Every record: `log_name` (domain), `event` (dot notation), causer (`User`/`Admin
 - Destructive events (delete, anonymize) → full before state; there is no after.
 - Auth events → IP + user agent always captured.
 - System events → causer null, IP/user agent null.
+
+**Trace correlation**
+
+The W3C trace-id of the request that caused the event is captured **where the event fires** and passed into `AuditLogJob` as part of its payload. It is never read inside `handle()`: the job runs on a worker with its own trace, so reading it there records the worker instead of the request, which looks correct and is worse than storing nothing.
+
+`sentry/sentry-laravel` provides the value (`\Sentry\getW3CTraceparent()` and `PropagationContext::toW3CTraceparent()`), so the audit row, the Sentry trace and the application log lines for one request all share an identifier. A Monolog processor puts the same value on every log line.
 
 **Visibility**, one level per record: `internal` (admin teams) or `management` (org owner + Admin team). Events relevant to both are either written twice with different visibility or filtered at query time via `organization_id`.
 

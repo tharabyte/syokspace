@@ -34,7 +34,14 @@ The verification request lifecycle for both paths: personal (tokened email link)
 - First verification on a brag → `is_locked = true` (see [endpoints.md](endpoints.md)).
 - Unlock removes all `verifications` rows for the brag.
 - A verifier who signs up later is linked by email match: `verifier_user_id` set on their past verifications, in-app notification sent.
-- `verification:expire-requests` (daily) expires pending requests older than 30 days and notifies owners. See [scheduled-jobs.md](../../scheduled-jobs.md).
+- `verification:expire-requests` (daily) expires pending requests older than 30 days and notifies owners, clearing `verifier_name` and `verifier_email` as it goes. See [scheduled-jobs.md](../../scheduled-jobs.md). A canceled request is cleared the same way.
+
+## 🧑 External Verifiers Are Not Users
+
+A personal verification request holds the name and email of someone who never signed up, received from the user who asked. Article 14 therefore applies: the request email carries a notice saying what is held, that it came from the requesting user, and what rights they have.
+
+- Every verification email carries a stop-contact link. Following it writes a hashed address to `email_suppressions`, which is checked before any request is sent. The address itself is never stored, so honoring the request does not create a permanent list of people who asked to be forgotten.
+- A verifier asking for erasure has the completed verification **anonymized** rather than deleted, through the existing `anonymity_level` field. The user keeps the record their achievement rests on; the verifier's identity leaves it. An anonymized verification should be displayed differently from a named one, since it no longer carries the same weight.
 
 ## 📋 Audit Events
 

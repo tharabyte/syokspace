@@ -108,7 +108,7 @@ How common each skill is, which is what lets retrieval tell a strong signal from
 
 The two shares are deliberately separate. A skill can be common among postings and rare among users, and each direction needs its own weighting.
 
-## 🧭 skill_neighbours
+## 🧭 skill_neighbors
 
 Semantically similar skills, so retrieval finds a posting asking for "Kubernetes" for someone who tagged "container orchestration". Produced from embeddings of skill names and descriptions, computed during `taxonomy:sync` and **reviewed before they take effect**, the same gate every AI suggestion passes through.
 
@@ -116,7 +116,7 @@ Semantically similar skills, so retrieval finds a posting asking for "Kubernetes
 |--------|------|-------|
 | id | bigint PK | Internal key, never exposed |
 | skill_id | bigint FK → skills | The skill being expanded from |
-| similar_skill_id | bigint FK → skills | The neighbour |
+| similar_skill_id | bigint FK → skills | The neighbor |
 | similarity | real | 0 to 1. Multiplied into the match so an expanded hit counts less than an exact one |
 | approved_at | timestamptz | Nullable. Unapproved rows never influence retrieval |
 | created_at | timestamptz | Set on insert |

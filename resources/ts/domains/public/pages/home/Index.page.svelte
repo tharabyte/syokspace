@@ -169,7 +169,7 @@
         {/each}
       </ol>
 
-      <a class="more" href="/how-it-works">See how verification works in full</a>
+      <a class="more" href="#">See how verification works in full</a>
   </Band>
 
   <Band tone="sunken">
@@ -210,7 +210,7 @@
         {/each}
       </ul>
       <div class="organization-actions">
-        <Button variant="primary" size="lg" href="/for-organizations">
+        <Button variant="primary" size="lg" href="#">
           See what organizations get
         </Button>
       </div>
@@ -242,7 +242,7 @@
             <div><dt>Free</dt><dd>Unlimited achievements and verification</dd></div>
             <div><dt>Pro</dt><dd>Attachments, analytics, PDF export</dd></div>
           </dl>
-          <a class="more" href="/pricing#individuals">Compare individual plans</a>
+          <a class="more" href="#">Compare individual plans</a>
         </div>
         <div class="teaser">
           <span class="audience">For organizations</span>
@@ -251,7 +251,7 @@
             <div><dt>Growth</dt><dd>Talent search, analytics, branding</dd></div>
             <div><dt>Business</dt><dd>API, webhooks, SSO</dd></div>
           </dl>
-          <a class="more" href="/pricing#organizations">Compare organization plans</a>
+          <a class="more" href="#">Compare organization plans</a>
         </div>
       </div>
       <p class="teaser-note">

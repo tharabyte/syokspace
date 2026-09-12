@@ -30,7 +30,7 @@ structured output, and a wrapper would be a worse version of all three.
 |-----|------|-----------|--------|
 | Taxonomy dedup similarity | `taxonomy:sync`: records the ESCO↔O*NET crosswalk doesn't cover | Occupation/skill names + descriptions (public reference data) | Similarity candidates → **admin review queue**. See [features/taxonomy/import.md](features/taxonomy/import.md) |
 | Job mapping fallback | Pushed postings where Meilisearch title/skill scoring is low-confidence | Job title + description (org-authored content) | Occupation/skill suggestions → **org review before publish**. See [features/jobs/endpoints.md](features/jobs/endpoints.md) |
-| Skill neighbour embeddings | `taxonomy:sync`: new or changed skills | Skill names + descriptions (public reference data) | Similar-skill pairs → **admin review queue**, then `skill_neighbours`. Expands matching retrieval so adjacent vocabulary is found. See [features/jobs/matching.md](features/jobs/matching.md) |
+| Skill neighbor embeddings | `taxonomy:sync`: new or changed skills | Skill names + descriptions (public reference data) | Similar-skill pairs → **admin review queue**, then `skill_neighbors`. Expands matching retrieval so adjacent vocabulary is found. See [features/jobs/matching.md](features/jobs/matching.md) |
 
 Any new AI use case must be added to this table, with its data classification, before implementation.
 

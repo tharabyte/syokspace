@@ -56,7 +56,7 @@ Rate limits return 429 with a `Retry-After` header and a stable `code`. They are
 
 | Code | Limit | Protects |
 |------|-------|----------|
-| `brag_creation_rate_limited` | syoksheet-docs → product/pricing.md | Content pollution. Nobody writes 30 real achievements in an hour |
+| `brag_creation_rate_limited` | syoksheet-docs → product/pricing.md | Content pollution. Nobody writes that many real achievements in an hour |
 | `verification_rate_limited` | syoksheet-docs → product/pricing.md | Sending reputation. Each request emails someone who may have no account |
 | `report_rate_limited` | `config/abuse.php` | The reporting queue. The public form takes notices from anyone, so it is the one endpoint an unauthenticated stranger can flood |
 

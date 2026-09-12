@@ -57,7 +57,40 @@
       "description": "Internal admin panel routes"
     }
   ],
-  "paths": {},
+  "paths": {
+    "/v1/": {
+      "get": {
+        "tags": [
+          "public"
+        ],
+        "summary": "API version index",
+        "operationId": "getApiVersion",
+        "description": "The root of the v1 API. Unauthenticated, and deliberately carries nothing but the version it serves, so a client can confirm which API answered without holding a token. Every other operation on this host requires a bearer token.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "The version served at this path.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "version": {
+                      "type": "string",
+                      "example": "v1"
+                    }
+                  },
+                  "required": [
+                    "version"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
   "components": {
     "securitySchemes": {
       "userBearerAuth": {
@@ -148,7 +181,9 @@
               "export_in_progress",
               "fields_locked",
               "job_posting_limit_reached",
+              "legal_hold_active",
               "owned_orgs_exist",
+              "recusal_required",
               "reserved_name"
             ],
             "example": "attachment_requires_pro"
@@ -237,6 +272,7 @@
             "description": "Stable machine-readable code. Frontends branch on this, never on message.",
             "enum": [
               "brag_creation_rate_limited",
+              "report_rate_limited",
               "verification_rate_limited"
             ],
             "example": "brag_creation_rate_limited"

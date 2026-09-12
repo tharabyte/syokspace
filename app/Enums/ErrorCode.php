@@ -19,4 +19,6 @@ enum ErrorCode: string
     case ExportInProgress = 'export_in_progress';
     case ConsentsRequired = 'consents_required';
     case ReservedName = 'reserved_name';
+    case RecusalRequired = 'recusal_required';
+    case LegalHoldActive = 'legal_hold_active';
 }

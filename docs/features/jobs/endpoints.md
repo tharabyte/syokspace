@@ -36,7 +36,7 @@ Freeform titles and descriptions must map to taxonomy before publish:
 
 ## 📏 Tier Enforcement
 
-Active = `status: published`, counted per org, non-deleted. Canonical limits: syoksheet-docs → product/pricing.md (Free: 3 active, manual only, the Push API itself requires Business).
+Active = `status: published`, counted per org, non-deleted. Canonical limits: syoksheet-docs → product/pricing.md, which owns the Free cap. Free is manual entry only, and the Push API itself requires Business.
 
 ## 🔌 User-Facing Endpoints
 

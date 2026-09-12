@@ -1,6 +1,6 @@
 # Environment Variables
 
-All environment variables for the Laravel API, set in Forge per environment. Frontend env vars live in their own repos.
+Every environment variable the application reads, set in Forge per environment. Frontend variables live here too: this is one monolith, and Vite reads the `VITE_*` entries from the same file.
 
 ## ⚙️ Application
 
@@ -31,9 +31,6 @@ Three domains originate out-of-request links, so no single fallback can be corre
 The rule is therefore that **no notification relies on the fallback**: each builds its URL against its own domain's configured host. `APP_URL` points at the apex so that anything which does fall through fails loudly and identically for every audience, rather than working for users and silently breaking for admins, which is the failure that survives testing.
 
 Signed URLs make this strict rather than cosmetic. The signature covers the full URL and `hasValidSignature()` re-derives it from the incoming request, so a host mismatch is rejected outright, not merely served as a 404.
-
-> [!NOTE]
-> The per-domain host configuration that this rule depends on arrives with the `Route::domain()` groups in Phase 1. Until then no routes exist and the value has no observable effect.
 
 ## 🗄️ Databases
 
@@ -96,7 +93,7 @@ The backup, audit-archive and build-artifact buckets deliberately have no variab
 | Variable | Notes |
 |----------|-------|
 | GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET | From the Google Cloud OAuth 2.0 client. Separate credentials per environment |
-| GOOGLE_REDIRECT_URI | https://api.syoksheet.com/auth/google/callback (staging URI on staging) |
+| GOOGLE_REDIRECT_URI | https://app.syoksheet.com/auth/google/callback (staging URI on staging). Interactive sign-in happens on `app.`, never on `api.`, which is bearer-token only |
 
 ## 💳 DodoPayments
 
@@ -147,15 +144,14 @@ Adding a seventh is a new variable and a `config/monitoring.php` entry, never a 
 |----------|---------|-------|
 | AI_PROVIDER | anthropic | Sets `ai.default` for the Laravel AI SDK. The only provider we configure |
 | ANTHROPIC_API_KEY | sk-ant-… | Empty locally. AI jobs no-op |
-| AI_MODEL_JUDGMENT | claude-sonnet-5 | Similarity judgment |
-| AI_MODEL_BULK | claude-haiku-4-5 | Bulk scoring |
+
+Models are **not** environment variables. Each agent names its own with the `#[Model]` attribute, so a change to one use case cannot silently move another. See [../ai.md](../ai.md).
 
 ## 📈 Observability
 
 | Variable | Example | Notes |
 |----------|---------|-------|
-| SENTRY_LARAVEL_DSN | https://…@…ingest.sentry.io/… | Locally this points at **Buggregator**, which speaks the same protocol |
-| SENTRY_LARAVEL_DSN | [Better Stack DSN] | Set on staging and production. Locally it points at Buggregator |
+| SENTRY_LARAVEL_DSN | [Better Stack DSN] | Set on staging and production. Locally it points at **Buggregator**, which speaks the same protocol |
 | SENTRY_ENVIRONMENT | production / staging / local | Separates the two reporting environments in one project. The variable keeps its name because the SDK is Sentry's |
 | SENTRY_RELEASE | [commit SHA] | Set at deploy; matches the build artifact key and the uploaded source maps |
 | SENTRY_TRACES_SAMPLE_RATE | 0.1 production, lower on staging | Tuned per route via `traces_sampler` when there is traffic to size it against |
@@ -192,3 +188,19 @@ These throttle abuse, not tiers. They apply to every account on every plan, and 
 | `ABUSE_BRAGS_PER_HOUR` | 30 | Brag creation, per user |
 | `ABUSE_BRAGS_PER_DAY` | 100 | Brag creation, per user |
 | `ABUSE_VERIFICATION_REQUESTS_PER_DAY` | 20 | Verification requests, per user |
+| `ABUSE_REPORTS_PER_HOUR` | 10 | Trust and safety reports, **per IP**. The public form takes notices from anyone, so this is the one abuse limit that cannot key on an account |
+
+## 🧱 Left at the framework default
+
+Read by `config/` but never changed from what Laravel ships, in any environment. Listed so this file can honestly claim to cover every variable the application reads: if one of these ever needs an environment-specific value, it graduates to a section above.
+
+| Variable | Default | Why it stays |
+|----------|---------|--------------|
+| APP_LOCALE / APP_FALLBACK_LOCALE | `en` | English is the only first-class language at launch. A user's own locale lives in `users.locale`, not here |
+| LOG_LEVEL | `debug` | Better Stack filters on ingest, so the application ships everything and the decision is made downstream |
+| LOG_STACK | `single` | The `stack` channel's members. `LOG_CHANNEL` selects `stack`, and the members that matter are set there |
+| SESSION_LIFETIME | `120` | Two hours of inactivity. Revisit when there is a session-length complaint, not before |
+| REDIS_CLIENT | `phpredis` | The extension is installed in DDEV and on the server. Predis is the fallback nobody needs |
+| REDIS_QUEUE_CONNECTION | `default` | Queue priorities are separated by queue name, not by connection |
+| MAIL_HOST / MAIL_PORT / MAIL_USERNAME / MAIL_PASSWORD / MAIL_SCHEME / MAIL_URL / MAIL_EHLO_DOMAIN | Laravel's `smtp` mailer defaults | Read only by the `smtp` mailer, which is never selected. `MAIL_MAILER` is `resend`, and that transport takes `RESEND_API_KEY` alone |
+| VITE_APP_NAME | `${APP_NAME}` | Derived, never set on its own |

@@ -6,7 +6,7 @@ Reviewed with the founder on 2026-09-09: storage and rendering (settled), and th
 
 ## Storage and rendering (settled)
 
-One Markdown file per document per version, in the app repo. Nothing in the database, nothing ever deleted.
+One Markdown file per document per version, in the app repo. Nothing in the database, nothing ever deleted, and no CMS: costed on 2026-09-12 and deferred until someone who cannot deploy needs to change public words.
 
 ```
 resources/legal/
@@ -20,13 +20,14 @@ resources/legal/
 - Rendered server side with `league/commonmark`, which Laravel already ships. No new dependency.
 - One shared Svelte layout receives title, version, effective date, rendered HTML and the version list. All design lives there; Markdown carries words only.
 - Copy stays inline rather than going through translation files, the same exemption the marketing pages hold.
+- Every version is a commit, so git is the trail and CI can prove an old version was never edited. That is the property a CMS would have cost, and it is why these documents stay in the repo even if the marketing pages later move to one.
 - No separate public repo. A `syoksheet-legal` mirror would be a second copy needing a sync job, and it argues against the settled rule that a repository is created per self-hosted service when its first file exists.
 
-**Hard requirement:** `consent_records.policy_version` names a version a user accepted, and the hub exists so they can read it. Old version files are therefore permanent and their URLs must keep working.
+**Hard requirement:** `agreement_acceptances.version` and `consent_records.policy_version` each name a version a user accepted, and the hub exists so they can read it. Old version files are therefore permanent and their URLs must keep working.
 
 **Material changes get 30 days notice** before taking effect. Convention at GitHub and Basecamp, and closer to an obligation here because EU consumer rules expect advance notice before changing terms on a continuous contract.
 
-## 1. Privacy policy (versioned, before first signup)
+## 1. Privacy policy (versioned, before the first public signup)
 
 Sections, mostly fixed by GDPR Articles 13 and 14:
 
@@ -38,7 +39,7 @@ Sections, mostly fixed by GDPR Articles 13 and 14:
 | 4 | Why and on what basis | One row per purpose: contract, consent, or legitimate interest |
 | 5 | Public content | What is visible to everyone and indexed by search engines |
 | 6 | Who we share with | Processors, and DodoPayments separately as an independent controller |
-| 7 | Where data goes | US hosting, transfers under Standard Contractual Clauses |
+| 7 | Where data goes | Hosted in the EEA, with transfers to US-established processors under Standard Contractual Clauses |
 | 8 | Retention | The retention schedule in user-readable form |
 | 9 | Your rights | All eight, plus consent withdrawal and complaining to a supervisory authority |
 | 10 | Verification and other people's data | The Article 14 notice |
@@ -53,7 +54,7 @@ Three things a template would get wrong:
 - **Automated processing needs a positive statement.** Match scores come from a fixed formula over skills, occupation, industry and location; no achievement or profile data reaches an AI provider; no decision with legal effect is made automatically because a person at the organization decides. Answers an Article 22 question, an AI Act question and a procurement questionnaire at once.
 - **Restriction (Article 18) and objection (Article 21) are missing from the current rights table.** Objection matters because legitimate interests carry the audit log and in-product analytics. Neither needs a feature; both are handled by contacting us.
 
-## 2. Service agreements (versioned, before first signup)
+## 2. Service agreements (versioned, before the first public signup)
 
 Three relationships under one page: individual users, organizations, API customers. Must state:
 
@@ -66,7 +67,7 @@ Three relationships under one page: individual users, organizations, API custome
 - No SLA and no uptime commitment, consistent with the no-Enterprise-tier decision.
 - API terms: rate limits, token security, permitted use of returned data, and that webhook delivery is best effort.
 
-## 3. Acceptable use policy (unversioned, before first signup)
+## 3. Acceptable use policy (unversioned, before the first public signup)
 
 Enforcement cannot begin before the rules are published, and the enforcement ladder cites them.
 
@@ -77,7 +78,7 @@ Enforcement cannot begin before the rules are published, and the enforcement lad
 - The enforcement ladder and the appeal path.
 - Interacts with the DSA duty to give the affected user a statement of reasons and to tell the reporter the outcome.
 
-## 4. Sub-processors (unversioned, before first signup)
+## 4. Sub-processors (unversioned, before the first public signup)
 
 Publishing job rather than a drafting job; procurement asks for it.
 
@@ -94,7 +95,7 @@ Ships with the consent banner, before any non-essential tag fires.
 - How to change or withdraw consent.
 - A US opt-out mechanism and Global Privacy Control handling become relevant at the state-law thresholds, roughly 100,000 users. Not launch work.
 
-## 6. Vulnerability disclosure policy (unversioned, before first signup)
+## 6. Vulnerability disclosure policy (unversioned, before the first public signup)
 
 This is what `security.txt` points at; the file omits the `Policy` field until the page exists.
 

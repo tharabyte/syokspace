@@ -1,0 +1,33 @@
+meta {
+  name: API version index
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/v1/
+  body: none
+  auth: none
+}
+
+docs {
+  The root of the v1 API. It carries nothing but the version it serves, so a client can
+  confirm which API answered before it holds a token.
+
+  It is the first request in this collection that goes through a `Route::domain()` group
+  rather than around it, which is what makes it the smoke test for `api.*` routing
+  itself: the health check answers on all four hosts and so proves nothing about which
+  one replied.
+
+  Smoke depth only, per the collection rules: status, shape, and that an unauthenticated
+  caller is not turned away.
+}
+
+headers {
+  Accept: application/json
+}
+
+assert {
+  res.status: eq 200
+  res.body.version: eq v1
+}

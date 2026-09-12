@@ -44,7 +44,7 @@ Six commands ping a monitoring URL on success, so their **silence** raises an al
 
 Wire them with `->pingOnSuccess()`, reading the URL from `config('monitoring.heartbeats.*')`. **A null URL skips the ping**, which is what keeps local and staging silent and makes adding or moving a heartbeat an environment change rather than a code change. Never ping on failure: a missing ping is the signal.
 
-The other sixteen commands are deliberately unwatched. Twenty-two heartbeats would be twenty-two alert sources, most of which can slip a day without consequence.
+The other seventeen commands are deliberately unwatched. Twenty-two heartbeats would be twenty-two alert sources, most of which can slip a day without consequence.
 
 Provider and monitor allocation live in syoksheet-docs → infrastructure/operations.md.
 
@@ -55,7 +55,8 @@ Provider and monitor allocation live in syoksheet-docs → infrastructure/operat
 | `verification:expire-requests` | [features/brags/verification.md](features/brags/verification.md) |
 | `dns:*` | [features/organizations/dns-verification.md](features/organizations/dns-verification.md) |
 | `org:*` | [features/organizations/endpoints.md](features/organizations/endpoints.md) |
-| `gdpr:*` | [features/privacy/account-deletion.md](features/privacy/account-deletion.md) |
+| `gdpr:process-deletions`, `gdpr:anonymize-accounts` | [features/privacy/account-deletion.md](features/privacy/account-deletion.md) |
+| `gdpr:expire-identifiers` | [database/audit.md](database/audit.md) |
 | `brags:purge-trash` | [features/brags/endpoints.md](features/brags/endpoints.md) |
 | `users:dormant-check-in` | [features/users/profile.md](features/users/profile.md) |
 | `moderation:*`, `enforcement:expire` | [features/trust-safety/endpoints.md](features/trust-safety/endpoints.md) |

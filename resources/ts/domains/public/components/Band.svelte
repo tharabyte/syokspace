@@ -2,7 +2,7 @@
   import type { Snippet } from 'svelte';
 
   interface Props {
-    /** Anchor target, for links such as /pricing#organizations. */
+    /** Anchor target, for links such as /jobs#remote. */
     id?: string;
     /** A recessed background, for alternating one section against its neighbors. */
     tone?: 'default' | 'sunken';

@@ -21,7 +21,7 @@ Two PostgreSQL 18 instances. The primary database holds all application data; th
 | [users.md](users.md) | Users & auth | users, user_emails, social_accounts, password_reset_tokens, passkeys, notifications |
 | [organizations.md](organizations.md) | Orgs & teams | organizations, org_members, org_teams, org_team_members, org_domains, org_invitations, org_join_requests, org_departures, ownership_transfers, dns_verifications, sso_configs, org_wall_pins, org_webhooks, org_webhook_deliveries |
 | [brags.md](brags.md) | Brags & verification | brags, brag_tags, brag_attachments, brag_links, brag_collaborators, brag_skills, verification_requests, verifications, verification_rejections |
-| [taxonomy.md](taxonomy.md) | Taxonomy | data_providers, occupation_categories, occupations, occupation_aliases, occupation_provider_mappings, skill_categories, skills, skill_aliases, skill_provider_mappings, occupation_skills, industries, industry_provider_mappings, skill_frequencies, skill_neighbours |
+| [taxonomy.md](taxonomy.md) | Taxonomy | data_providers, occupation_categories, occupations, occupation_aliases, occupation_provider_mappings, skill_categories, skills, skill_aliases, skill_provider_mappings, occupation_skills, industries, industry_provider_mappings, skill_frequencies, skill_neighbors |
 | [jobs.md](jobs.md) | Jobs | job_postings, job_posting_skills, match_alerts_sent, job_interests |
 | [location.md](location.md) | Location reference | countries, states, cities |
 | [billing.md](billing.md) | Billing | subscriptions, webhook_events |
@@ -56,7 +56,7 @@ On the audit connection the same rules apply, and the `DEFAULT` partition matter
 
 ## 🗂️ Table Summary
 
-**Primary database: 74 tables**
+**Primary database: 74 tables**, plus Laravel's own `failed_jobs` and `job_batches`, which the framework's queue migration creates and no domain owns.
 
 | Domain | Count | Tables |
 |--------|------:|--------|
@@ -64,7 +64,7 @@ On the audit connection the same rules apply, and the `DEFAULT` partition matter
 | Notifications | 1 | `notifications` |
 | Orgs & teams | 14 | `organizations`, `org_members`, `org_teams`, `org_team_members`, `org_domains`, `org_invitations`, `org_join_requests`, `org_departures`, `ownership_transfers`, `dns_verifications`, `sso_configs`, `org_wall_pins`, `org_webhooks`, `org_webhook_deliveries` |
 | Brags | 9 | `brags`, `brag_tags`, `brag_attachments`, `brag_links`, `brag_collaborators`, `brag_skills`, `verification_requests`, `verifications`, `verification_rejections` |
-| Taxonomy | 15 | `data_providers`, `occupation_categories`, `occupations`, `occupation_aliases`, `occupation_provider_mappings`, `skill_categories`, `skills`, `skill_aliases`, `skill_provider_mappings`, `occupation_skills`, `industries`, `industry_provider_mappings`, `taxonomy_translations`, `skill_frequencies`, `skill_neighbours` |
+| Taxonomy | 15 | `data_providers`, `occupation_categories`, `occupations`, `occupation_aliases`, `occupation_provider_mappings`, `skill_categories`, `skills`, `skill_aliases`, `skill_provider_mappings`, `occupation_skills`, `industries`, `industry_provider_mappings`, `taxonomy_translations`, `skill_frequencies`, `skill_neighbors` |
 | Jobs | 4 | `job_postings`, `job_posting_skills`, `match_alerts_sent`, `job_interests` |
 | Location | 3 | `countries`, `states`, `cities` |
 | Billing | 2 | `subscriptions`, `webhook_events` |

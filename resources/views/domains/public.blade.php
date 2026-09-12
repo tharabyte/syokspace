@@ -18,10 +18,14 @@
         No CSRF meta here. This domain's GET routes run without a session, because a
         Set-Cookie header would stop the response being cacheable.
 
-        Be careful with the title and description below. Svelte's head block appends
-        rather than replaces, so when SSR is not running the page ends up with two of
-        each and the browser uses these. That is fine while both say the same thing.
-        Revisit it once pages set their own SEO and Open Graph tags.
+        The title and description below are a fallback for a page that sets no head of
+        its own, and a test fails any public page in that state. When SSR runs, Inertia
+        uses the page's head and drops these entirely.
+
+        With SSR off, Svelte's head block appends rather than replaces, so the document
+        carries both and the browser picks the one here. That is the one case where a
+        page's real title loses to this generic one, and it is local-only: the apex runs
+        with SSR on in staging and production.
     --}}
 
     <x-inertia::head>

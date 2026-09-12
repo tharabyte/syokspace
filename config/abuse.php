@@ -25,4 +25,12 @@ return [
         'per_day' => (int) env('ABUSE_VERIFICATION_REQUESTS_PER_DAY', 20),
     ],
 
+    /*
+     * Keyed by IP, not by account: the public report form on the apex takes notices
+     * from anyone, so it is the one endpoint an unauthenticated stranger can flood.
+     */
+    'reports' => [
+        'per_hour' => (int) env('ABUSE_REPORTS_PER_HOUR', 10),
+    ],
+
 ];

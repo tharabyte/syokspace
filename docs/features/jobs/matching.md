@@ -44,9 +44,9 @@ LIMIT 300
 
 Three things make this work:
 
-- **Rarity, not count.** A shared skill held by 3% of postings is evidence; one held by 74% is noise. Summing rarity rather than counting matches is what stops a user with three common skills retrieving everything. `skill_frequencies` holds one number per skill per direction.
+- **Rarity, not count.** A shared skill held by 3% of postings is evidence; one held by 74% is noise. Summing rarity rather than counting matches is what stops a user with three common skills retrieving everything. `skill_frequencies` holds one number per skill per direction, recomputed nightly by `matching:refresh-frequencies`.
 - **Filters go here, not later.** Location, remote, industry and anything else the user chose is applied before retrieval, so the three hundred candidates are all eligible. Filtering after ranking would draw a short list from the wrong pool, which is exactly how a precomputed per-user cap fails.
-- **The skill list is expanded first.** Each of the user's skills contributes its approved neighbours from `skill_neighbours`, so a posting asking for "Kubernetes" is retrieved for someone who tagged "container orchestration". An expanded hit carries its `similarity` as a multiplier, so it counts for less than an exact one.
+- **The skill list is expanded first.** Each of the user's skills contributes its approved neighbors from `skill_neighbors`, so a posting asking for "Kubernetes" is retrieved for someone who tagged "container orchestration". An expanded hit carries its `similarity` as a multiplier, so it counts for less than an exact one.
 
 ## 3️⃣ Ranking
 
@@ -125,4 +125,4 @@ Step 6 is what the old design attempted, and reaching it through measurement mea
 
 ## 🗄️ Tables
 
-[database/users.md](../../database/users.md) for the match profile, [database/taxonomy.md](../../database/taxonomy.md) for `skill_frequencies` and `skill_neighbours`, [database/jobs.md](../../database/jobs.md) for `match_alerts_sent`.
+[database/users.md](../../database/users.md) for the match profile, [database/taxonomy.md](../../database/taxonomy.md) for `skill_frequencies` and `skill_neighbors`, [database/jobs.md](../../database/jobs.md) for `match_alerts_sent`.

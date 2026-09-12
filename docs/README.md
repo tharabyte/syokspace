@@ -3,7 +3,7 @@
 Technical documentation for the syoksheet Laravel application: the implementation spec the codebase is built from. Product and platform documentation (what features do, pricing, decisions, infrastructure) lives in the `syoksheet-docs` repository.
 
 > [!NOTE]
-> **Almost none of this is built yet.** These are specifications, not descriptions. The Phase column below says when each domain arrives; the build sequence itself is in `.claude/work/plans/implementation-order.md`. Phases 0 to 2c are complete, which is the foundation, the frontend groundwork and the apex marketing pages.
+> **Almost none of this is built yet.** These are specifications, not descriptions. The Phase column below says when each domain arrives; the build sequence itself is in `.claude/work/plans/implementation-order.md`. Phases 0 to 2c are complete, which is the foundation, the frontend groundwork and the apex shell. The apex is currently the homepage and `security.txt` alone: `/how-it-works`, `/for-organizations` and `/pricing` were built and then removed on 2026-09-12.
 
 ## 🧭 Where to look
 
@@ -36,7 +36,7 @@ Two PostgreSQL databases. [Conventions and index](database/README.md) covers ide
 | [Users](database/users.md) | Accounts, emails, social logins, passkeys, notifications, the match profile |
 | [Organizations](database/organizations.md) | Orgs, teams, membership, invitations, DNS, SSO, webhooks |
 | [Brags](database/brags.md) | Achievements, attachments, links, collaborators, verification |
-| [Taxonomy](database/taxonomy.md) | Occupations, skills, industries, aliases, frequencies, neighbours |
+| [Taxonomy](database/taxonomy.md) | Occupations, skills, industries, aliases, frequencies, neighbors |
 | [Jobs](database/jobs.md) | Postings, posting skills, interests, alert records |
 | [Location](database/location.md) | Countries, states, cities from GeoNames |
 | [Billing](database/billing.md) | Subscriptions and payment webhook events |

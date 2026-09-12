@@ -5,9 +5,9 @@
     {
       heading: 'Product',
       links: [
-        { label: 'How it works', href: '/how-it-works' },
-        { label: 'For organizations', href: '/for-organizations' },
-        { label: 'Pricing', href: '/pricing' },
+        { label: 'How it works', href: '#' },
+        { label: 'For organizations', href: '#' },
+        { label: 'Pricing', href: '#' },
       ],
     },
   ];

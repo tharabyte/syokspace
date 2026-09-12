@@ -55,57 +55,6 @@ it('marks a successful apex page cacheable', function () {
 });
 
 /**
- * The pricing page is linked from the announcement bar and both homepage teasers, so a
- * route rename would break the only navigation the apex currently has.
- */
-it('serves the pricing page on the apex', function () {
-    $this->get('https://'.Domain::Public->host().'/pricing')
-        ->assertOk()
-        ->assertInertia(fn (AssertableInertia $page) => $page->component('pricing/Index'));
-});
-
-/**
- * The organizations page is linked from the homepage band and the site footer.
- */
-it('serves the organizations page on the apex', function () {
-    $this->get('https://'.Domain::Public->host().'/for-organizations')
-        ->assertOk()
-        ->assertInertia(fn (AssertableInertia $page) => $page->component('for-organizations/Index'));
-});
-
-/**
- * The how-it-works page is linked from the homepage steps and the site footer.
- */
-it('serves the how it works page on the apex', function () {
-    $this->get('https://'.Domain::Public->host().'/how-it-works')
-        ->assertOk()
-        ->assertInertia(fn (AssertableInertia $page) => $page->component('how-it-works/Index'));
-});
-
-/**
- * Apex responses are cached at the edge, and a session cookie stops that.
- */
-it('serves the pricing page without a cookie', function () {
-    $this->get('https://'.Domain::Public->host().'/pricing')
-        ->assertOk()
-        ->assertHeaderMissing('Set-Cookie');
-});
-
-/**
- * Marketing pages belong to the apex alone. The other three hosts have their own route
- * files, and a page leaking across them would ship the wrong bundle.
- */
-it('does not serve marketing pages on any other host', function (Domain $domain) {
-    $this->get('https://'.$domain->host().'/pricing')->assertNotFound();
-    $this->get('https://'.$domain->host().'/for-organizations')->assertNotFound();
-    $this->get('https://'.$domain->host().'/how-it-works')->assertNotFound();
-})->with([
-    'app' => Domain::App,
-    'admin' => Domain::Admin,
-    'api' => Domain::Api,
-]);
-
-/**
  * An error cached at the edge for a day would still be served long after the fault was
  * fixed.
  */

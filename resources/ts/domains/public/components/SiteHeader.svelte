@@ -6,8 +6,8 @@
   import { Logo } from '$components/layout/logo';
 
   const links = [
-    { href: '/for-organizations', label: 'For organizations' },
-    { href: '/pricing', label: 'Pricing' },
+    { href: '#', label: 'For organizations' },
+    { href: '#', label: 'Pricing' },
   ];
 
   let menuOpen = $state(false);
@@ -54,7 +54,7 @@
 
 <svelte:window onkeydown={closeOnEscape} />
 
-<Announcement href="/pricing" tag="Free">
+<Announcement href="#" tag="Free">
   Unlimited achievements and verification, free forever
 </Announcement>
 

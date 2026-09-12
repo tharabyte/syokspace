@@ -17,4 +17,5 @@ enum RateLimitCode: string
 {
     case BragCreationRateLimited = 'brag_creation_rate_limited';
     case VerificationRateLimited = 'verification_rate_limited';
+    case ReportRateLimited = 'report_rate_limited';
 }

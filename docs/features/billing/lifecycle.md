@@ -15,6 +15,8 @@ When a renewal payment fails, the subscription enters `past_due`:
 
 Full access continues during the entire grace period. A successful payment at any point restores `active` and stops dunning.
 
+The schedule is driven by `billing:process-dunning`, which runs daily and advances every `past_due` subscription to whichever step its day count has reached. See [../../scheduled-jobs.md](../../scheduled-jobs.md).
+
 ## ⬇️ Downgrade Application
 
 On any transition to `free` (cancellation at period end, or grace expiry):

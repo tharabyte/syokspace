@@ -21,7 +21,7 @@ While suspended: login rejected except for the cancellation flow; profile exclud
 - Avatar. Object deleted from `syoksheet-public-{env}`, `avatar_url` nulled
 - `notifications`: deleted
 - `org_members` rows: removed
-- `job_interests` and `match_scores`: deleted; `is_open_to_work` forced false
+- `job_interests` and `match_alerts_sent`: deleted; `is_open_to_work` forced false; the match profile arrays on `users` cleared. No scores exist to remove, because none are stored
 - `custom_slug` and `notification_preferences`: cleared
 - `consent_records` and `agreement_acceptances`: deleted with the account. A row with `user_id` nulled proves nothing about a person, and the `consent.given` and `agreement.accepted` audit events say the same thing on a database the application cannot rewrite
 
@@ -57,7 +57,7 @@ Status → `tier2_complete` → `completed`; completion email sent. **Every new 
 
 Tier 2 anonymization modifies existing audit rows, which the audit database's application user cannot do: it holds `INSERT` and `SELECT` only, so that neither a bug nor a compromised app server can rewrite history.
 
-`gdpr:anonymize-accounts` therefore connects as a **separate erasure user** holding `UPDATE` on the anonymisable columns and nothing else. Configure it as its own connection; do not widen the application user's grants.
+`gdpr:anonymize-accounts` therefore connects as a **separate erasure user** holding `UPDATE` on the anonymizable columns and nothing else. Configure it as its own connection; do not widen the application user's grants.
 
 See [../../database/audit.md](../../database/audit.md) for the full grant table.
 

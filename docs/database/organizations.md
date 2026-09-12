@@ -208,7 +208,7 @@ One row per delivery attempt cycle; pruned after 30 days.
 
 | Column | Type | Notes |
 |--------|------|-------|
-| id | bigint PK | Internal key, never exposed |
+| id | bigint | Internal key, never exposed. Part of the composite primary key `(id, created_at)`, which a partitioned table requires |
 | org_webhook_id | bigint FK → org_webhooks | CASCADE |
 | event | varchar(100) | Required |
 | payload | jsonb | Required |
@@ -218,6 +218,12 @@ One row per delivery attempt cycle; pruned after 30 days.
 | last_attempted_at | timestamptz | Nullable |
 | delivered_at | timestamptz | Nullable |
 | created_at | timestamptz | Set on insert |
+
+Partitioned by `RANGE (created_at)`, one partition per month, with a `DEFAULT` partition as a catch-all. pg_partman drops partitions past 30 days, so no cleanup command owns drop logic. See [README.md](README.md).
+
+Volume alone would not justify this: deliveries are activity-driven rather than traffic-driven, so the table is small. It is partitioned because the rows are updated up to five times each as retries progress, because the cheap moment to decide is while the partitioning machinery is being built, and because converting under pressure later is worse work than an hour now.
+
+Two costs accepted: the table is defined in raw SQL, since Laravel's schema builder cannot express `PARTITION BY`, and any test creating a backdated delivery needs a partition to land in, which the `DEFAULT` partition absorbs.
 
 ## 🔐 sso_configs
 

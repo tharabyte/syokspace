@@ -67,7 +67,7 @@ What earns a comment is what the code cannot say: a non-obvious mechanism, a bro
 
 Prop JSDoc is separate and welcome, since it is the public API and shows at every call site.
 
-## BusinessRuleException is ignored by Sentry through config, not through the exception
-`BusinessRuleException` is listed in `ignore_exceptions` in the Sentry config. Do not "tidy" that into implementing Laravel's `ShouldntReport` on the class instead.
+## BusinessRuleException is filtered in the SDK config, not on the exception
+`BusinessRuleException` is listed in `ignore_exceptions` in `config/sentry.php`, which is the SDK's config file even though the events go to Better Stack. Do not "tidy" that into implementing Laravel's `ShouldntReport` on the class instead.
 
-The two are not equivalent. `ShouldntReport` drops the local log entry as well, and a refused request is worth a log line even though it is not worth an alert. The test asserts the config value, so swapping the mechanism would keep the suite green while silently losing the log.
+The two are not equivalent. `ShouldntReport` drops the local log entry as well, and a refused request is worth a log line even though it is not worth reporting to Better Stack. The test asserts the config value, so swapping the mechanism would keep the suite green while silently losing the log.

@@ -11,6 +11,10 @@ All environment variables for the Laravel API, set in Forge per environment. Fro
 | APP_KEY | base64:xxx… | `php artisan key:generate` |
 | APP_DEBUG | false | `true` for staging |
 | APP_URL | https://syoksheet.com | Fallback root for URL generation outside a request, never a per-domain setting. Staging: https://staging.syoksheet.com. Local: https://syoksheet.ddev.site |
+| DOMAIN_PUBLIC | syoksheet.com | The apex host. Read by `config/domains.php` and matched by `Route::domain()`. Staging: staging.syoksheet.com. Local: syoksheet.ddev.site |
+| DOMAIN_APP | app.syoksheet.com | The authenticated user host |
+| DOMAIN_ADMIN | admin.syoksheet.com | The admin host |
+| DOMAIN_API | api.syoksheet.com | The external API host |
 
 ### APP_URL is a fallback, not an origin
 
@@ -103,6 +107,32 @@ The backup, audit-archive and build-artifact buckets deliberately have no variab
 | DODO_PRO_PRODUCT_ID |
 | DODO_BUSINESS_PRODUCT_ID |
 
+## 🔐 Staff Single Sign-On
+
+Admin authentication runs on OIDC against Microsoft Entra ID. Locally the provider is a container in DDEV, so no tenant is needed to develop against.
+
+| Variable | Example | Notes |
+|----------|---------|-------|
+| ADMIN_OIDC_DISCOVERY_URL | https://login.microsoftonline.com/[tenant-id]/v2.0/.well-known/openid-configuration | Everything else is read from discovery. Local points at the DDEV provider |
+| ADMIN_OIDC_CLIENT_ID | [client id] | From the Entra app registration |
+| ADMIN_OIDC_CLIENT_SECRET | [secret] | **Expires, commonly at 24 months.** On the rotation list in syoksheet-docs → infrastructure/operations.md, because staff logins stop on the day it lapses |
+| ADMIN_OIDC_ENABLED | true | False locally when working without the provider container, which falls back to the break-glass password path |
+
+## 💓 Heartbeat Monitoring
+
+One URL per watched command, production only. **Unset means no ping**, which is how local and staging stay silent without a code path of their own.
+
+| Variable | Example | Notes |
+|----------|---------|-------|
+| HEARTBEAT_SCHEDULER | [Better Stack heartbeat URL] | Pinged every scheduler run. The fast signal that cron is alive |
+| HEARTBEAT_GDPR_DELETIONS | [Better Stack heartbeat URL] | `gdpr:process-deletions` |
+| HEARTBEAT_GDPR_ANONYMIZE | [Better Stack heartbeat URL] | `gdpr:anonymize-accounts` |
+| HEARTBEAT_BILLING_DUNNING | [Better Stack heartbeat URL] | `billing:process-dunning` |
+| HEARTBEAT_PARTITIONS | [Better Stack heartbeat URL] | `db:run-partition-maintenance` |
+| HEARTBEAT_AUDIT_ARCHIVE | [Better Stack heartbeat URL] | `audit:archive` |
+
+Adding a seventh is a new variable and a `config/monitoring.php` entry, never a change to the command. Switching monitoring provider changes the URLs and nothing else.
+
 ## 🔎 Search (Meilisearch)
 
 | Variable | Example |
@@ -125,12 +155,13 @@ The backup, audit-archive and build-artifact buckets deliberately have no variab
 | Variable | Example | Notes |
 |----------|---------|-------|
 | SENTRY_LARAVEL_DSN | https://…@…ingest.sentry.io/… | Locally this points at **Buggregator**, which speaks the same protocol |
-| SENTRY_ENVIRONMENT | production / staging / local | One Sentry project, separated by environment |
+| SENTRY_ENVIRONMENT | production / staging / local | One Better Stack project, separated by environment. The variable keeps its name because the SDK is Sentry's |
 | SENTRY_RELEASE | [commit SHA] | Set at deploy; matches the build artifact key and the uploaded source maps |
 | SENTRY_TRACES_SAMPLE_RATE | 0.1 staging | Production tunes per route via `traces_sampler` |
 | SENTRY_SEND_DEFAULT_PII | false | Never `true`. `before_send` scrubbing is required before launch and is not implemented yet |
 | VITE_SENTRY_DSN | (same DSN) | Browser SDK in the Svelte apps |
 | LOG_CHANNEL | stack | Local: daily only |
+| LOG_DAILY_DAYS | 14 | Application log retention. A recorded decision, not an inherited default: Better Stack holds error detail longer, so this is a local convenience copy. The web server access log is kept 90 days and is rotated outside Laravel |
 
 ## 🖥️ Server-Side Rendering
 
@@ -139,7 +170,7 @@ Only the apex is server-side rendered. `app.` and `admin.` opt out in their midd
 | Variable | Example | Notes |
 |----------|---------|-------|
 | INERTIA_SSR_ENABLED | true | Locally the renderer is served by `npm run dev`. With Vite not running, apex pages fall back to client-side rendering and a refused connection is deliberately not reported |
-| INERTIA_SSR_URL | http://127.0.0.1:13714 | Loopback only, never reachable off the machine. The port must match `vite.config.ts`, which pins the same value: changing one alone disables SSR silently, with only a Sentry message to show for it |
+| INERTIA_SSR_URL | http://127.0.0.1:13714 | Loopback only, never reachable off the machine. The port must match `vite.config.ts`, which pins the same value: changing one alone disables SSR silently, with only a message in Better Stack to show for it |
 
 ## 🗂️ Apex Response Cache
 

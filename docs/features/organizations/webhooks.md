@@ -30,7 +30,7 @@ New subscribable events are added here and to the payload contract together.
 - **Trace propagation:** deliveries carry a W3C `traceparent` header so the receiving organization can correlate their processing with ours. `baggage` is never sent: the spec places no restriction on its contents, and it is the wrong channel for anything we intend a receiver to have.
 - **Retries:** initial attempt + 4 retries with exponential backoff (1 min → ~1 h). Non-2xx or timeout (10 s) counts as failure.
 - **Auto-disable:** 20 consecutive failed deliveries → endpoint `is_active = false`, org notified (in-app + team@). Re-enable via PATCH.
-- Deliveries are recorded per attempt; `webhooks:cleanup` prunes delivery rows older than 30 days. See [scheduled-jobs.md](../../scheduled-jobs.md).
+- Deliveries are recorded per attempt. The table is partitioned monthly and pg_partman drops partitions past 30 days, so no cleanup command exists. See [database/README.md](../../database/README.md).
 
 ## 📏 Rules
 

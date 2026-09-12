@@ -75,7 +75,7 @@ Tracks a deletion request through the 30-day cooling off and three-tier erasure.
 
 A request belonging to a user under an active legal hold stalls at `on_hold` rather than being refused, so erasure resumes by itself when the hold lifts.
 
-The full erasure pipeline (what each tier deletes or anonymises) is specified in [features/privacy/account-deletion.md](../features/privacy/account-deletion.md).
+The full erasure pipeline (what each tier deletes or anonymizes) is specified in [features/privacy/account-deletion.md](../features/privacy/account-deletion.md).
 
 ## ⚖️ legal_holds
 

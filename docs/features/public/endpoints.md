@@ -1,10 +1,10 @@
 # Public: Endpoints
 
-Unauthenticated endpoints serving the public walls and org directory on the marketing site. Product behaviour in syoksheet-docs → features/public-walls.md.
+Unauthenticated endpoints serving the public walls and org directory on the marketing site. Product behavior in syoksheet-docs → features/public-walls.md.
 
 ## 🔌 Endpoints
 
-| Route | Behaviour |
+| Route | Behavior |
 |-------|-----------|
 | `GET /api/v1/public/users/{username}` | User profile header: name, avatar, bio, role/company, location, links, aggregated skills summary. The parameter resolves `custom_slug` first (Pro wall URL), then `username` |
 | `GET /api/v1/public/users/{username}/brags` | Public brags (verified + unverified), reverse-chronological; filters: skill, tag, org, time; paginated |
@@ -23,7 +23,7 @@ Wall and brag views are recorded server-side on these endpoints for the analytic
 - Deduplicated per IP per 24 h (Redis-backed).
 - Referrer captured for top-referrer stats.
 - Public walls only: private/hidden content never tracks.
-- `analytics:cleanup` (daily) prunes raw user-wall views after 90 days and raw org views after 12 months, keeping org monthly aggregates. See [scheduled-jobs.md](../../scheduled-jobs.md).
+- `analytics:cleanup` (daily) rolls completed months into org monthly aggregates. pg_partman then drops `view_events` partitions past 90 days, which is why the aggregation must run first. Retention is uniform across every viewable type, because a partition is dropped whole. See [scheduled-jobs.md](../../scheduled-jobs.md).
 
 ## 🗄️ Tables
 

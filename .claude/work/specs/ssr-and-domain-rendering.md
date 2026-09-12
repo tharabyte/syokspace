@@ -28,7 +28,7 @@ The Laravel adapter posts the page object to a Node daemon on `127.0.0.1:13714` 
 | Process management | A supervisor restarts it. This is the ecosystem convention |
 | User | A separate unprivileged user, not the web user |
 | Network | Loopback only, enforced by two iptables owner rules on that user |
-| Failure reporting | A listener on `SsrRenderFailed` reports to Sentry. Required because the fallback is silent |
+| Failure reporting | A listener on `SsrRenderFailed` reports to Better Stack. Required because the fallback is silent |
 | Request timeout | Left at the Laravel default. See below |
 
 **The timeout is deliberately not changed.** `HttpGateway::dispatch()` sets none, so Laravel's defaults apply: 10s connect, 30s request. A hung Node process therefore holds a PHP-FPM worker for up to 30 seconds, and that pool is shared with `app.` and `admin.`. Capping it would mean subclassing the gateway and carrying a copy of vendor code, which is not standard practice and is not what the ecosystem does. Instead `stale-if-error` keeps the CDN serving the last good render through an origin problem, which reduces the exposure to cold pages only. Revisit if it ever bites.

@@ -45,6 +45,8 @@ Rule violations return 422 with a stable `code` alongside the message, so fronte
 | `export_cooldown` / `export_in_progress` | Data/PDF export rules |
 | `consents_required` | Open-to-work enable without the `CandidateVisibility` consent |
 | `reserved_name` | Username/slug on the reserved list |
+| `recusal_required` | Claiming a moderation case involving an organization the admin belongs to, or an account they are connected to |
+| `legal_hold_active` | Terminating an account under a legal hold. Erasure is paused, so closing it would strand the account halfway |
 
 New business rules add their code here and to the OpenAPI `BusinessRuleError` component.
 
@@ -56,6 +58,7 @@ Rate limits return 429 with a `Retry-After` header and a stable `code`. They are
 |------|-------|----------|
 | `brag_creation_rate_limited` | syoksheet-docs → product/pricing.md | Content pollution. Nobody writes 30 real achievements in an hour |
 | `verification_rate_limited` | syoksheet-docs → product/pricing.md | Sending reputation. Each request emails someone who may have no account |
+| `report_rate_limited` | `config/abuse.php` | The reporting queue. The public form takes notices from anyone, so it is the one endpoint an unauthenticated stranger can flood |
 
 New abuse limits add their code here and to the OpenAPI `RateLimitError` component. The values live in `config/abuse.php`, which mirrors the canonical numbers in pricing, so tuning one never means changing code.
 

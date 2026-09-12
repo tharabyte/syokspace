@@ -1,54 +1,128 @@
 # Matching: Implementation
 
-Transparent scoring between published job postings and users, with every factor visible ("why you match"). Not a black-box algorithm.
+How a user is scored against a job posting, in both directions, with every factor visible. Nothing is precomputed and no scores are stored: matching is retrieval followed by ranking, run when someone asks.
 
-## 🎯 Scoring Factors
+## 🧭 Why nothing is stored
 
-Computed per (user, posting) pair from data both sides already hold:
+The earlier design kept a row per meaningful (user, posting) pair, recomputed by background jobs. It was replaced because four problems followed from storing the answer:
 
-| Factor | Signal | Weight notes |
-|--------|--------|--------------|
-| Skill overlap | User's brag skills ∩ posting's skills | Required skills weigh more than nice-to-have; verified brags weigh more than unverified |
-| Occupation | User's brag occupations vs posting occupation, expanded through `occupation_skills` relations | Direct match strongest; essential-relation overlap partial |
-| Industry history | User's brag industries vs posting industry | Experience-history signal |
-| Location | User location vs posting location / `is_remote` | Remote postings match everywhere |
+| Problem | Detail |
+|---------|--------|
+| Nothing bounded the table | The relevance threshold filters for quality, not quantity, so the row count was set by how similar the data happened to be rather than by anything countable |
+| A change cost the same whatever it was | Fixing a typo in an achievement recomputed that user against every published posting, identically to changing careers |
+| Most of the table was an explanation | The `factors` blob dwarfed the score it explained, was read only for rows on screen, and went stale on its own when `taxonomy:sync` renamed a skill |
+| The repair sweep could not find what was broken | Absence meant "no match", so a user who newly qualified for 200 postings had no stale rows to detect. Finding them meant scanning the full product it existed to avoid |
 
-The response carries a per-factor breakdown, rendered as "why you match", never a bare opaque score.
+All four came from one choice. A score depends on the user, the posting and the taxonomy, so keeping stored scores true means chasing three moving inputs forever.
 
-## 🔒 Gating & Consent
+The pattern that replaces it: **precompute inputs, which are bounded by one dimension. Never precompute answers, which are bounded by the product of two.**
 
-- **Users always see** match scores on the jobs browse/detail endpoints, their own data, their own view.
-- **Orgs see candidates** (`GET /api/v1/organizations/{org}/jobs/{job}/candidates`) only for users with `is_open_to_work = true`.
-- Enabling open-to-work the first time requires the `CandidateVisibility` consent (see [../privacy/consent.md](../privacy/consent.md)). Withdrawing it forces `is_open_to_work` off immediately and removes the user from all candidate lists.
-- `PATCH /api/v1/me/open-to-work`: `{ enabled: bool }`; enabling without the consent returns 422 with the consent requirement.
-- Scoring itself is not consented. It runs for every user, over their own data, and drives their own alerts; its legal basis is contract. The single thing a user chooses is whether organizations can find them.
+This is also the standard architecture for matching at scale, known as retrieve-then-rank, and it is what LinkedIn describes for job matching: a cheap retrieval layer narrows the catalog, then expensive scoring runs on what survives.
 
-## ⚙️ Computation: Precomputed Scores
+## 1️⃣ The match profile
 
-Scores live in `match_scores` (score 0–100 + `factors` jsonb), recomputed by low-priority queued jobs, never at request time:
+Scoring starts from what the user knows. That is gathered once and kept on the user as `match_skill_ids`, `match_occupation_ids` and `match_industry_ids`, rebuilt whenever their achievements or the skills on them change. One row, one update, no fan-out.
 
-| Trigger | Recompute scope |
-|---------|-----------------|
-| Posting published or its skills/occupation/location updated | That posting × all users |
-| Brag created/updated/deleted, brag skills changed, profile location changed | That user × all published postings |
-| Posting closed/deleted, user deleted | Scores removed (cascade) |
+A GIN index makes those arrays queryable from both directions, which is what lets the same column serve "does this user hold skill X" and "which users hold skill X".
 
-- Only pairs above the relevance threshold are stored: absence means no meaningful match, keeping the table far below the full user × posting product.
-- `matching:reconcile` (daily) sweeps for drift: stale `computed_at` against newer source data, and repairs it. See [scheduled-jobs.md](../../scheduled-jobs.md).
-- Browse endpoints join the viewer's scores; candidate lists (`open-to-work` users only) order by score. `factors` serves "why you match" directly, no recomputation on read.
+See [database/users.md](../../database/users.md).
 
-## 🔔 Match Alerts
+## 2️⃣ Retrieval
 
-When a recompute writes a `match_scores` row crossing the alert threshold (score ≥ 70) for a **newly published** posting, the user is notified (in-app + email, `jobs` preference category). Once per (user, posting): updates to an already-alerted pair never re-alert. Alerts respect nothing else: open-to-work is not required (alerts are user-facing value; visibility to orgs is the consent-gated part).
+Narrow thousands of postings to a few hundred plausible ones, cheaply. Precision is not the goal here; not discarding good candidates is.
 
-## 🔎 Talent Search (Business)
+```sql
+SELECT posting_id, sum(1 - f.posting_share) AS signal
+FROM job_posting_skills jps
+JOIN skill_frequencies f ON f.skill_id = jps.skill_id
+WHERE jps.skill_id = ANY($expanded_skill_ids)
+  AND jps.posting_id IN (published postings matching the user's filters)
+GROUP BY posting_id
+ORDER BY signal DESC
+LIMIT 300
+```
 
-`GET /api/v1/organizations/{org}/talent-search`: requires `jobs.manage` + Business; SSO gate applies.
+Three things make this work:
 
-- Filters: skills (any/all), occupation, industry, location, remote-willingness inferred from location filters.
-- Returns **open-to-work users only** (the same consent gate as candidate lists), ranked by relevance to the filter set, with the transparent factor breakdown.
-- Not tied to a posting. This is the org browsing the candidate pool directly. Included in Business, no separate add-on.
+- **Rarity, not count.** A shared skill held by 3% of postings is evidence; one held by 74% is noise. Summing rarity rather than counting matches is what stops a user with three common skills retrieving everything. `skill_frequencies` holds one number per skill per direction.
+- **Filters go here, not later.** Location, remote, industry and anything else the user chose is applied before retrieval, so the three hundred candidates are all eligible. Filtering after ranking would draw a short list from the wrong pool, which is exactly how a precomputed per-user cap fails.
+- **The skill list is expanded first.** Each of the user's skills contributes its approved neighbours from `skill_neighbours`, so a posting asking for "Kubernetes" is retrieved for someone who tagged "container orchestration". An expanded hit carries its `similarity` as a multiplier, so it counts for less than an exact one.
+
+## 3️⃣ Ranking
+
+The full formula, applied to those few hundred, **in PHP**.
+
+| Factor | Signal |
+|--------|--------|
+| Skill overlap | Required skills weigh more than nice-to-have; skills from verified achievements weigh more than unverified |
+| Occupation | The user's achievement occupations against the posting's, expanded through `occupation_skills` |
+| Industry history | The user's achievement industries against the posting's |
+| Location | User location against posting location, or anywhere when the posting is remote |
+
+Three hundred items is small enough that the language is irrelevant to speed, so the choice is made on what matters instead: these are business rules that will change and need tests. A hundred-line SQL expression encoding weightings is the thing nobody wants to touch.
+
+Ranking reorders freely. A posting retrieved 200th can finish third, because retrieval only weighed skill rarity while ranking weighs verification, occupation and location too. That disagreement is the point of having two stages.
+
+**"Why you match" is a byproduct.** Producing the score means computing which skills matched and how each factor contributed. Those values are the explanation. They are kept for the length of the request and never stored.
+
+## 4️⃣ Caching
+
+Paging through results should not re-run the pipeline. The **ordered list** is cached, not the scores and not the postings.
+
+| Aspect | Value |
+|--------|-------|
+| Key | User, plus a signature of the filters and sort |
+| Value | Up to 300 posting IDs with their scores, roughly 5 KB |
+| Lifetime | A few minutes |
+| Invalidated explicitly | When that user edits an achievement, because it was their own action |
+| Invalidated by expiry | Everything else, including newly published postings |
+
+A new posting is missing from someone's cached list for at most a few minutes, which nobody notices. Flushing every user's cache whenever any posting changes would discard everyone's work to fix a problem nobody has.
+
+This is why staleness stopped being a correctness problem: a cache is stale for a bounded, chosen period and repairs itself, where `match_scores` could be stale indefinitely with no way to detect it.
+
+The keys carry a TTL, so they are evictable under the `volatile-lru` policy and Redis discards them before touching anything queued.
+
+## 5️⃣ The mirror direction
+
+Organizations and alerts ask the opposite question: given this posting, which users match?
+
+Same two stages, sides swapped. Retrieval reads `users.match_skill_ids` through its GIN index, weighted by `skill_frequencies.user_share`. Ranking calls the identical code with the sides reversed, which is why both live behind one scoring service rather than two implementations that drift.
+
+| Use | Difference |
+|-----|-----------|
+| Candidate list for a posting | Retrieval filters to `is_open_to_work`, in SQL, for the same reason other filters belong there |
+| Match alerts | No open-to-work filter: alerts are user-facing value, and visibility to organizations is the consented part |
+| Talent search | Does not use this pipeline. It is a filtered search over the open-to-work pool, ranked against the filters rather than against a posting |
+
+## 🔔 Match alerts
+
+When a posting is published, the mirror pipeline runs once and notifies everyone scoring at or above the alert threshold of 70. Then it is finished. Nothing is stored and nothing is kept fresh.
+
+`match_alerts_sent` records what was sent so nobody is alerted twice for the same posting. It is bounded by alerts actually sent rather than by possible pairs, which is the difference between a log and a matrix.
+
+## 🔒 Gating and consent
+
+- **Users always see their own scores**, on browse and detail, computed from their own data for their own view.
+- **Organizations see candidates** only for users with `is_open_to_work` enabled, which requires the `CandidateVisibility` consent. Withdrawing it switches open-to-work off immediately and removes the user from every candidate list, with no recompute needed because nothing was stored.
+- **Scoring itself is not consented.** It runs over the user's own data, for the user, and its basis is contract. See [../privacy/consent.md](../privacy/consent.md).
+
+## 📈 When this stops being enough
+
+The signal is p95 latency on the jobs browse endpoint in Better Stack tracing. In order, cheapest first:
+
+| Step | Response |
+|------|----------|
+| 1 | Tune the retrieval query and its indexes |
+| 2 | Lengthen or widen the cache |
+| 3 | Move more derivation into stored inputs, never into stored answers |
+| 4 | A GIN or `intarray` index so overlap is one index operation |
+| 5 | A read replica, so scoring stops competing with writes |
+| 6 | A bounded top-M-per-user table serving the unfiltered sorted view only, with filtered views still live |
+| 7 | Meilisearch as the retrieval layer |
+
+Step 6 is what the old design attempted, and reaching it through measurement means M is chosen from real access patterns instead of guessed. That guess is what made the original threshold bound nothing.
 
 ## 🗄️ Tables
 
-See [database/jobs.md](../../database/jobs.md), [database/taxonomy.md](../../database/taxonomy.md) (`occupation_skills`).
+[database/users.md](../../database/users.md) for the match profile, [database/taxonomy.md](../../database/taxonomy.md) for `skill_frequencies` and `skill_neighbours`, [database/jobs.md](../../database/jobs.md) for `match_alerts_sent`.

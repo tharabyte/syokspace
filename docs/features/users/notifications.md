@@ -28,9 +28,10 @@ Stored in `users.notification_preferences` (jsonb, null = all on). Only the four
 ## ⚙️ Implementation
 
 - Written by `NotificationJob` (medium-priority queue) from domain events. See [../audit/implementation.md](../audit/implementation.md) for the event fan-out. Before dispatching the **email** channel, the job checks the recipient's category preference; in-app always delivers.
+- `NotificationJob` sets `$notification->id` to `Str::uuid7()` before dispatch. Laravel's own `NotificationSender` generates it with `Str::uuid()`, which is v4, and this is the highest-insert-rate UUID table in the schema: random keys fragment the index that ordered ones would keep local. Every other model gets v7 through `HasUuids`; this is the one path that bypasses it.
 - `data` jsonb carries `title`, `body`, `action_url`, plus event-specific fields.
 - Real-time delivery over Laravel Reverb channels; unread counts update live.
-- `notifications:cleanup` prunes rows older than 90 days. See [scheduled-jobs.md](../../scheduled-jobs.md).
+- The table is partitioned monthly and pg_partman drops partitions past 90 days, so no cleanup command exists. See [database/README.md](../../database/README.md).
 
 ## 🗄️ Tables
 

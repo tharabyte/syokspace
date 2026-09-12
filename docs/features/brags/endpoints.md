@@ -36,7 +36,7 @@ Always editable: `position_text`, `visibility`, `is_confidential`, `industry_id`
 
 ## 📋 Audit Events
 
-`brag.created`, `brag.updated` (changed fields), `brag.deleted` (moved to trash, full before state), `brag.purged` (erased for good), `brag.visibility_changed`, `brag.unlocked`, `brag.admin_removed`. See [../audit/events.md](../audit/events.md).
+`brag.created`, `brag.updated` (changed fields), `brag.deleted` (moved to trash, full before state), `brag.purged` (erased for good), `brag.visibility_changed`, `brag.unlocked`. Admin removal is `admin.brag_removed` in the `admin` domain, and removal through a moderation case is `enforcement.applied`. See [../audit/events.md](../audit/events.md).
 
 ## 🗑️ Trash and Purge
 

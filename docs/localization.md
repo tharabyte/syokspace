@@ -34,6 +34,10 @@ Laravel lang files and the Svelte UI's translation files (same repo) are managed
 
 Templates keyed by locale with `en` fallback. The audit log's `display` jsonb is already locale-neutral (structured data + frontend templates), no changes needed there.
 
+Transactional email is authored in Maizzle and built into Blade views that are committed. `__()` calls written in the Maizzle source survive into the built output, so Weblate reads the same lang files it reads for everything else and the build step is invisible to translators. Marketing broadcasts live in Resend's editor and are outside this workflow entirely, matching the rule that keeps marketing copy inline while product strings go through translation files.
+
+One consequence: a translation change means rebuilding the email templates, because the committed Blade output is what ships. That belongs in the same CI step that already fails on a dirty tree after a Maizzle build.
+
 ## 📏 Rules
 
 - A language becomes selectable in settings only when its UI strings and taxonomy translations pass review, no partially-translated locales exposed.

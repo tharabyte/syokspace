@@ -37,7 +37,7 @@ Unmatched records are scored for semantic similarity against existing canonical 
 
 ### 5. Post-import
 
-Aliases imported from both providers, `data_providers.last_synced_at` updated, Meilisearch re-indexed, import summary logged (visible in Sentry).
+Aliases imported from both providers, `data_providers.last_synced_at` updated, Meilisearch re-indexed, import summary logged (visible in Better Stack).
 
 ## 🔄 Re-sync
 

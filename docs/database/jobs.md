@@ -43,21 +43,21 @@ Skill requirements, from the taxonomy only.
 
 **Unique:** `(job_posting_id, skill_id)`
 
-## 🎯 match_scores
+## 📨 match_alerts_sent
 
-Precomputed (user, posting) match scores. Only pairs above the relevance threshold are stored: absence means "no meaningful match". Recomputed event-driven with a daily reconciliation sweep.
+Scores are not stored. See [features/jobs/matching.md](../features/jobs/matching.md) for why, and for the retrieve-then-rank pipeline that replaced `match_scores`.
+
+This table exists for one reason: a user is alerted at most once per posting, and something has to remember that. It is bounded by alerts actually sent, not by possible pairs.
 
 | Column | Type | Notes |
 |--------|------|-------|
 | id | bigint PK | Internal key, never exposed |
 | job_posting_id | uuid FK → job_postings | CASCADE |
 | user_id | uuid FK → users | CASCADE |
-| score | smallint | 0–100 |
-| factors | jsonb | Per-factor breakdown powering "why you match" |
-| computed_at | timestamptz | Standard |
-| created_at, updated_at | timestamptz | Managed by Eloquent |
+| score | smallint | The score at the moment of alerting, kept for support questions, never read by matching |
+| sent_at | timestamptz | Set on insert |
 
-**Unique:** `(job_posting_id, user_id)` · **Indexes:** `(job_posting_id, score)`, `(user_id, score)`
+**Unique:** `(job_posting_id, user_id)`, which is what enforces "once"
 
 ## 🙋 job_interests
 

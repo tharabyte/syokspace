@@ -1,6 +1,6 @@
 # Audit Log: Events Catalog
 
-All events written to the audit log, organised by domain (`log_name`). Every user-initiated event includes `ip_address` and `user_agent`; System events carry neither. Every event also carries the `trace_id` of the request that caused it, captured where the event fires and passed into `AuditLogJob`, never read inside the job: the job runs on a worker, so reading it there would record the worker's trace instead. New features must add their events here before implementation.
+All events written to the audit log, organized by domain (`log_name`). Every user-initiated event includes `ip_address` and `user_agent`; System events carry neither. Every event also carries the `trace_id` of the request that caused it, captured where the event fires and passed into `AuditLogJob`, never read inside the job: the job runs on a worker, so reading it there would record the worker's trace instead. New features must add their events here before implementation.
 
 ## `auth`: Authentication & Account Security
 
@@ -43,7 +43,6 @@ All `internal` visibility.
 | `brag.collaborator_accepted` | User | Brag | No extra properties |
 | `brag.collaborator_declined` | User | Brag | No extra properties |
 | `brag.collaborator_removed` | User | Brag | Initiator (owner or collaborator) in `properties` |
-| `brag.admin_removed` | Admin | Brag | Full before state; reason in `properties` |
 
 ## `organizations`: Org Settings & Membership
 
@@ -89,7 +88,6 @@ Posting events are `internal` + `management` (the org's own history); `job.inter
 | `job.closed` | User | JobPosting | No extra properties |
 | `job.deleted` | User | JobPosting | Full before state |
 | `job.interest_expressed` | User | JobPosting | No extra properties |
-| `admin.job_removed` | Admin | JobPosting | internal only: reason + full before state |
 
 ## `billing`: Subscriptions & Payments
 
@@ -125,6 +123,23 @@ All `internal`, never visible to orgs.
 | `verifier.contact_suppressed` | System | None | A verifier asked never to be contacted again. Hashed address only, no identity recorded |
 | `verifier.erasure_applied` | System | Verification | The verification was anonymized at the verifier's request |
 
+## `trust_safety`: Reports, Moderation & Appeals
+
+All `internal`. Reporter identity is never written into `properties` or `display`, so it cannot reach any view the affected user can see.
+
+| Event | Causer | Subject | Notes |
+|-------|--------|---------|-------|
+| `report.submitted` | User/System | ModerationCase | System causer for anonymous reports. `category` in `properties`, never the reporter |
+| `moderation.case_viewed` | Admin | ModerationCase | Always logged, even with no decision, matching `admin.user_data_viewed` |
+| `moderation.case_assigned` | Admin | ModerationCase | Claim and release both recorded |
+| `moderation.decided` | Admin | ModerationCase | The full structured decision: `decision`, `decision_ground`, `decision_rule`, `restriction_days`, `suggested_decision`, `deviation_note` |
+| `moderation.second_approval_granted` | Admin | ModerationCase | For `terminate` and domain-verification revocation. The approver is never the deciding admin |
+| `enforcement.applied` | Admin | User or Organization | `type`, `capability`, `ends_at` in `properties` |
+| `enforcement.lifted` | Admin/System | User or Organization | System causer when lifted on expiry; Admin when reversed on appeal |
+| `appeal.submitted` | User/System | ModerationCase | System causer for an anonymous reporter's appeal |
+| `appeal.decided` | Admin | ModerationCase | `status` and `outcome_reason`. The reviewer differs from the deciding admin |
+| `reporter.suspended` | Admin | User or None | Article 23. `warned_at` and `suspended_until` in `properties` |
+
 ## `security`: Incident Register
 
 All `internal`.
@@ -146,7 +161,10 @@ All `internal`.
 | `admin.user_restored` | Admin | User | No extra properties |
 | `admin.org_suspended` | Admin | Organization | No extra properties |
 | `admin.org_restored` | Admin | Organization | No extra properties |
-| `admin.brag_removed` | Admin | Brag | Reason in `properties` |
+| `admin.brag_removed` | Admin | Brag | Full before state and the reason, in `properties`. An admin removing content directly, outside a moderation case |
+| `admin.job_removed` | Admin | JobPosting | Full before state and the reason, in `properties` |
 | `admin.user_data_viewed` | Admin | User | Always logged: even with no changes |
 | `admin.admin_created` | Admin | Admin | No extra properties |
+| `admin.deactivated` | Admin | Admin | The full set of roles and permissions removed, in `properties`. This is where an access review reads history from |
+| `admin.reactivated` | Admin | Admin | A fresh grant, never a restoration. The roles granted are in `properties` |
 | `admin.admin_permissions_changed` | Admin | Admin | No extra properties |

@@ -105,7 +105,7 @@ One container replacing several tools. Reached at `https://buggregator.syoksheet
 | Use | How |
 |-----|-----|
 | Outgoing mail | `MAIL_MAILER=smtp`, `MAIL_HOST=buggregator`, `MAIL_PORT=1025` |
-| Errors | `SENTRY_LARAVEL_DSN` points here locally, at Sentry in staging and production. Same SDK, same code |
+| Errors | `SENTRY_LARAVEL_DSN` points here locally, at Better Stack in staging and production. Same SDK, same code, and Better Stack ingests Sentry SDK payloads |
 | Dumps | `dump()` lands here instead of corrupting an Inertia response |
 | Webhook payloads | An HTTP endpoint to point outbound webhooks at, from Phase 16 |
 

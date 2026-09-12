@@ -13,7 +13,7 @@ const pages = import.meta.glob('./pages/public/**/*.svelte')
 const module = await (pages[`./pages/public/${name}.svelte`])?.()
 ```
 
-A co-located component is never routable, because nothing renders it by name. The real cost is chunking: every globbed file becomes its own lazy chunk, so a page's parts ship as a dozen small requests instead of travelling with the page. On the server-rendered apex that costs LCP.
+A co-located component is never routable, because nothing renders it by name. The real cost is chunking: every globbed file becomes its own lazy chunk, so a page's parts ship as a dozen small requests instead of traveling with the page. On the server-rendered apex that costs LCP.
 
 ## The page extension
 

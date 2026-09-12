@@ -34,7 +34,7 @@ Tokens are created in the respective UIs (password-confirmed). Interactive login
 
 ## 🧭 Bruno Collection
 
-`bruno/` at the repo root: `.bru` files organised in one folder per tag domain, opened directly in the Bruno desktop app for interactive use.
+`bruno/` at the repo root: `.bru` files organized in one folder per tag domain, opened directly in the Bruno desktop app for interactive use.
 
 | Piece | Rule |
 |-------|------|

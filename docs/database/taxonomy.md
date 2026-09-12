@@ -95,6 +95,38 @@ One canonical record per skill across all providers. Used via `brag_skills`. See
 | is_active | boolean | Default true |
 | created_at, updated_at | timestamptz | Managed by Eloquent |
 
+## 📊 skill_frequencies
+
+How common each skill is, which is what lets retrieval tell a strong signal from a worthless one. A match on a skill held by 3% of postings is evidence; a match on one held by 74% is noise. Refreshed on a schedule, one row per skill.
+
+| Column | Type | Notes |
+|--------|------|-------|
+| skill_id | bigint PK FK → skills | One row per skill |
+| posting_share | real | Fraction of published postings requiring it. Used when retrieving postings for a user |
+| user_share | real | Fraction of users holding it. Used when retrieving users for a posting |
+| computed_at | timestamptz | Set on refresh |
+
+The two shares are deliberately separate. A skill can be common among postings and rare among users, and each direction needs its own weighting.
+
+## 🧭 skill_neighbours
+
+Semantically similar skills, so retrieval finds a posting asking for "Kubernetes" for someone who tagged "container orchestration". Produced from embeddings of skill names and descriptions, computed during `taxonomy:sync` and **reviewed before they take effect**, the same gate every AI suggestion passes through.
+
+| Column | Type | Notes |
+|--------|------|-------|
+| id | bigint PK | Internal key, never exposed |
+| skill_id | bigint FK → skills | The skill being expanded from |
+| similar_skill_id | bigint FK → skills | The neighbour |
+| similarity | real | 0 to 1. Multiplied into the match so an expanded hit counts less than an exact one |
+| approved_at | timestamptz | Nullable. Unapproved rows never influence retrieval |
+| created_at | timestamptz | Set on insert |
+
+**Unique:** `(skill_id, similar_skill_id)` · **Index:** `skill_id` filtered on `approved_at is not null`
+
+No vectors are stored and no vector index exists. The taxonomy is a few thousand rows changing monthly, so similarity is computed during the sync and only its conclusions are kept. At request time this is an ordinary indexed lookup.
+
+**Only taxonomy text is embedded.** Skill names and descriptions are public reference data, which `ai.md` already permits sending to a provider. No achievement content, no profile, no user is ever embedded.
+
 ## 🔤 skill_aliases
 
 | Column | Type | Notes |

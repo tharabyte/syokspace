@@ -96,12 +96,13 @@ Laravel Scout + Meilisearch (a process on the app VPS) for taxonomy search. See 
 
 ## 📈 Observability
 
-- Sentry for errors, tracing and logs: backend (`sentry/sentry-laravel`) and browser (Sentry's JS SDK in the Svelte apps). One platform, one issue stream.
-- **Buggregator speaks the Sentry protocol**, so the same SDK and DSN configuration points at Buggregator locally and Sentry in staging and production. Identical code, three destinations.
-- Source maps are uploaded to Sentry from CI at build time and excluded from the deployed artifact. Without them a Svelte stack trace is unreadable; served publicly they expose source.
+- **Better Stack** for errors, tracing, logs, uptime, heartbeats, the status page and, when there is anyone to page, on-call. One vendor for everything observability.
+- The SDK is still Sentry's: `sentry/sentry-laravel` on the backend and Sentry's JS SDK in the Svelte apps. Better Stack ingests Sentry SDK payloads, so the DSN points at them and no application code knows the difference.
+- **Buggregator speaks the Sentry protocol**, so the same SDK and DSN configuration points at Buggregator locally and Better Stack in staging and production. Identical code, three destinations.
+- Source maps are uploaded from CI at build time via `sentry-cli`, which Better Stack accepts, and excluded from the deployed artifact. Without them a Svelte stack trace is unreadable; served publicly they expose source.
 - Releases are keyed to commit SHA, matching the build artifact key.
 - Local debugging → Telescope (local only, it is a `require-dev` package and every deploy runs `--no-dev`); queues → Horizon in local and production.
-- No browser OpenTelemetry: frontend errors go to Sentry, frontend performance to Cloudflare Analytics.
+- No browser OpenTelemetry: frontend errors go to Better Stack through Sentry's browser SDK, frontend performance to Cloudflare Analytics.
 - Every phase reviews what it sends: see the Observability review gate in `.claude/skills/build-step/SKILL.md`. Expected conditions (validation failures, 404s, auth challenges, invalid webhook signatures) are never reported as errors.
 
 ### Trace context

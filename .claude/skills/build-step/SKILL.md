@@ -212,7 +212,7 @@ Per-phase questions, answered in the plan, not afterwards:
 3. **Could any payload this phase touches carry personal data into an exception or breadcrumb?** `send_default_pii` stays `false`, and anything risky gets scrubbed in `before_send`. This is a privacy requirement, not a quota one. See `docs/features/privacy/`.
 4. **Does this phase add a background job whose failure would be invisible?** Failed jobs must surface, and retry storms must not each report.
 
-The free tier is 5,000 errors and 5M spans a month; a single unfiltered loop can exhaust the error quota in an hour. A spending cap is set on the Sentry organization so a bad deploy costs visibility, never money.
+The free tier is 100,000 exceptions a month, with logs and traces retained three days; a single unfiltered loop can still exhaust that in a day. Better Stack is the destination, though the SDK is Sentry's, so the quota to watch is theirs and the ignore list is in `config/sentry.php`.
 
 ## Red flags
 

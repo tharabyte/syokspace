@@ -49,7 +49,7 @@ Active = `status: published`, counted per org, non-deleted. Canonical limits: sy
 
 ## 📋 Audit Events
 
-`jobs` domain: `job.created`, `job.updated`, `job.published`, `job.closed`, `job.deleted`, `job.interest_expressed`, `admin.job_removed`. See [../audit/events.md](../audit/events.md).
+`jobs` domain: `job.created`, `job.updated`, `job.published`, `job.closed`, `job.deleted`, `job.interest_expressed`. Admin removal is `admin.job_removed` in the `admin` domain. See [../audit/events.md](../audit/events.md).
 
 ## 🗄️ Tables
 

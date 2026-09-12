@@ -155,13 +155,14 @@ Adding a seventh is a new variable and a `config/monitoring.php` entry, never a 
 | Variable | Example | Notes |
 |----------|---------|-------|
 | SENTRY_LARAVEL_DSN | https://…@…ingest.sentry.io/… | Locally this points at **Buggregator**, which speaks the same protocol |
-| SENTRY_ENVIRONMENT | production / staging / local | One Better Stack project, separated by environment. The variable keeps its name because the SDK is Sentry's |
+| SENTRY_LARAVEL_DSN | [Better Stack DSN] | Set on staging and production. Locally it points at Buggregator |
+| SENTRY_ENVIRONMENT | production / staging / local | Separates the two reporting environments in one project. The variable keeps its name because the SDK is Sentry's |
 | SENTRY_RELEASE | [commit SHA] | Set at deploy; matches the build artifact key and the uploaded source maps |
-| SENTRY_TRACES_SAMPLE_RATE | 0.1 staging | Production tunes per route via `traces_sampler` |
+| SENTRY_TRACES_SAMPLE_RATE | 0.1 production, lower on staging | Tuned per route via `traces_sampler` when there is traffic to size it against |
 | SENTRY_SEND_DEFAULT_PII | false | Never `true`. `before_send` scrubbing is required before launch and is not implemented yet |
 | VITE_SENTRY_DSN | (same DSN) | Browser SDK in the Svelte apps |
 | LOG_CHANNEL | stack | Local: daily only |
-| LOG_DAILY_DAYS | 14 | Application log retention. A recorded decision, not an inherited default: Better Stack holds error detail longer, so this is a local convenience copy. The web server access log is kept 90 days and is rotated outside Laravel |
+| LOG_DAILY_DAYS | 14 | Local application log retention. The log is shipped to Better Stack, so the file on disk is only a buffer if the network drops. The web server access log is kept 30 days in Better Stack and is shipped outside Laravel |
 
 ## 🖥️ Server-Side Rendering
 

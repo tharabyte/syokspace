@@ -77,7 +77,7 @@ Separate `Admin` model on the `admins` table. Two auth paths: the admin session 
 | `GET /api/admin/v1/audit-log` | `audit_log.view` | All events, filterable by domain, event, causer, subject, date |
 | `GET /api/admin/v1/audit-log/export` | `audit_log.export` | CSV |
 | `GET /api/admin/v1/gdpr/exports`, `GET /api/admin/v1/gdpr/deletions` | `gdpr.manage` | Monitor request pipelines |
-| `GET/POST /api/admin/v1/security-incidents`, `PATCH .../{incident}` | `security_incidents.manage` | Breach register. See [../privacy/security-incidents.md](../privacy/security-incidents.md) |
+| `GET/POST /api/admin/v1/incidents`, `PATCH .../{incident}` | `incidents.manage` | The personal data incident register. Not outages, which live in Better Stack. See [../privacy/incidents.md](../privacy/incidents.md) |
 | `GET /api/admin/v1/legal-holds` | `legal_holds.manage` | Active and released holds, filterable by user |
 | `POST /api/admin/v1/legal-holds` | `legal_holds.manage` | Place a hold: `{ user_id, reason, expires_at? }`. Pauses Tier 1, Tier 2 and the trash purge for that user, and stalls any deletion request at `on_hold`. The user is told their erasure is paused and why |
 | `POST /api/admin/v1/legal-holds/{hold}/release` | `legal_holds.manage` | Release a hold. Erasure resumes on the next scheduled run. Released rather than deleted, so the history survives |

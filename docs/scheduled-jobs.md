@@ -21,7 +21,7 @@ Canonical list of all scheduled Artisan commands. Feature specs link here for fr
 | `moderation:release-stale-claims` | Hourly | Release moderation case claims older than 4 hours so an abandoned case returns to the queue |
 | `enforcement:expire` | Daily | Lift enforcement actions past `ends_at`, clear `users.suspended_until`, notify the user |
 | `moderation:flag-aging` | Daily | Mark moderation cases past their internal response target, by priority |
-| `security:check-incidents` | Hourly | 48 h / 24 h reminders on unresolved High/Critical incidents (72-hour GDPR deadline) |
+| `incidents:check-deadlines` | Hourly | 48 h / 24 h reminders on unresolved High/Critical incidents (72-hour GDPR deadline) |
 | `taxonomy:sync` | Monthly | Re-sync ESCO + O*NET, crosswalk dedup, queue AI-assisted review |
 | `analytics:cleanup` | Daily | Roll completed months into `analytics_monthly_aggregates`. Dropping expired `view_events` partitions is pg_partman's job, and this must run first so a month is aggregated before it is dropped |
 | `db:run-partition-maintenance` | Daily | Call `partman.run_maintenance_proc()` on both connections. pg_partman creates partitions ahead and drops those past each table's retention, so no command owns drop logic of its own |
@@ -59,7 +59,7 @@ Provider and monitor allocation live in syoksheet-docs → infrastructure/operat
 | `brags:purge-trash` | [features/brags/endpoints.md](features/brags/endpoints.md) |
 | `users:dormant-check-in` | [features/users/profile.md](features/users/profile.md) |
 | `moderation:*`, `enforcement:expire` | [features/trust-safety/endpoints.md](features/trust-safety/endpoints.md) |
-| `security:check-incidents` | [features/privacy/security-incidents.md](features/privacy/security-incidents.md) |
+| `incidents:check-deadlines` | [features/privacy/incidents.md](features/privacy/incidents.md) |
 | `taxonomy:sync` | [features/taxonomy/import.md](features/taxonomy/import.md) |
 | `analytics:cleanup` | [database/analytics.md](database/analytics.md) |
 | `db:run-partition-maintenance` | [database/README.md](database/README.md) |

@@ -110,6 +110,53 @@ Article 23: after a warning, notices from someone who repeatedly submits manifes
 | reason | text | Which reports were unfounded |
 | created_at | timestamptz | Set on insert |
 
+## 🚨 incidents
+
+The GDPR register: every personal data incident, **confirmed or suspected, notifiable or not**. Article 33 requires documenting all of them, and the ones assessed as not notifiable are the majority.
+
+**Not outages.** Those live in Better Stack, because a database cannot record its own host being down. The two share only the word.
+
+On the primary database, not the audit database, because an incident record is edited over days as an investigation proceeds and the audit connection is append-only by grant. Immutability is not lost, it moves: every change fires an audit event.
+
+| Column | Type | Notes |
+|--------|------|-------|
+| id | bigint PK | Internal key, never exposed |
+| title | varchar(255) | Required |
+| incident_type | varchar(100) | e.g. `data_breach`, `unauthorized_access`, `supplier_breach` |
+| severity | varchar(20) | `low`, `medium`, `high`, `critical` |
+| status | varchar(20) | `open`, `investigating`, `resolved` |
+| discovered_at | timestamptz | Starts the 72-hour clock, which runs from discovery and not from when the fault shipped |
+| affected_count | integer | Nullable. Article 33 requires stating approximate numbers, so it is a column rather than a sentence inside prose |
+| report | text | Markdown. What happened, when and how you found out. Written in the first minutes and deliberately incomplete |
+| findings | text | Nullable, Markdown. Root cause, actual scope, which data was really involved |
+| assessment | text | Nullable, Markdown. **Whether it is notifiable, to whom, and why or why not.** The field a regulator reads, and the reason most incidents end here |
+| resolution | text | Nullable, Markdown. What was fixed and what prevents recurrence |
+| notified_at | timestamptz | Nullable. When affected people were emailed. Recorded by hand, because sending happens outside the platform |
+| external_ref | varchar(500) | Nullable. Wherever the fuller record lives: a note today, a compliance platform's case later |
+| created_at, updated_at | timestamptz | Managed by Eloquent |
+
+**Index:** `(status, discovered_at)`
+
+Four narrative fields rather than one, because they fill at different points and the labels prompt the questions that matter while somebody is rattled. Markdown, rendered with `league/commonmark`, the same machinery as the legal pages, so no editor library enters the frontend.
+
+## 📎 incident_attachments
+
+Evidence: the exported list of affected accounts, the send receipt, screenshots, a supplier's disclosure. Stored in `syoksheet-private-{env}`, never the public bucket.
+
+| Column | Type | Notes |
+|--------|------|-------|
+| id | bigint PK | Internal key, never exposed |
+| incident_id | bigint FK → incidents | CASCADE |
+| file_name | varchar(255) | Standard |
+| file_path | varchar(500) | `syoksheet-private-{env}` key |
+| file_size | bigint | Standard |
+| mime_type | varchar(100) | Standard |
+| uploaded_by | uuid FK → admins | Accountability |
+| created_at | timestamptz | Set on insert |
+
+> [!WARNING]
+> **These files contain personal data and erasure cannot reach inside them.** The affected-account export is a list of your users; the send receipt is a list of their addresses. Anonymization rewrites database rows, not files in object storage. Incident records are permanent, so these are retained under the legal-claims exemption in Article 17(3)(e), which is the same position already accepted for database backups. Stated here because "everything is anonymized on erasure" would otherwise be untrue.
+
 ## 🗄️ Related tables
 
 | Table | Where |

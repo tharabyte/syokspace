@@ -42,9 +42,9 @@ Two PostgreSQL databases. [Conventions and index](database/README.md) covers ide
 | [Billing](database/billing.md) | Subscriptions and payment webhook events |
 | [Analytics](database/analytics.md) | View events and monthly aggregates |
 | [Privacy](database/privacy.md) | Consent, agreement acceptance, exports, deletion, legal holds, suppression |
-| [Trust & Safety](database/trust-safety.md) | Reports, moderation cases, enforcement, appeals |
+| [Trust & Safety](database/trust-safety.md) | Reports, moderation cases, enforcement, appeals, the incident register |
 | [Admin](database/admin.md) | Admin accounts and RBAC |
-| [Audit](database/audit.md) | **A separate database.** Append-only events and the incident register |
+| [Audit](database/audit.md) | **A separate database.** Append-only events, nothing else |
 
 ## ⚙️ Feature Specs
 
@@ -55,7 +55,7 @@ Two PostgreSQL databases. [Conventions and index](database/README.md) covers ide
 | Admin | 5 | [Endpoints](features/admin/endpoints.md) · [Impersonation](features/admin/impersonation.md) |
 | Audit | 6 | [Implementation](features/audit/implementation.md) · [Events Catalog](features/audit/events.md) |
 | Notifications | 7 | [Notifications](features/users/notifications.md) |
-| Privacy | 8, 17 | [Consent](features/privacy/consent.md) · [Account Deletion](features/privacy/account-deletion.md) · [Data Export](features/privacy/data-export.md) · [Security Incidents](features/privacy/security-incidents.md) |
+| Privacy | 8, 17 | [Consent](features/privacy/consent.md) · [Account Deletion](features/privacy/account-deletion.md) · [Data Export](features/privacy/data-export.md) · [Incidents](features/privacy/incidents.md) |
 | Taxonomy | 10 | [Endpoints](features/taxonomy/endpoints.md) · [Import & Administration](features/taxonomy/import.md) |
 | Organizations | 11 | [Endpoints](features/organizations/endpoints.md) · [DNS Verification](features/organizations/dns-verification.md) |
 | Brags | 12 | [Endpoints](features/brags/endpoints.md) · [Verification](features/brags/verification.md) · [Collaborators](features/brags/collaborators.md) |

@@ -211,6 +211,7 @@ Per-phase questions, answered in the plan, not afterwards:
 2. **Which new routes are high-volume or low-value to trace?** Those get their sample rate set explicitly.
 3. **Could any payload this phase touches carry personal data into an exception or breadcrumb?** `send_default_pii` stays `false`, and anything risky gets scrubbed in `before_send`. This is a privacy requirement, not a quota one. See `docs/features/privacy/`.
 4. **Does this phase add a background job whose failure would be invisible?** Failed jobs must surface, and retry storms must not each report.
+5. **Does anything this phase introduces deserve to wake someone up?** Almost nothing does. The tiers and the rules are in `syoksheet-docs → infrastructure/operations.md`; the default for a new error type is notify, not page.
 
 The free tier is 100,000 exceptions a month, with logs and traces retained three days; a single unfiltered loop can still exhaust that in a day. Better Stack is the destination, though the SDK is Sentry's, so the quota to watch is theirs and the ignore list is in `config/sentry.php`.
 

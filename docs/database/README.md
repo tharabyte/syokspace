@@ -27,9 +27,9 @@ Two PostgreSQL 18 instances. The primary database holds all application data; th
 | [billing.md](billing.md) | Billing | subscriptions, webhook_events |
 | [analytics.md](analytics.md) | In-product analytics | view_events, analytics_monthly_aggregates |
 | [privacy.md](privacy.md) | Data privacy | consent_records, agreement_acceptances, user_data_export_requests, account_deletion_requests, legal_holds, email_suppressions |
-| [trust-safety.md](trust-safety.md) | Trust & safety | reports, moderation_cases, enforcement_actions, moderation_appeals, reporter_suspensions |
+| [trust-safety.md](trust-safety.md) | Trust & safety | reports, moderation_cases, enforcement_actions, moderation_appeals, reporter_suspensions, incidents, incident_attachments |
 | [admin.md](admin.md) | Admin | admins, roles, permissions, model_has_roles, model_has_permissions, role_has_permissions |
-| [audit.md](audit.md) | Audit DB *(separate instance)* | audit_logs, security_incidents, security_incident_affected_records |
+| [audit.md](audit.md) | Audit DB *(separate instance)* | audit_logs |
 
 ## 🧩 Partitioning
 
@@ -56,7 +56,7 @@ On the audit connection the same rules apply, and the `DEFAULT` partition matter
 
 ## 🗂️ Table Summary
 
-**Primary database: 72 tables**
+**Primary database: 74 tables**
 
 | Domain | Count | Tables |
 |--------|------:|--------|
@@ -70,11 +70,11 @@ On the audit connection the same rules apply, and the `DEFAULT` partition matter
 | Billing | 2 | `subscriptions`, `webhook_events` |
 | Analytics | 2 | `view_events`, `analytics_monthly_aggregates` |
 | Privacy | 6 | `consent_records`, `agreement_acceptances`, `user_data_export_requests`, `account_deletion_requests`, `legal_holds`, `email_suppressions` |
-| Trust & safety | 5 | `reports`, `moderation_cases`, `enforcement_actions`, `moderation_appeals`, `reporter_suspensions` |
+| Trust & safety | 7 | `reports`, `moderation_cases`, `enforcement_actions`, `moderation_appeals`, `reporter_suspensions`, `incidents`, `incident_attachments` |
 | Admin | 6 | `admins`, `roles`, `permissions`, `model_has_roles`, `model_has_permissions`, `role_has_permissions` |
 
-**Audit database: 3 tables**
+**Audit database: 1 table**
 
 | Domain | Count | Tables |
 |--------|------:|--------|
-| Audit | 3 | `audit_logs`, `security_incidents`, `security_incident_affected_records` |
+| Audit | 1 | `audit_logs` |

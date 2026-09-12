@@ -67,33 +67,4 @@ Partitioned by `RANGE (created_at)`, one partition per month, with a `DEFAULT` p
 
 **Archival:** `audit:archive` dumps without `ip_address` and `user_agent`. Monthly dumps are kept forever and cannot be edited, so archiving those columns would preserve identifiers permanently and defeat the expiry on the live rows.
 
-## 🚨 security_incidents
-
-GDPR breach register: minimal compliance record only; operational incident management lives in external tooling, linked via `incident_url`.
-
-| Column | Type | Notes |
-|--------|------|-------|
-| id | bigint PK | Internal key, never exposed |
-| title | varchar(255) | Required |
-| description | text | Required |
-| severity | varchar(20) | `low`, `medium`, `high`, `critical` |
-| status | varchar(20) | `open`, `investigating`, `resolved` |
-| incident_type | varchar(100) | e.g. `data_breach`, `unauthorized_access` |
-| discovered_at | timestamptz | Starts the 72-hour GDPR notification clock |
-| resolved_at | timestamptz | Nullable |
-| notification_sent_at | timestamptz | Nullable: when affected users/orgs were notified |
-| incident_url | varchar(500) | Nullable: link to the operational incident |
-| affected_data | text | Nullable: narrative of what data was involved |
-| created_at | timestamptz | No `updated_at` |
-
-## 🔗 security_incident_affected_records
-
-Links incidents to affected users and organizations; drives notification targeting. Affected counts are always derived at query time, never stored.
-
-| Column | Type | Notes |
-|--------|------|-------|
-| id | bigint PK | Internal key, never exposed |
-| security_incident_id | bigint FK → security_incidents | Same database, FK allowed |
-| affected_type | varchar(50) | `User` or `Organization` |
-| affected_id | uuid | Raw ID, no cross-database FK |
-| created_at | timestamptz | Set on insert |
+The incident register lives on the **primary** database, not here. It is a working record that is edited as an investigation proceeds, which the append-only grants deliberately forbid. See [trust-safety.md](trust-safety.md).

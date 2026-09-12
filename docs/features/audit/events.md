@@ -146,10 +146,10 @@ All `internal`.
 
 | Event | Causer | Subject |
 |-------|--------|---------|
-| `security_incident.created` | Admin | SecurityIncident |
-| `security_incident.updated` | Admin | SecurityIncident |
-| `security_incident.resolved` | Admin | SecurityIncident |
-| `security_incident.notifications_sent` | System | SecurityIncident |
+| `incident.created` | Admin | Incident |
+| `incident.updated` | Admin | Incident |
+| `incident.resolved` | Admin | Incident |
+| `incident.notified` | Admin | Incident |
 
 ## `admin`: Admin Panel Actions
 

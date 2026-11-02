@@ -29,16 +29,16 @@
         "vite": "8.2.2"
     },
     "optionalDependencies": {
-        "@laravel/multiplex": "0.4.3"
+        "@laravel/multiplex": "0.4.5"
     },
     "dependencies": {
-        "@inertiajs/svelte": "3.7.0",
-        "@inertiajs/vite": "3.7.0",
+        "@inertiajs/svelte": "3.9.1",
+        "@inertiajs/vite": "3.9.1",
         "@sentry/svelte": "10.73.0",
-        "@sveltejs/vite-plugin-svelte": "7.3.0",
-        "bits-ui": "2.19.0",
-        "svelte": "5.57.0",
-        "svelte-check": "4.7.6",
+        "@sveltejs/vite-plugin-svelte": "7.3.1",
+        "bits-ui": "2.20.2",
+        "svelte": "5.57.3",
+        "svelte-check": "4.7.7",
         "typescript": "5.9.3"
     }
 }

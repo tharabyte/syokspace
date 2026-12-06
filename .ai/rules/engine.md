@@ -5,11 +5,11 @@ three.js renderer. The test build in `prototype/src/engine` is the reference
 for how it looks and moves; port from it, do not import it.
 
 ## Outside reactivity
-- One `Sky.svelte` mounts the engine in `onMount` and disposes it in cleanup.
-  The engine never imports Svelte, `$state` never holds geometry, positions or
+- One `SkySession` (`src/lib/state/sky.svelte.ts`) owns the engine; the home
+  route gives it the canvas in `onMount` and disposes it in cleanup. The engine never imports Svelte, `$state` never holds geometry, positions or
   three.js objects, and no `{#each}` renders stars, ships or labels.
 - The engine reports through typed events (`EngineEvents` in
-  `engine/events.ts`); the UI sends commands through `EngineCommands`. Labels
+  `engine/api.ts`); the UI sends commands through `EngineCommands`. Labels
   in the sky are DOM elements the engine positions itself, in one layer.
 
 ## Units and places

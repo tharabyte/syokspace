@@ -14,3 +14,8 @@ the planning doc's Decisions tab (`docs/design.md`).
 | Design-system files are copied into `design/` and compiled by `npm run tokens` | One source for the look; the app never forks a value. |
 | Ark UI and Lucide, wrapped in `src/lib/components/` | Accessible primitives and line icons without restyling third-party CSS; the same practice as bava. |
 | npm refuses versions younger than 7 days | Fresh releases are the riskiest. |
+| Station membership is a `station_members` table, not Appwrite Teams | The Free plan allows 100 teams in all; stations would run out. |
+| Four functions: `notes` (with reports), `stations`, `letters`, `profiles` | The Free plan allows 5; one per area leaves one spare. Profiles go through a function so nobody can create a profile under someone else's id or skip the handle rule. |
+| The public endpoint and project ID have defaults in `src/env.ts` | They are not secrets, so a build without `.env` (CI, a fresh clone) still works. |
+| Lowering detail when frames run slow waits for M5 | M1 draws stars, galaxies and one ship at under 1 ms of script a frame; other travellers (M5) are the first real load. Until then `engine.md`'s frame-time rule is not met. |
+| Permission tests (`tests/permissions`) arrive with M2, before the schema is pushed | Until the schema exists in Appwrite there is nothing to test against; `schema.test.ts` holds the config to the doc meanwhile. |

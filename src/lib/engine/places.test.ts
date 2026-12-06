@@ -1,0 +1,50 @@
+import { describe, expect, it } from 'vitest';
+import { formatPlace, parsePlace, SUN_KEY, MILKY_WAY_KEY, type Place } from './places.ts';
+
+describe('place keys', () => {
+	// Fails if a stored key stops resolving to the same place (notes would lose their star).
+	it.each<[string, Place]>([
+		['star:32349', { kind: 'star', hip: 32349 }],
+		['star:0', { kind: 'star', hip: 0 }],
+		['gal:mw', { kind: 'milkyway' }],
+		['gal:117', { kind: 'galaxy', id: 117 }],
+		['gen:s2.-4.0.13.57', { kind: 'genStar', level: 2, cx: -4, cy: 0, cz: 13, i: 57 }],
+		['gen:g-31.2.8.0', { kind: 'genGalaxy', cx: -31, cy: 2, cz: 8, i: 0 }]
+	])('%s parses and formats back', (key, place) => {
+		expect(parsePlace(key)).toEqual(place);
+		expect(formatPlace(place)).toBe(key);
+	});
+
+	// Fails if malformed keys from stored data or a URL are taken as real places.
+	it.each([
+		'',
+		'star:',
+		'star:-3',
+		'star:1.5',
+		'star:abc',
+		'gal:',
+		'gal:x',
+		'gen:s9.0.0.0.1',
+		'gen:s1.0.0.1',
+		'gen:g1.2.3',
+		'gen:s1.0.0.0.-1',
+		'gen:s1.00.0.0.1',
+		'st:abc',
+		'h:12'
+	])('rejects "%s"', (key) => {
+		expect(parsePlace(key)).toBeNull();
+	});
+
+	// Fails if the Sun or the Milky Way keys change: stored notes use them.
+	it('names the Sun and the Milky Way', () => {
+		expect(SUN_KEY).toBe('star:0');
+		expect(MILKY_WAY_KEY).toBe('gal:mw');
+	});
+
+	// Fails if a key grows past the notes.place column (64 characters).
+	it('keeps the longest generated key inside 64 characters', () => {
+		const big = -2_000_000_000;
+		const key = formatPlace({ kind: 'genStar', level: 3, cx: big, cy: big, cz: big, i: 2499 });
+		expect(key.length).toBeLessThanOrEqual(64);
+	});
+});

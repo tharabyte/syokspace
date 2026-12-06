@@ -1,0 +1,57 @@
+import { describe, expect, it, vi } from 'vitest';
+import { render } from 'vitest-browser-svelte';
+import TopBar from './TopBar.svelte';
+
+describe('TopBar while flying', () => {
+	const handlers = () => ({
+		onNotes: vi.fn(),
+		onSomewhere: vi.fn(),
+		onSound: vi.fn(),
+		onYou: vi.fn()
+	});
+
+	it('links the brand home', async () => {
+		const screen = await render(TopBar, handlers());
+		await expect
+			.element(screen.getByRole('link', { name: 'syokspace, fly home' }))
+			.toHaveAttribute('href', '/');
+	});
+
+	it('shows the search field, inert for now', async () => {
+		const screen = await render(TopBar, handlers());
+		const search = screen.getByRole('searchbox', { name: 'Search' });
+		await expect.element(search).toHaveAttribute('placeholder', 'Stars, stations, @people');
+		await expect.element(search).toHaveAttribute('readonly');
+	});
+
+	it('calls back for Notes, Take me somewhere, Sound and You', async () => {
+		const h = handlers();
+		const screen = await render(TopBar, h);
+		await screen.getByRole('button', { name: 'Notes' }).click();
+		await screen.getByRole('button', { name: 'Take me somewhere' }).click();
+		await screen.getByRole('button', { name: 'Sound' }).click();
+		await screen.getByRole('button', { name: 'You', exact: true }).click();
+		expect(h.onNotes).toHaveBeenCalledOnce();
+		expect(h.onSomewhere).toHaveBeenCalledOnce();
+		expect(h.onSound).toHaveBeenCalledOnce();
+		expect(h.onYou).toHaveBeenCalledOnce();
+	});
+
+	it('names the dot on You when something is new', async () => {
+		const screen = await render(TopBar, { ...handlers(), youNew: true });
+		await expect
+			.element(screen.getByRole('button', { name: 'You, something new' }))
+			.toBeInTheDocument();
+	});
+});
+
+describe('TopBar on arrival', () => {
+	it('shows only Sign in', async () => {
+		const onSignIn = vi.fn();
+		const screen = await render(TopBar, { variant: 'arrive', onSignIn });
+		await expect.element(screen.getByRole('searchbox')).not.toBeInTheDocument();
+		await expect.element(screen.getByRole('button', { name: 'Notes' })).not.toBeInTheDocument();
+		await screen.getByRole('button', { name: 'Sign in' }).click();
+		expect(onSignIn).toHaveBeenCalledOnce();
+	});
+});

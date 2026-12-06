@@ -1,0 +1,37 @@
+<script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
+	import type { IconName } from '#lib/components/types.ts';
+
+	let {
+		icon,
+		label,
+		variant = 'plain',
+		on = false,
+		dot = false,
+		size = 18,
+		class: extra = '',
+		onclick
+	}: {
+		icon: IconName;
+		/** Always said aloud: the button has no visible text. */
+		label: string;
+		variant?: 'plain' | 'glass';
+		/** Its panel is open. */
+		on?: boolean;
+		/** Something new behind it: a dot, never a number. */
+		dot?: boolean;
+		size?: number;
+		/** Layout helpers only (sk-tablet-up), never a restyle. */
+		class?: string;
+		onclick: () => void;
+	} = $props();
+</script>
+
+<button
+	type="button"
+	class={['sk-iconbtn', variant === 'glass' && 'sk-iconbtn--glass', on && 'sk-iconbtn--on', extra]}
+	aria-label={label}
+	{onclick}
+>
+	<Icon name={icon} {size} />{#if dot}<span class="sk-iconbtn__dot"></span>{/if}
+</button>

@@ -49,4 +49,14 @@ has its link and the sync steps. The repo holds copies, never forks.
 ## Inventory
 | Component | What it is |
 |---|---|
-| _(none yet)_ | |
+| `Icon` | Lucide line icon by name, or the filled spark; the only Lucide import |
+| `Brand` | `sk-brand`: the spark and the word, a link home |
+| `Button` | `sk-btn` with `variant` (primary, ghost, glass, quiet, danger), `size`, `block` |
+| `IconButton` | `sk-iconbtn`: one icon, an `aria-label`, `glass`, `on` and a dot for something new |
+| `TopBar` | `sk-top`: `arrive` (brand, Sign in) or `fly` (brand, search, Notes, Take me somewhere, sound, you) |
+| `WhereCard` | `sk-where`: the nearest place and one second line |
+| `FlightPad` | `sk-flight`: throttle gauge (a slider: drag or arrow keys), mode in words, reading, Stop |
+| `Stick` | `sk-stick`: touch thumb stick, reports x and y in -1..1 while held, 0, 0 on release |
+| `Dock` | `sk-dock`: phone bar with Notes, Somewhere, Write |
+| `Loader` | `sk-loader`: orbit, name, one bar, steps done, now and pending; failed line and Try again |
+| `Toast` | `sk-toast`: one line and at most one action |

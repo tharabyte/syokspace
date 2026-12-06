@@ -5,10 +5,10 @@ Look the SDK up (the Appwrite docs tool, Context7); never recall it. Web SDK
 
 ## Access
 - Only `src/lib/data/` imports `appwrite`. One client (`data/client.ts`), built
-  from `PUBLIC_APPWRITE_ENDPOINT` and `PUBLIC_APPWRITE_PROJECT_ID`.
+  from `PUBLIC_APPWRITE_ENDPOINT` and `PUBLIC_APPWRITE_PROJECT_ID` (`$app/env/public`).
 - Server code (`src/lib/server/`, share pages) uses `node-appwrite` with the API
-  key from the private env; it never reaches a browser bundle
-  (`$env/static/private` is imported only under `src/lib/server/`).
+  key from `$app/env/private`, imported only under `src/lib/server/`. Env vars are
+  declared in `src/env.ts` (`defineEnvVars`); the key is never `public`.
 - Every function in `data/` returns typed rows (`data/types.ts`) and maps
   Appwrite errors to `DataError` with a code the UI can word; raw error text is
   never shown to people.
@@ -20,9 +20,15 @@ Look the SDK up (the Appwrite docs tool, Context7); never recall it. Web SDK
 - Pushing the schema to the project is a step the user approves.
 
 ## Permissions
-- Row security on every table. Public notes: read `any`, write only the author.
-  Letters: read only writer and recipient. Station rows: read members (a
-  team per station). Reports: create by users, read by the admin team.
+- Row security on every table. Public notes: read `any`, write only through Fn
+  `notes`. Letters: read only writer and recipient. Private stations: read for
+  `Role.user(<id>)` of each member, kept current by Fn `stations`. Reports:
+  read by the `admin` user label.
+- No Appwrite Teams: the Free plan allows 100 in all. Membership is the
+  `station_members` table. At most 5 functions (now `notes`, `stations`,
+  `letters`, `profiles`); a new one needs a reason in `docs/decisions.md`.
+- A table people write directly (only `watches`) has no column holding the
+  writer's id: ownership is the row's permissions.
 - A UI check never stands in for a permission. A test in `tests/permissions`
   asserts each rule from the table in `docs/data-model.md`.
 

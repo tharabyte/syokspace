@@ -1,0 +1,555 @@
+{
+	"projectId": "6b14b7ea001781a2325a",
+	"endpoint": "https://sgp.cloud.appwrite.io/v1",
+	"tablesDB": [
+		{
+			"$id": "syokspace",
+			"name": "syokspace",
+			"enabled": true
+		}
+	],
+	"tables": [
+		{
+			"$id": "profiles",
+			"$permissions": ["read(\"any\")"],
+			"databaseId": "syokspace",
+			"name": "profiles",
+			"enabled": true,
+			"rowSecurity": true,
+			"columns": [
+				{
+					"key": "handle",
+					"type": "varchar",
+					"required": true,
+					"array": false,
+					"size": 20
+				},
+				{
+					"key": "name",
+					"type": "varchar",
+					"required": true,
+					"array": false,
+					"size": 40
+				},
+				{
+					"key": "hue",
+					"type": "integer",
+					"required": true,
+					"array": false,
+					"min": 0,
+					"max": 359
+				},
+				{
+					"key": "ship",
+					"type": "varchar",
+					"required": true,
+					"array": false,
+					"size": 32
+				},
+				{
+					"key": "showPath",
+					"type": "boolean",
+					"required": false,
+					"array": false,
+					"default": false
+				}
+			],
+			"indexes": [
+				{
+					"key": "handle_unique",
+					"type": "unique",
+					"columns": ["handle"],
+					"orders": ["ASC"]
+				}
+			]
+		},
+		{
+			"$id": "notes",
+			"$permissions": [],
+			"databaseId": "syokspace",
+			"name": "notes",
+			"enabled": true,
+			"rowSecurity": true,
+			"columns": [
+				{
+					"key": "authorId",
+					"type": "varchar",
+					"required": true,
+					"array": false,
+					"size": 36
+				},
+				{
+					"key": "place",
+					"type": "varchar",
+					"required": true,
+					"array": false,
+					"size": 64
+				},
+				{
+					"key": "placeName",
+					"type": "varchar",
+					"required": true,
+					"array": false,
+					"size": 80
+				},
+				{
+					"key": "text",
+					"type": "varchar",
+					"required": true,
+					"array": false,
+					"size": 280
+				},
+				{
+					"key": "photoId",
+					"type": "varchar",
+					"required": false,
+					"array": false,
+					"size": 36
+				},
+				{
+					"key": "editedAt",
+					"type": "datetime",
+					"required": false,
+					"array": false
+				}
+			],
+			"indexes": [
+				{
+					"key": "by_place",
+					"type": "key",
+					"columns": ["place"],
+					"orders": ["ASC"]
+				},
+				{
+					"key": "by_author",
+					"type": "key",
+					"columns": ["authorId"],
+					"orders": ["ASC"]
+				}
+			]
+		},
+		{
+			"$id": "replies",
+			"$permissions": [],
+			"databaseId": "syokspace",
+			"name": "replies",
+			"enabled": true,
+			"rowSecurity": true,
+			"columns": [
+				{
+					"key": "noteId",
+					"type": "varchar",
+					"required": true,
+					"array": false,
+					"size": 36
+				},
+				{
+					"key": "authorId",
+					"type": "varchar",
+					"required": true,
+					"array": false,
+					"size": 36
+				},
+				{
+					"key": "text",
+					"type": "varchar",
+					"required": true,
+					"array": false,
+					"size": 280
+				}
+			],
+			"indexes": [
+				{
+					"key": "by_note",
+					"type": "key",
+					"columns": ["noteId"],
+					"orders": ["ASC"]
+				},
+				{
+					"key": "by_author",
+					"type": "key",
+					"columns": ["authorId"],
+					"orders": ["ASC"]
+				}
+			]
+		},
+		{
+			"$id": "links",
+			"$permissions": [],
+			"databaseId": "syokspace",
+			"name": "links",
+			"enabled": true,
+			"rowSecurity": true,
+			"columns": [
+				{
+					"key": "fromNoteId",
+					"type": "varchar",
+					"required": true,
+					"array": false,
+					"size": 36
+				},
+				{
+					"key": "toNoteId",
+					"type": "varchar",
+					"required": false,
+					"array": false,
+					"size": 36
+				},
+				{
+					"key": "toPlace",
+					"type": "varchar",
+					"required": false,
+					"array": false,
+					"size": 64
+				},
+				{
+					"key": "authorId",
+					"type": "varchar",
+					"required": true,
+					"array": false,
+					"size": 36
+				}
+			],
+			"indexes": [
+				{
+					"key": "by_from_note",
+					"type": "key",
+					"columns": ["fromNoteId"],
+					"orders": ["ASC"]
+				},
+				{
+					"key": "by_to_note",
+					"type": "key",
+					"columns": ["toNoteId"],
+					"orders": ["ASC"]
+				},
+				{
+					"key": "by_to_place",
+					"type": "key",
+					"columns": ["toPlace"],
+					"orders": ["ASC"]
+				}
+			]
+		},
+		{
+			"$id": "stations",
+			"$permissions": [],
+			"databaseId": "syokspace",
+			"name": "stations",
+			"enabled": true,
+			"rowSecurity": true,
+			"columns": [
+				{
+					"key": "name",
+					"type": "varchar",
+					"required": true,
+					"array": false,
+					"size": 40
+				},
+				{
+					"key": "place",
+					"type": "varchar",
+					"required": true,
+					"array": false,
+					"size": 64
+				},
+				{
+					"key": "model",
+					"type": "varchar",
+					"required": true,
+					"array": false,
+					"size": 32
+				},
+				{
+					"key": "hue",
+					"type": "integer",
+					"required": true,
+					"array": false,
+					"min": 0,
+					"max": 359
+				},
+				{
+					"key": "visibility",
+					"type": "string",
+					"format": "enum",
+					"elements": ["public", "private"],
+					"required": true,
+					"array": false
+				},
+				{
+					"key": "founderId",
+					"type": "varchar",
+					"required": true,
+					"array": false,
+					"size": 36
+				}
+			],
+			"indexes": [
+				{
+					"key": "by_place",
+					"type": "key",
+					"columns": ["place"],
+					"orders": ["ASC"]
+				},
+				{
+					"key": "by_founder",
+					"type": "key",
+					"columns": ["founderId"],
+					"orders": ["ASC"]
+				}
+			]
+		},
+		{
+			"$id": "station_members",
+			"$permissions": [],
+			"databaseId": "syokspace",
+			"name": "station members",
+			"enabled": true,
+			"rowSecurity": true,
+			"columns": [
+				{
+					"key": "stationId",
+					"type": "varchar",
+					"required": true,
+					"array": false,
+					"size": 36
+				},
+				{
+					"key": "userId",
+					"type": "varchar",
+					"required": true,
+					"array": false,
+					"size": 36
+				},
+				{
+					"key": "role",
+					"type": "string",
+					"format": "enum",
+					"elements": ["founder", "member"],
+					"required": true,
+					"array": false
+				},
+				{
+					"key": "joinedAt",
+					"type": "datetime",
+					"required": true,
+					"array": false
+				}
+			],
+			"indexes": [
+				{
+					"key": "station_user_unique",
+					"type": "unique",
+					"columns": ["stationId", "userId"],
+					"orders": ["ASC", "ASC"]
+				},
+				{
+					"key": "by_user",
+					"type": "key",
+					"columns": ["userId"],
+					"orders": ["ASC"]
+				}
+			]
+		},
+		{
+			"$id": "letters",
+			"$permissions": [],
+			"databaseId": "syokspace",
+			"name": "letters",
+			"enabled": true,
+			"rowSecurity": true,
+			"columns": [
+				{
+					"key": "stationId",
+					"type": "varchar",
+					"required": true,
+					"array": false,
+					"size": 36
+				},
+				{
+					"key": "fromId",
+					"type": "varchar",
+					"required": true,
+					"array": false,
+					"size": 36
+				},
+				{
+					"key": "toId",
+					"type": "varchar",
+					"required": true,
+					"array": false,
+					"size": 36
+				},
+				{
+					"key": "opensAt",
+					"type": "datetime",
+					"required": true,
+					"array": false
+				},
+				{
+					"key": "openedAt",
+					"type": "datetime",
+					"required": false,
+					"array": false
+				}
+			],
+			"indexes": [
+				{
+					"key": "by_to",
+					"type": "key",
+					"columns": ["toId"],
+					"orders": ["ASC"]
+				},
+				{
+					"key": "by_from",
+					"type": "key",
+					"columns": ["fromId"],
+					"orders": ["ASC"]
+				},
+				{
+					"key": "by_station",
+					"type": "key",
+					"columns": ["stationId"],
+					"orders": ["ASC"]
+				},
+				{
+					"key": "by_opens_at",
+					"type": "key",
+					"columns": ["opensAt"],
+					"orders": ["ASC"]
+				}
+			]
+		},
+		{
+			"$id": "letter_bodies",
+			"$permissions": [],
+			"databaseId": "syokspace",
+			"name": "letter bodies",
+			"enabled": true,
+			"rowSecurity": true,
+			"columns": [
+				{
+					"key": "letterId",
+					"type": "varchar",
+					"required": true,
+					"array": false,
+					"size": 36
+				},
+				{
+					"key": "text",
+					"type": "varchar",
+					"required": true,
+					"array": false,
+					"size": 1000
+				},
+				{
+					"key": "photoId",
+					"type": "varchar",
+					"required": false,
+					"array": false,
+					"size": 36
+				}
+			],
+			"indexes": [
+				{
+					"key": "letter_unique",
+					"type": "unique",
+					"columns": ["letterId"],
+					"orders": ["ASC"]
+				}
+			]
+		},
+		{
+			"$id": "watches",
+			"$permissions": ["create(\"users\")"],
+			"databaseId": "syokspace",
+			"name": "watches",
+			"enabled": true,
+			"rowSecurity": true,
+			"columns": [
+				{
+					"key": "place",
+					"type": "varchar",
+					"required": true,
+					"array": false,
+					"size": 64
+				}
+			],
+			"indexes": [
+				{
+					"key": "by_place",
+					"type": "key",
+					"columns": ["place"],
+					"orders": ["ASC"]
+				}
+			]
+		},
+		{
+			"$id": "reports",
+			"$permissions": [],
+			"databaseId": "syokspace",
+			"name": "reports",
+			"enabled": true,
+			"rowSecurity": true,
+			"columns": [
+				{
+					"key": "targetType",
+					"type": "string",
+					"format": "enum",
+					"elements": ["note", "reply"],
+					"required": true,
+					"array": false
+				},
+				{
+					"key": "targetId",
+					"type": "varchar",
+					"required": true,
+					"array": false,
+					"size": 36
+				},
+				{
+					"key": "reporterId",
+					"type": "varchar",
+					"required": true,
+					"array": false,
+					"size": 36
+				},
+				{
+					"key": "reason",
+					"type": "varchar",
+					"required": true,
+					"array": false,
+					"size": 280
+				}
+			],
+			"indexes": [
+				{
+					"key": "by_target",
+					"type": "key",
+					"columns": ["targetType", "targetId"],
+					"orders": ["ASC", "ASC"]
+				},
+				{
+					"key": "by_reporter",
+					"type": "key",
+					"columns": ["reporterId"],
+					"orders": ["ASC"]
+				}
+			]
+		}
+	],
+	"buckets": [
+		{
+			"$id": "photos",
+			"$permissions": ["create(\"users\")"],
+			"fileSecurity": true,
+			"name": "photos",
+			"enabled": true,
+			"maximumFileSize": 10485760,
+			"allowedFileExtensions": ["jpg", "jpeg", "png", "webp", "heic"],
+			"compression": "none",
+			"encryption": true,
+			"antivirus": true
+		}
+	]
+}

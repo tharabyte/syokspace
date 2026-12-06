@@ -15,7 +15,7 @@ Read `CLAUDE.md`, `.ai/rules/index.md` and every rule covering the changed paths
 - No em dash in code, comments, copy or docs. Strings through `src/lib/i18n/messages.ts`.
 
 ## Security
-- No API key, secret or token in the diff, a test, a log or an error. `$env/static/private` only under `src/lib/server/`.
+- No API key, secret or token in the diff, a test, a log or an error. `$app/env/private` only under `src/lib/server/`; nothing secret declared `public` in `src/env.ts`.
 - No third-party script, font, icon or stylesheet from another site; no analytics.
 - Every new table or bucket has permissions in `appwrite/` and a row in `docs/data-model.md`.
   A permission enforced only in the UI is a blocker.
@@ -27,7 +27,7 @@ Read `CLAUDE.md`, `.ai/rules/index.md` and every rule covering the changed paths
   `{#each}` over stars, ships or labels, allocation inside the frame loop: blocker.
 - Components importing data, engine or navigation: warn.
 - Limits written as bare numbers instead of `src/lib/limits.ts`: warn.
-- Svelte: `$:`, `writable`/`readable`, `export let`, `on:` directives, `$app/stores`: blocker.
+- Svelte: `$:`, `writable`/`readable`, `export let`, `on:` directives, `$app/stores`, `$env/...`: blocker.
 - New `.js` source outside tooling config: warn.
 
 ## Design system

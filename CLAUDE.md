@@ -46,7 +46,9 @@ only, Appwrite Cloud behind it.
 - **Svelte 5 runes**: never `$:`, `writable`/`readable`, `export let`, `on:click`.
 - **SvelteKit 3**: `$app/state`, never `$app/stores`. The library alias is
   `#lib/...` (package.json `imports`) with the file's extension
-  (`#lib/limits.ts`); `$lib` does not exist.
+  (`#lib/limits.ts`); `$lib` does not exist. Env vars are declared in
+  `src/env.ts` with `defineEnvVars` and read from `$app/env/public` or
+  `$app/env/private`; `$env/static/*` does not exist.
 - **Appwrite web SDK 29**: TablesDB (`tablesDB.listRows`, `createRow`) with
   object arguments; never the old `Databases` collection/document calls.
 - **Ark UI**: read the Svelte tab or Context7 `/chakra-ui/ark`; never port React.

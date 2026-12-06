@@ -7,9 +7,19 @@ const CAPITALISED_NAME = /\b(Syokspace|SyokSpace|SYOKSPACE|Tharabyte|TharaByte|T
 
 // Arguments to render each message that is a function.
 const SAMPLE_ARGS: Record<string, unknown[]> = {
+	fromTheSun: ['25 ly'],
 	photoTooBig: [14_900_000],
 	charactersLeft: [12],
-	charactersLeftOf: ['First clear night in weeks.']
+	charactersLeftOf: ['First clear night in weeks.'],
+	placingNotes: [4812],
+	count: [109_390],
+	near: ['Vega'],
+	between: ['Vega', 'Altair'],
+	travellersAround: [4],
+	toGo: ['14 ly'],
+	toPlace: ['Altair'],
+	autopilotEngaged: ['Altair'],
+	facts: [['25 ly from the Sun', '4 travellers around']]
 };
 
 function rendered(): (readonly [string, string])[] {

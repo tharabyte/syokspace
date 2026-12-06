@@ -4,23 +4,47 @@ Appwrite database `syokspace`. Schema as code in `appwrite/`. Every table uses
 row security. "Fn" means the row is written by an Appwrite Function with the
 server key; people have no create permission on that table.
 
-Places are keys: `star:<hip>`, `gal:<id>`, `gen:<seed>`, `st:<stationId>`.
+Places are keys: `star:<hip>`, `gal:<id>`, `gen:<seed>`, `st:<stationId>`,
+up to 64 characters (`src/lib/data/places.ts`). Every column ending in `Id`
+holds an Appwrite id (36). Times are datetime columns.
 
 ## Tables
 
 | Table | Columns | Written by | Read by |
 |---|---|---|---|
-| `profiles` (row id = user id) | handle (3 to 20, a-z 0-9 _, unique), name (40), hue (0 to 359), ship, showPath | the person | any |
-| `notes` | authorId, place (64), placeName (80), text (280), photoId?, editedAt? | Fn `post-note` | any (public place); station team (private station) |
-| `replies` | noteId, authorId, text (280) | Fn `post-reply` | same as its note |
-| `links` | fromNoteId, toNoteId? or toPlace?, authorId | Fn `post-link` | same as the from note |
-| `stations` | name (40), place, model, hue, visibility (public, private), founderId, teamId | Fn `station` | any (public); team (private) |
-| `letters` (envelope) | stationId, fromId, toId, opensAt, openedAt? | Fn `post-letter` | writer and recipient |
-| `letter_bodies` | letterId, text (1000), photoId? | Fn `post-letter` | writer; recipient once opened (Fn `open-letters` on schedule adds the read) |
-| `watches` | userId, place | the person | the person |
-| `reports` | targetType (note, reply), targetId, reporterId, reason | Fn `report` | admin team |
+| `profiles` (row id = user id) | handle (3 to 20, a-z 0-9 _, unique), name (40), hue (0 to 359), ship (32), showPath | Fn `profiles` | any |
+| `notes` | authorId, place (64), placeName (80), text (280), photoId?, editedAt? | Fn `notes` | any (public place); station members (private station) |
+| `replies` | noteId, authorId, text (280) | Fn `notes` | same as its note |
+| `links` | fromNoteId, toNoteId? or toPlace? (64), authorId | Fn `notes` | same as the from note |
+| `stations` | name (40), place (64), model (32), hue, visibility (public, private), founderId | Fn `stations` | any (public); members (private) |
+| `station_members` | stationId, userId, role (founder, member), joinedAt | Fn `stations` | members of that station |
+| `letters` (envelope) | stationId, fromId, toId, opensAt, openedAt? | Fn `letters` | writer and recipient |
+| `letter_bodies` | letterId, text (1000), photoId? | Fn `letters` | writer; recipient once opened (Fn `letters` on its schedule adds the read) |
+| `watches` | place (64) | the person | the person |
+| `reports` | targetType (note, reply), targetId, reporterId, reason (280) | Fn `notes` | admins (user label `admin`) |
 
-Station members are an Appwrite Team per station (up to 30, checked by Fn `station`).
+Station members are rows in `station_members` (up to 30, checked by Fn
+`stations`), not Appwrite Teams: the Free plan allows 100 teams in all. A
+private station's rows (its station row, its member rows and its notes) carry
+`read` for `Role.user(<id>)` of each member; when someone joins or leaves, Fn
+`stations` rewrites those permissions. Letters stay readable by their writer
+and recipient only. Admins are a user label, so
+the schema holds no teams at all.
+
+## Functions
+
+The Free plan allows 1 database, 3 buckets and 5 functions. The rule-bound
+writes are grouped into four functions, one per area, leaving one spare.
+Nothing a person writes for themselves carries their own id as a column the
+client sets: a row's owner is its permissions, or the function sets the id
+from the caller.
+
+| Function | Does | Was |
+|---|---|---|
+| `notes` | leave a note, reply, link two notes or a note and a place, report a note or a reply | post-note, post-reply, post-link, report |
+| `stations` | found a station, join, leave, rewrite member permissions | station |
+| `letters` | send a letter; on a schedule, open letters whose time has come | post-letter, open-letters |
+| `profiles` | create and change your profile: row id is the caller's id, handle checked (3 to 20, a-z 0-9 _) and unique | (new) |
 
 ## Bucket
 
@@ -45,4 +69,6 @@ writer does not own or one already attached.
 | Station members | 30 |
 
 ## Status
-Not yet pushed to the Appwrite project. `appwrite/` arrives with milestone M2.
+Schema written in `appwrite/appwrite.config.json` and held to this page and
+`src/lib/limits.ts` by `src/lib/data/schema.test.ts`. Not yet pushed to the
+Appwrite project: pushing needs the user's approval.

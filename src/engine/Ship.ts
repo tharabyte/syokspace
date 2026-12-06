@@ -60,10 +60,10 @@ export class Ship {
     this.camera = new THREE.PerspectiveCamera(60, 1, 0.5, 9000);
     const pmrem = new THREE.PMREMGenerator(renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.22;
+    this.scene.environmentIntensity = 0.85;
     this.scene.add(this.keyLight, this.keyLight.target);
-    this.scene.add(new THREE.HemisphereLight(0x6f86c8, 0x0b0d18, 0.55));
-    const rim = new THREE.DirectionalLight(0x9fc4ff, 1.1);
+    this.scene.add(new THREE.HemisphereLight(0x9fb0e8, 0x30354d, 1.5));
+    const rim = new THREE.DirectionalLight(0x9fc4ff, 1.9);
     rim.position.set(-4, 3, 8);
     this.scene.add(rim);
     this.group.add(this.model);

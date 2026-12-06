@@ -32,7 +32,8 @@
 <style>
   .intro {
     position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: 20px;
-    background: radial-gradient(ellipse at center, rgba(2, 3, 10, 0.35) 0%, rgba(2, 3, 10, 0.78) 70%);
+    background: radial-gradient(ellipse at center, rgba(2, 3, 10, 0.45) 0%, rgba(2, 3, 10, 0.8) 70%);
+    -webkit-backdrop-filter: blur(14px) saturate(120%); backdrop-filter: blur(14px) saturate(120%);
     animation: fade 0.8s;
   }
   .card { max-width: 600px; text-align: center; animation: rise 0.8s 0.2s both; }

@@ -449,7 +449,7 @@
   article.compact.stop .open { background: rgba(92, 196, 234, 0.09); }
   article.focus:not(.compact) { animation: glow 2.4s ease-out; }
   article.compact.focus .open { animation: glow 2.4s ease-out; }
-  article:global(.arrived) { animation: arrived 2.2s ease-out; border-radius: 6px; }
+  article:global(.arrived) { animation: arrived 2.6s ease-out; border-radius: 6px; }
   @media (prefers-reduced-motion: reduce) { article:global(.arrived) { animation: none; } }
   @keyframes glow { 0%, 30% { background: rgba(243, 201, 122, 0.1); } 100% { background: transparent; } }
   .sealed { display: flex; align-items: center; gap: 8px; margin: 8px 0 0; padding: 10px 12px; border-radius: 10px; font-size: 12.5px; color: var(--text-3); border: 1px dashed var(--line-strong); background: rgba(255,255,255,0.02); }

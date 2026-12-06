@@ -1305,11 +1305,11 @@ export class Engine {
     // light the ship from the nearest star; deep space keeps a faint fill
     if (nb) {
       const app = nb.absMag + 5 * Math.log10(Math.max(nb.dist, 1e-9)) - 5;
-      const strength = 0.15 + Math.min(2.6, Math.pow(10, -0.4 * (app + 1.5)));
+      const strength = 1.4 + Math.min(2.4, Math.pow(10, -0.4 * (app + 1.5)));
       const [r, g, b] = tempToRgb(bvToTemp(nb.ci));
       this.ship.setLight(nb.pos.clone().sub(p).normalize(), new THREE.Color(r, g, b), strength);
     } else {
-      this.ship.setLight(new THREE.Vector3(0.3, 0.6, 0.2), new THREE.Color(0.8, 0.85, 1), 0.25);
+      this.ship.setLight(new THREE.Vector3(0.3, 0.6, 0.2), new THREE.Color(0.8, 0.85, 1), 1.4);
     }
 
     this.updateClouds();

@@ -167,24 +167,28 @@ describe.skipIf(!KEY)('notes permissions (needs APPWRITE_API_KEY)', () => {
 	});
 
 	it('nobody creates a note, reply or link directly', async () => {
+		// one at a time: a refusal nobody awaits yet is an unhandled rejection
 		const tries = [
-			ben.tables.createRow<Models.DefaultRow>({
-				...NOTES,
-				rowId: ID.unique(),
-				data: { authorId: ben.id, place: 'star:0', placeName: 'Sun', text: 'direct' }
-			}),
-			ben.tables.createRow<Models.DefaultRow>({
-				...REPLIES,
-				rowId: ID.unique(),
-				data: { noteId: first.$id, authorId: ben.id, text: 'direct' }
-			}),
-			ben.tables.createRow<Models.DefaultRow>({
-				...LINKS,
-				rowId: ID.unique(),
-				data: { fromNoteId: first.$id, toPlace: 'star:0', authorId: ben.id }
-			})
+			() =>
+				ben.tables.createRow<Models.DefaultRow>({
+					...NOTES,
+					rowId: ID.unique(),
+					data: { authorId: ben.id, place: 'star:0', placeName: 'Sun', text: 'direct' }
+				}),
+			() =>
+				ben.tables.createRow<Models.DefaultRow>({
+					...REPLIES,
+					rowId: ID.unique(),
+					data: { noteId: first.$id, authorId: ben.id, text: 'direct' }
+				}),
+			() =>
+				ben.tables.createRow<Models.DefaultRow>({
+					...LINKS,
+					rowId: ID.unique(),
+					data: { fromNoteId: first.$id, toPlace: 'star:0', authorId: ben.id }
+				})
 		];
-		for (const attempt of tries) expect([401, 403]).toContain((await refused(attempt)).code);
+		for (const attempt of tries) expect([401, 403]).toContain((await refused(attempt())).code);
 	});
 
 	it('a reply through Fn notes is readable by anyone, and nobody changes it directly', async () => {

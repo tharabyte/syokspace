@@ -20,14 +20,17 @@ browser
   checks the limits in `src/lib/limits.ts` (shared source), sets the row's
   permissions and writes with the server key. People have no direct create
   permission on those tables, so a modified client cannot skip a rule.
-  The Free plan allows 5 functions, so there is one per area: `notes` (notes,
-  replies, links, reports), `stations` (found, join, leave), `letters` (send,
-  and on a schedule open the letters whose time has come) and `profiles` (row
-  id from the caller, handle checked and unique).
+  The Free plan's 5 functions are shared by the whole organization, so the
+  writes are grouped by area into two (D-043): `notes` (notes, replies, links,
+  reports) and `people`, which picks its area by the execution's path:
+  `/profiles` (row id from the caller, handle checked and unique),
+  `/stations` (found, invite, accept, decline, leave) and `/letters` (send,
+  change, take back, and open on demand once its day has come). Each area keeps
+  its own handler and store in its own folder; any other path answers 404.
 - **Station membership** is rows in `station_members`, not Appwrite Teams
   (the Free plan allows 100 teams in all). A private station's rows carry read
-  for each member's user role; `stations` rewrites them when someone joins or
-  leaves.
+  for each member's user role; Fn `people` at `/stations` rewrites them when
+  someone joins or leaves.
 - **Personal writes** without rules (watching a place) go straight from the
   browser to rows only that person can read and change.
 - **The server key** (`node-appwrite`) is used only where no browser reaches:

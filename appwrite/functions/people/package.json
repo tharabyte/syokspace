@@ -1,8 +1,8 @@
 {
-	"name": "syokspace-fn-profiles",
+	"name": "syokspace-fn-people",
 	"version": "0.0.1",
 	"private": true,
-	"description": "Fn profiles: creates and changes a person's profile row (docs/data-model.md)",
+	"description": "Fn people: profiles, stations and letters, one area per path (/profiles, /stations, /letters) (docs/data-model.md)",
 	"type": "module",
 	"main": "src/main.ts",
 	"dependencies": {

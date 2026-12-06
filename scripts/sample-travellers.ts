@@ -4,7 +4,7 @@
 // scripts/seed-develop.ts; held to the app's rules by scripts/seed-develop.test.ts.
 // Every id here is fixed, so seeding again changes rows in place, never adds.
 import { linkRowId, PUBLIC_READ } from '../appwrite/functions/notes/src/handler.ts';
-import { FIRST_SHIP } from '../appwrite/functions/profiles/src/handler.ts';
+import { FIRST_SHIP } from '../appwrite/functions/people/src/profiles/handler.ts';
 
 /** The user label every sample person carries; --remove finds them by it. */
 export const SAMPLE_LABEL = 'sample';

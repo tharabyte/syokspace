@@ -1,15 +1,14 @@
 import { ExecutionMethod, Functions, ID, Query, type Models } from 'node-appwrite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { memberRowId } from '../../appwrite/functions/stations/src/handler.ts';
-import { FUNCTIONS } from '../../src/lib/data/ids.ts';
+import { memberRowId } from '../../appwrite/functions/people/src/stations/handler.ts';
 import { STATION_MAX_MEMBERS } from '../../src/lib/limits.ts';
-import { KEY, canRead, refused, where, world, type Person } from './m6.ts';
+import { KEY, RUN, canRead, refused, where, world, type Person } from './m6.ts';
 
 // The station rules from docs/data-model.md ("Stations and letters"), checked
 // against Appwrite itself as throwaway people: who reads a public and a
 // private station, its member rows and its board, as people are invited,
 // accept and leave; who may write on a board. Needs APPWRITE_API_KEY and Fn
-// notes deployed; Fn stations runs deployed or in-process (see ./m6.ts).
+// notes and Fn people deployed (see ./m6.ts).
 
 describe.skipIf(!KEY)('stations permissions (needs APPWRITE_API_KEY)', () => {
 	const w = world('st');
@@ -37,23 +36,16 @@ describe.skipIf(!KEY)('stations permissions (needs APPWRITE_API_KEY)', () => {
 		await w.cleanUp();
 	});
 
-	it('a guest cannot run Fn stations', async () => {
+	it('a guest cannot run Fn people at /stations', async () => {
 		const e = await refused(
 			new Functions(w.guestClient).createExecution({
-				functionId: FUNCTIONS.stations,
+				...RUN.stations,
 				body: JSON.stringify({ action: 'found' }),
 				method: ExecutionMethod.POST,
 				async: false
 			})
 		);
-		// 404 only while the function is not on the project at all.
-		expect([401, 403, ...(w.mode.stations === 'in-process' ? [404] : [])]).toContain(e.code);
-		// In-process, the handler is what refuses a caller with no user id.
-		if (w.mode.stations === 'in-process')
-			expect(await w.stations({ ...ana, id: '' }, { action: 'leave', stationId: pub })).toEqual({
-				status: 401,
-				body: { error: 'not-signed-in' }
-			});
+		expect([401, 403]).toContain(e.code);
 	});
 
 	it('nobody writes a station or member row directly', async () => {

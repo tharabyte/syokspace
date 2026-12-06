@@ -11,15 +11,16 @@ import {
 } from 'node-appwrite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { variables } from '../../src/env.ts';
-import { DATABASE_ID, FUNCTIONS, TABLES } from '../../src/lib/data/ids.ts';
+import { DATABASE_ID, FUNCTIONS, PEOPLE_PATHS, TABLES } from '../../src/lib/data/ids.ts';
 
 // The profiles rules from docs/data-model.md, checked against Appwrite itself:
-// read by anyone, written only through Fn profiles, under the caller's own id.
+// read by anyone, written only through Fn people at /profiles, under the
+// caller's own id.
 // Runs against the develop project (the Free plan allows one database, so
 // there is no separate test database) as throwaway users made with the server
 // key, each signed in with their own session. Every user and row made here is
 // removed afterwards. Needs APPWRITE_API_KEY (users and rows read and write)
-// and Fn profiles deployed; see docs/testing.md.
+// and Fn people deployed; see docs/testing.md.
 
 const KEY = process.env.APPWRITE_API_KEY ?? '';
 
@@ -69,7 +70,8 @@ describe.skipIf(!KEY)('profiles permissions (needs APPWRITE_API_KEY)', () => {
 
 	async function save(who: Person, body: object): Promise<Saved> {
 		const execution = await who.functions.createExecution({
-			functionId: FUNCTIONS.profiles,
+			functionId: FUNCTIONS.people,
+			xpath: PEOPLE_PATHS.profiles,
 			body: JSON.stringify(body),
 			method: ExecutionMethod.POST,
 			async: false
@@ -115,7 +117,7 @@ describe.skipIf(!KEY)('profiles permissions (needs APPWRITE_API_KEY)', () => {
 		}
 	});
 
-	it('Fn profiles makes your profile under your own user id', async () => {
+	it('Fn people at /profiles makes your profile under your own user id', async () => {
 		const saved = await save(ana, { name: 'Ana', handle: handle('a'), hue: 220 });
 		expect(saved.status).toBe(200);
 		expect(saved.body.profile?.$id).toBe(ana.id);
@@ -198,10 +200,11 @@ describe.skipIf(!KEY)('profiles permissions (needs APPWRITE_API_KEY)', () => {
 		expect(await rowOf(ben.id)).toBeNull();
 	});
 
-	it('a guest cannot run Fn profiles at all', async () => {
+	it('a guest cannot run Fn people at /profiles', async () => {
 		const e = await refused(
 			new Functions(guestClient).createExecution({
-				functionId: FUNCTIONS.profiles,
+				functionId: FUNCTIONS.people,
+				xpath: PEOPLE_PATHS.profiles,
 				body: JSON.stringify({ name: 'Guest', handle: handle('g'), hue: 40 }),
 				method: ExecutionMethod.POST,
 				async: false
@@ -210,13 +213,29 @@ describe.skipIf(!KEY)('profiles permissions (needs APPWRITE_API_KEY)', () => {
 		expect([401, 403]).toContain(e.code);
 	});
 
+	it('Fn people answers 404 not-found at a path it has no area for', async () => {
+		const before = await rowOf(ben.id);
+		const execution = await ben.functions.createExecution({
+			functionId: FUNCTIONS.people,
+			xpath: '/nowhere',
+			body: JSON.stringify({ name: 'Ben', handle: handle('b'), hue: 40 }),
+			method: ExecutionMethod.POST,
+			async: false
+		});
+		expect(execution.status, execution.errors).toBe('completed');
+		expect(execution.responseStatusCode).toBe(404);
+		expect(JSON.parse(execution.responseBody)).toEqual({ error: 'not-found' });
+		expect(await rowOf(ben.id)).toEqual(before);
+	});
+
 	it('a caller cannot set the user id header the function trusts', async () => {
 		// Appwrite refuses any x-appwrite header from a caller, so the function
 		// never sees a user id the caller chose.
 		const before = await rowOf(cai.id);
 		const e = await refused(
 			ben.functions.createExecution({
-				functionId: FUNCTIONS.profiles,
+				functionId: FUNCTIONS.people,
+				xpath: PEOPLE_PATHS.profiles,
 				body: JSON.stringify({ name: 'Ben', handle: handle('b'), hue: 40 }),
 				method: ExecutionMethod.POST,
 				async: false,

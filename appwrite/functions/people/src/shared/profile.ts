@@ -1,7 +1,7 @@
 // Who is flying: the rules for a name, a handle and a colour. The app checks
-// them as people type; Fn `profiles` checks them again before it writes.
-// This file and ./limits.ts are copied byte for byte into
-// appwrite/functions/profiles/src/shared/ (npm run functions:sync), so they
+// them as people type; Fn `people` (/profiles) checks them again before it
+// writes. This file and ./limits.ts are copied byte for byte into
+// appwrite/functions/people/src/shared/ (npm run functions:sync), so they
 // import nothing but each other and use only syntax Node strips on its own.
 import { HANDLE_MAX_CHARS, HANDLE_MIN_CHARS, NAME_MAX_CHARS } from './limits.ts';
 

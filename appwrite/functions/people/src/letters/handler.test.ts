@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LETTER_MAX_CHARS, LETTERS_PER_DAY } from './shared/limits.ts';
+import { LETTER_MAX_CHARS, LETTERS_PER_DAY } from '../shared/limits.ts';
 import {
 	attachedPhotoName,
 	handleLetters,
@@ -186,7 +186,7 @@ const sent = (opensAt = at(24), extra: object = {}) => ({
 	photos: [{ $id: 'pic-1', name: attachedPhotoName('l-1', RIN), $permissions: [readFor(RIN)] }]
 });
 
-describe('Fn letters: every action', () => {
+describe('Fn people /letters: every action', () => {
 	it('takes only POST, and refuses a guest', async () => {
 		const { store } = fakeStore();
 		expect(await call(send, store, { method: 'GET' })).toEqual({
@@ -217,7 +217,7 @@ describe('Fn letters: every action', () => {
 	});
 });
 
-describe('Fn letters: send', () => {
+describe('Fn people /letters: send', () => {
 	it('writes the body for the writer alone, then the envelope for both, under the app’s id', async () => {
 		const { store, writes } = fakeStore();
 		const answer = await call(send, store);
@@ -426,7 +426,7 @@ describe('Fn letters: send', () => {
 	});
 });
 
-describe('Fn letters: change and take back', () => {
+describe('Fn people /letters: change and take back', () => {
 	it('changes the words while it is unopened, for its writer only', async () => {
 		const { store, bodies } = fakeStore(sent());
 		const changed = await call(
@@ -477,7 +477,7 @@ describe('Fn letters: change and take back', () => {
 	});
 });
 
-describe('Fn letters: open', () => {
+describe('Fn people /letters: open', () => {
 	it('refuses before its day (403 not-yet, saying when), and anyone but the recipient', async () => {
 		const { store, writes } = fakeStore(sent(at(24)));
 		expect(await call({ action: 'open', letterId: 'l-1' }, store, { userId: ANA })).toEqual({

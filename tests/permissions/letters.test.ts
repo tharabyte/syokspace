@@ -1,14 +1,12 @@
 import { ExecutionMethod, Functions, ID, Storage, type Models } from 'node-appwrite';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { FUNCTIONS } from '../../src/lib/data/ids.ts';
-import { KEY, canRead, refused, where, world, type Person } from './m6.ts';
+import { KEY, RUN, canRead, refused, where, world, type Person } from './m6.ts';
 
 // The letter rules from docs/data-model.md ("Stations and letters"), checked
 // against Appwrite itself as throwaway people: an envelope is read by its
 // writer and recipient only; its words and photo by the writer until the
 // recipient opens it on its day; the writer may change or take it back only
-// before. Needs APPWRITE_API_KEY; Fn stations and Fn letters run deployed or
-// in-process (see ./m6.ts).
+// before. Needs APPWRITE_API_KEY and Fn people deployed (see ./m6.ts).
 
 /** How far ahead the letter that is opened in these tests opens. */
 const OPENS_IN_MS = 15_000;
@@ -52,17 +50,16 @@ describe.skipIf(!KEY)('letters permissions (needs APPWRITE_API_KEY)', () => {
 		await w.cleanUp();
 	});
 
-	it('a guest cannot run Fn letters', async () => {
+	it('a guest cannot run Fn people at /letters', async () => {
 		const e = await refused(
 			new Functions(w.guestClient).createExecution({
-				functionId: FUNCTIONS.letters,
+				...RUN.letters,
 				body: JSON.stringify(letter()),
 				method: ExecutionMethod.POST,
 				async: false
 			})
 		);
-		// 404 only while the function is not on the project at all.
-		expect([401, 403, ...(w.mode.letters === 'in-process' ? [404] : [])]).toContain(e.code);
+		expect([401, 403]).toContain(e.code);
 	});
 
 	it('a stranger cannot send a letter in a station they are not in', async () => {

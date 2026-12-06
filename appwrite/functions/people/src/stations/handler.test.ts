@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { STATION_MAX_MEMBERS, STATIONS_FOUNDED_MAX } from './shared/limits.ts';
-import { isAppwriteId } from './shared/note.ts';
+import { STATION_MAX_MEMBERS, STATIONS_FOUNDED_MAX } from '../shared/limits.ts';
+import { isAppwriteId } from '../shared/note.ts';
 import {
 	BOARD_PAGE,
 	PUBLIC_READ,
@@ -214,7 +214,7 @@ describe('member row ids', () => {
 	});
 });
 
-describe('Fn stations: every action', () => {
+describe('Fn people /stations: every action', () => {
 	it('takes only POST, and refuses a guest', async () => {
 		const { store } = fakeStore();
 		expect(await call(found, store, { method: 'GET' })).toEqual({
@@ -249,7 +249,7 @@ describe('Fn stations: every action', () => {
 	});
 });
 
-describe('Fn stations: found', () => {
+describe('Fn people /stations: found', () => {
 	it('writes the founder’s row, then the station in the founder’s hue, under the app’s id', async () => {
 		const { store, writes } = fakeStore();
 		const answer = await call(found, store);
@@ -383,7 +383,7 @@ describe('Fn stations: found', () => {
 	});
 });
 
-describe('Fn stations: invite', () => {
+describe('Fn people /stations: invite', () => {
 	const invite = (userId: string, stationId = 'st-1') => ({ action: 'invite', stationId, userId });
 	const pub = () =>
 		fakeStore({
@@ -508,7 +508,7 @@ describe('Fn stations: invite', () => {
 	});
 });
 
-describe('Fn stations: accept, decline and leave', () => {
+describe('Fn people /stations: accept, decline and leave', () => {
 	/** A private station: ana founds, rin is in, cai is invited; notes, replies, links and a photo on its board. */
 	function privateStation(extraNotes = 0) {
 		const memberReads = [readFor(ANA), readFor(RIN)];

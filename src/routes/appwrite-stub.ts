@@ -159,7 +159,11 @@ function select(rows: Row[], queries: Query[]): { total: number; rows: Row[] } {
 	return { total, rows: out };
 }
 
-/** A pretend Appwrite with the notes tables, Fn notes, Fn profiles and the photos bucket. */
+/**
+ * A pretend Appwrite with the tables, Fn notes, Fn people (its /stations and
+ * /letters areas, picked by the execution's path as the real one does) and the
+ * photos bucket.
+ */
 export async function stubAppwrite(page: Page, options: { signedIn?: boolean } = {}) {
 	const state = {
 		signedIn: options.signedIn ?? false,
@@ -329,7 +333,12 @@ export async function stubAppwrite(page: Page, options: { signedIn?: boolean } =
 		const now = new Date().toISOString();
 		const memberId = (stationId: string, userId: string) => `${stationId}-${userId}`;
 		const members = () => state.tables.station_members;
-		if (method === 'POST' && path === '/functions/stations/executions') {
+		// Fn people: one function, its area picked by the execution's path.
+		const peopleArea =
+			method === 'POST' && path === '/functions/people/executions'
+				? ((body as { path?: string }).path ?? '')
+				: undefined;
+		if (peopleArea === '/stations') {
 			if (!state.signedIn) return ran(401, { error: 'not-signed-in' });
 			const input = JSON.parse((body as { body: string }).body) as Record<string, string>;
 			const mine = members().find((m) => m.stationId === input.stationId && m.userId === 'u1');
@@ -381,7 +390,7 @@ export async function stubAppwrite(page: Page, options: { signedIn?: boolean } =
 			}
 		}
 
-		if (method === 'POST' && path === '/functions/letters/executions') {
+		if (peopleArea === '/letters') {
 			if (!state.signedIn) return ran(401, { error: 'not-signed-in' });
 			const input = JSON.parse((body as { body: string }).body) as Record<string, string>;
 			const letter = state.tables.letters.find((l) => l.$id === input.letterId);
@@ -426,7 +435,10 @@ export async function stubAppwrite(page: Page, options: { signedIn?: boolean } =
 			}
 		}
 
-		return refuse(501, `not stubbed: ${method} ${path}`);
+		if (peopleArea !== undefined && !['/profiles', '/stations', '/letters'].includes(peopleArea))
+			return ran(404, { error: 'not-found' });
+
+		return refuse(501, `not stubbed: ${method} ${path}${peopleArea ? ` at ${peopleArea}` : ''}`);
 	});
 
 	return { state, calls };

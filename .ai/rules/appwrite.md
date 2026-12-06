@@ -29,14 +29,19 @@ Look the SDK up (the Appwrite docs tool, Context7); never recall it. Web SDK
 ## Permissions
 - Row security on every table. Public notes: read `any`, write only through Fn
   `notes`. Letters: read only writer and recipient. Private stations: read for
-  `Role.user(<id>)` of each member, kept current by Fn `stations`. Reports:
+  `Role.user(<id>)` of each member, kept current by Fn `people` (`/stations`). Reports:
   read by the `admin` user label.
 - No Appwrite Teams: the Free plan allows 100 in all. Membership is the
-  `station_members` table. At most 5 functions (now `notes`, `stations`,
-  `letters`, `profiles`); a new one needs a reason in `docs/decisions.md`.
-  The Free plan's 5 are shared across the whole organization, so a slot may
-  be taken by another project: group functions by area to fit (owner's
-  call, 2026-12-07), never touch another project to make room.
+  `station_members` table. At most 5 functions, and the Free plan's 5 are
+  shared across the whole organization, so functions are grouped by area to
+  fit (D-043): `notes` (notes, replies, links) and `people` (one folder per
+  area under `src/`, picked by the execution's path `/profiles`, `/stations`,
+  `/letters`; any other path answers 404). A new area joins a group; a new
+  function needs a reason in `docs/decisions.md`. Never touch another project
+  to make room.
+- The app calls Fn people with `functionId: FUNCTIONS.people` and
+  `xpath: PEOPLE_PATHS.<area>` (web SDK 29 names the path `xpath`; it is
+  sent as `path`), always `async: false`.
 - A table people write directly (only `watches`) has no column holding the
   writer's id: ownership is the row's permissions.
 - A UI check never stands in for a permission. A test in `tests/permissions`

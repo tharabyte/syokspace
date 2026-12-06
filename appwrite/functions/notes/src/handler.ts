@@ -18,7 +18,7 @@
 // note, a reply to a note there, a link from a note there or to its place)
 // needs its founder or a member; invited people only read it. At a public
 // station rows are read by anyone; at a private one each member and the
-// founder get a read, and Fn stations keeps those current as people come and
+// founder get a read, and Fn people (/stations) keeps those current as people come and
 // go. A private station's notes are never linked, from or to, so their words
 // never show elsewhere.
 //
@@ -172,7 +172,7 @@ async function memberReads(store: NotesStore, stationId: string): Promise<string
 /**
  * After writing a row at a private station: reads the people in it again and,
  * while they changed since the reads were worked out (someone left or joined
- * meanwhile, and Fn stations may already have passed this row), puts the
+ * meanwhile, and Fn people (/stations) may already have passed this row), puts the
  * row's reads, and its photo's, in line. Bounded; a later change of who is in
  * pages through the board again anyway.
  */

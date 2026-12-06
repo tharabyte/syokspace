@@ -1,4 +1,4 @@
-// Fn stations, as pure logic: what to answer and what to write for one call.
+// Fn people /stations, as pure logic: what to answer and what to write for one call.
 // main.ts wires it to the runtime, TablesDB and Storage; tests pass a fake
 // store. The caller is only ever the user id the runtime sets
 // (x-appwrite-user-id), never anything in the body.
@@ -23,10 +23,10 @@
 // grants update or delete. Each change of who is in rewrites these reads, in
 // an order that makes the same request sent again finish the job.
 import { createHash } from 'node:crypto';
-import { PLACE_KEY_MAX, STATION_MAX_MEMBERS, STATIONS_FOUNDED_MAX } from './shared/limits.ts';
-import { isAppwriteId } from './shared/note.ts';
-import { parsePlace } from './shared/places.ts';
-import { canWriteAt, checkStation, stationPlace } from './shared/station.ts';
+import { PLACE_KEY_MAX, STATION_MAX_MEMBERS, STATIONS_FOUNDED_MAX } from '../shared/limits.ts';
+import { isAppwriteId } from '../shared/note.ts';
+import { parsePlace } from '../shared/places.ts';
+import { canWriteAt, checkStation, stationPlace } from '../shared/station.ts';
 
 /** Anyone may read it: a public station. */
 export const PUBLIC_READ = 'read("any")';

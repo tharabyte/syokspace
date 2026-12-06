@@ -11,24 +11,14 @@ import {
 	type Models
 } from 'node-appwrite';
 import { expect } from 'vitest';
-import { handleLetters } from '../../appwrite/functions/letters/src/handler.ts';
-import { lettersStore } from '../../appwrite/functions/letters/src/store.ts';
-import { handleStations } from '../../appwrite/functions/stations/src/handler.ts';
-import { stationsStore } from '../../appwrite/functions/stations/src/store.ts';
 import { variables } from '../../src/env.ts';
-import { BUCKETS, DATABASE_ID, FUNCTIONS, TABLES } from '../../src/lib/data/ids.ts';
+import { BUCKETS, DATABASE_ID, FUNCTIONS, PEOPLE_PATHS, TABLES } from '../../src/lib/data/ids.ts';
 
 // Shared setup for the station and letter permission tests (M6): throwaway
 // people with profiles, each signed in with their own session, and a way to
-// call Fn stations, Fn letters and Fn notes as them. Every user, row and
-// file made is removed by `cleanUp`.
-//
-// Fn stations and Fn letters are called through Appwrite when they are
-// deployed. When the project has no such function (the Free plan's function
-// count is spent), the same handler and store run here instead, with the
-// develop key and the caller's own user id, as main.ts wires them: the rows
-// and permissions they write are then real, and every read is still made by
-// the person's own session. `mode` says which ran.
+// run the deployed Fn people (at /stations and /letters) and Fn notes as
+// them, through Appwrite. Every user, row and file made is removed by
+// `cleanUp`.
 
 export const KEY = process.env.APPWRITE_API_KEY ?? '';
 
@@ -63,7 +53,14 @@ export type Person = {
 
 export type Ran = { status: number; body: Record<string, unknown> & { error?: string } };
 
-type Fn = typeof FUNCTIONS.stations | typeof FUNCTIONS.letters | typeof FUNCTIONS.notes;
+/** A deployed function to run, and for Fn people the area's path. */
+export type Target = { functionId: string; xpath?: string };
+
+export const RUN = {
+	stations: { functionId: FUNCTIONS.people, xpath: PEOPLE_PATHS.stations },
+	letters: { functionId: FUNCTIONS.people, xpath: PEOPLE_PATHS.letters },
+	notes: { functionId: FUNCTIONS.notes }
+} as const satisfies Record<string, Target>;
 
 /** Resolves with the AppwriteException the call was refused with. */
 export async function refused(call: Promise<unknown>): Promise<AppwriteException> {
@@ -102,7 +99,6 @@ export function world(label: string) {
 	const made: string[] = [];
 	const files: string[] = [];
 	const stations: string[] = [];
-	const mode: Record<string, 'deployed' | 'in-process'> = {};
 
 	/** A new user with a profile and a session of their own, acting through a client like the app's. */
 	async function person(name: string): Promise<Person> {
@@ -131,38 +127,14 @@ export function world(label: string) {
 		};
 	}
 
-	async function inProcess(fn: Fn, who: Person, bodyText: string): Promise<Ran> {
-		const req = { method: 'POST', userId: who.id, bodyText };
-		const deps = { now: () => new Date(), logError: (m: string) => console.error(m) };
-		const answer =
-			fn === FUNCTIONS.stations
-				? await handleStations(req, { ...deps, store: stationsStore(serverTables, serverStorage) })
-				: await handleLetters(req, { ...deps, store: lettersStore(serverTables, serverStorage) });
-		return answer;
-	}
-
-	/** Runs a function as this person, through Appwrite when it is deployed. */
-	async function call(fn: Fn, who: Person, body: object): Promise<Ran> {
-		const bodyText = JSON.stringify(body);
-		if (mode[fn] === 'in-process') return inProcess(fn, who, bodyText);
-		let execution: Models.Execution;
-		try {
-			execution = await who.functions.createExecution({
-				functionId: fn,
-				body: bodyText,
-				method: ExecutionMethod.POST,
-				async: false
-			});
-		} catch (e) {
-			// Only a function that is not on the project runs here instead.
-			if (fn !== FUNCTIONS.notes && e instanceof AppwriteException && e.code === 404) {
-				mode[fn] = 'in-process';
-				console.warn(`permissions: Fn ${fn} is not deployed; running its handler in-process`);
-				return inProcess(fn, who, bodyText);
-			}
-			throw e;
-		}
-		mode[fn] ??= 'deployed';
+	/** Runs a deployed function as this person, through Appwrite, waiting for its answer. */
+	async function call(target: Target, who: Person, body: object): Promise<Ran> {
+		const execution = await who.functions.createExecution({
+			...target,
+			body: JSON.stringify(body),
+			method: ExecutionMethod.POST,
+			async: false
+		});
 		expect(execution.status, execution.errors).toBe('completed');
 		return {
 			status: execution.responseStatusCode,
@@ -174,7 +146,7 @@ export function world(label: string) {
 	async function found(who: Person, visibility: 'public' | 'private'): Promise<string> {
 		const stationId = ID.unique();
 		stations.push(stationId);
-		const answer = await call(FUNCTIONS.stations, who, {
+		const answer = await call(RUN.stations, who, {
 			action: 'found',
 			stationId,
 			name: `perm ${run} ${visibility}`,
@@ -234,7 +206,6 @@ export function world(label: string) {
 
 	return {
 		run,
-		mode,
 		server,
 		serverTables,
 		guestClient,
@@ -244,8 +215,8 @@ export function world(label: string) {
 		found,
 		upload,
 		cleanUp,
-		stations: (who: Person, body: object) => call(FUNCTIONS.stations, who, body),
-		letters: (who: Person, body: object) => call(FUNCTIONS.letters, who, body),
-		notes: (who: Person, body: object) => call(FUNCTIONS.notes, who, body)
+		stations: (who: Person, body: object) => call(RUN.stations, who, body),
+		letters: (who: Person, body: object) => call(RUN.letters, who, body),
+		notes: (who: Person, body: object) => call(RUN.notes, who, body)
 	};
 }

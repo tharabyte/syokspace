@@ -383,40 +383,20 @@ describe('functions', () => {
 		expect(sorted(f.scopes)).toEqual(['files.read', 'files.write', 'rows.read', 'rows.write']);
 	});
 
-	it('stations runs its TypeScript on node-24, logged, with time to rewrite reads of rows and photos', () => {
-		const f = fn(FUNCTIONS.stations);
+	it('people runs its TypeScript on node-24, logged, with time to rewrite reads of rows and photos', () => {
+		const f = fn(FUNCTIONS.people);
 		expect(f.runtime).toBe('node-24');
 		expect(f.entrypoint).toBe('src/main.ts');
-		expect(f.path).toBe('functions/stations');
+		expect(f.path).toBe('functions/people');
 		expect(f.logging).toBe(true);
 		// D-034: a private station's notes are rewritten a page at a time.
 		expect(f.timeout).toBe(60);
 		expect(sorted(f.scopes)).toEqual(['files.read', 'files.write', 'rows.read', 'rows.write']);
 	});
 
-	it('letters runs its TypeScript on node-24, short and logged, reading and writing rows and photos only', () => {
-		const f = fn(FUNCTIONS.letters);
-		expect(f.runtime).toBe('node-24');
-		expect(f.entrypoint).toBe('src/main.ts');
-		expect(f.path).toBe('functions/letters');
-		expect(f.logging).toBe(true);
-		expect(f.timeout).toBeLessThanOrEqual(15);
-		expect(sorted(f.scopes)).toEqual(['files.read', 'files.write', 'rows.read', 'rows.write']);
-	});
-
-	it('are notes, stations, letters and profiles, one spare on the Free plan', () => {
+	it('are notes and people, grouped by area to fit the Free plan (D-043)', () => {
 		expect(sorted(functions.map((f) => f.$id))).toEqual(
-			sorted([FUNCTIONS.notes, FUNCTIONS.stations, FUNCTIONS.letters, FUNCTIONS.profiles])
+			sorted([FUNCTIONS.notes, FUNCTIONS.people])
 		);
-	});
-
-	it('profiles runs its TypeScript on node-24, short and logged, with only row access', () => {
-		const f = fn(FUNCTIONS.profiles);
-		expect(f.runtime).toBe('node-24');
-		expect(f.entrypoint).toBe('src/main.ts');
-		expect(f.path).toBe('functions/profiles');
-		expect(f.logging).toBe(true);
-		expect(f.timeout).toBeLessThanOrEqual(15);
-		expect(sorted(f.scopes)).toEqual(['rows.read', 'rows.write']);
 	});
 });

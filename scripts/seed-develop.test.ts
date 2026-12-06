@@ -39,7 +39,7 @@ const universe = new Universe(
 );
 
 describe('the sample travellers', () => {
-	// Fails if a sample person could not have been made by Fn profiles (bad handle, hue, name).
+	// Fails if a sample person could not have been made by Fn people (bad handle, hue, name).
 	it('are about 8 people whose profiles pass the profile rules', () => {
 		expect(plan.users.length).toBeGreaterThanOrEqual(6);
 		expect(plan.profiles.map((p) => p.id)).toEqual(plan.users.map((u) => u.id));

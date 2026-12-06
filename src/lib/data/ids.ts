@@ -24,12 +24,21 @@ export const BUCKETS = {
 
 export type BucketId = (typeof BUCKETS)[keyof typeof BUCKETS];
 
-/** Appwrite Functions that make the writes with rules (docs/data-model.md). */
+/**
+ * Appwrite Functions that make the writes with rules (docs/data-model.md),
+ * grouped by area to fit the Free plan's organization-wide slots (D-043):
+ * notes (notes, replies, links) and people, whose areas are picked by path.
+ */
 export const FUNCTIONS = {
 	notes: 'notes',
-	stations: 'stations',
-	letters: 'letters',
-	profiles: 'profiles'
+	people: 'people'
+} as const;
+
+/** The paths of Fn people, one per area. */
+export const PEOPLE_PATHS = {
+	profiles: '/profiles',
+	stations: '/stations',
+	letters: '/letters'
 } as const;
 
 export type FunctionId = (typeof FUNCTIONS)[keyof typeof FUNCTIONS];

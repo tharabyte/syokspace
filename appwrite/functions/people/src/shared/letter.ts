@@ -1,7 +1,7 @@
 // What a letter may say and when it may open. The app checks them as people
-// write; Fn `letters` checks them again before it writes and before it opens
-// one. This file, ./note.ts and ./limits.ts are copied byte for byte into
-// appwrite/functions/letters/src/shared/ (npm run functions:sync), so they
+// write; Fn `people` (/letters) checks them again before it writes and before
+// it opens one. This file, ./note.ts and ./limits.ts are copied byte for byte
+// into appwrite/functions/people/src/shared/ (npm run functions:sync), so they
 // import nothing but each other and use only syntax Node strips on its own.
 import { LETTER_MAX_CHARS, LETTER_OPENS_MAX_DAYS } from './limits.ts';
 import { cleanText } from './note.ts';

@@ -1,4 +1,4 @@
-// Fn letters, as pure logic: what to answer and what to write for one call.
+// Fn people /letters, as pure logic: what to answer and what to write for one call.
 // main.ts wires it to the runtime, TablesDB and Storage; tests pass a fake
 // store and a clock. The caller is only ever the user id the runtime sets
 // (x-appwrite-user-id), never anything in the body.
@@ -18,10 +18,10 @@
 // A letter is an envelope (`letters`, read by writer and recipient) and a
 // body (`letter_bodies`, under the same id, read by the writer until the
 // recipient opens it). Nothing grants update or delete to people. Letters stay
-// readable by both if either leaves the station: Fn stations never touches them.
-import { LETTERS_PER_DAY } from './shared/limits.ts';
-import { canOpen, checkLetter, checkLetterText } from './shared/letter.ts';
-import { isAppwriteId } from './shared/note.ts';
+// readable by both if either leaves the station: Fn people /stations never touches them.
+import { LETTERS_PER_DAY } from '../shared/limits.ts';
+import { canOpen, checkLetter, checkLetterText } from '../shared/letter.ts';
+import { isAppwriteId } from '../shared/note.ts';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Letters read when counting a day again after writing: far more than parallel runs can add. */

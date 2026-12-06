@@ -1,6 +1,6 @@
 import { AppwriteException, Permission, Query, Role } from 'node-appwrite';
 import { describe, expect, it } from 'vitest';
-import { BUCKETS, DATABASE_ID, TABLES } from '../../../../src/lib/data/ids.ts';
+import { BUCKETS, DATABASE_ID, TABLES } from '../../../../../src/lib/data/ids.ts';
 import { ownerDelete, readFor } from './handler.ts';
 import {
 	BODIES,

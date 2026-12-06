@@ -5,7 +5,7 @@
 | Logic and engine maths | Node | `src/**/*.test.ts`, `appwrite/functions/**/*.test.ts`, `scripts/*.test.ts` (Vitest project `server`) | `npm run test:unit -- --run` |
 | Components | Chromium | `src/**/*.svelte.test.ts` (Vitest project `client`) | same |
 | Screens and flows | Chromium, built app | `tests/e2e/*.e2e.ts`, `src/**/*.e2e.ts` | `npm run test:e2e` |
-| Permissions | Appwrite, develop project | `tests/permissions/` (Vitest project `permissions`) | `npm run test:permissions`, on request |
+| Permissions | Appwrite, develop project | `tests/permissions/` (Vitest project `permissions`) | `npm run test:permissions`, on request; in CI by hand or on a develop push |
 
 Appwrite is replaced at the `src/lib/data/` boundary in component and
 end-to-end tests: a test passes stub data modules, so no test talks to the real
@@ -13,6 +13,21 @@ project. The data modules' own tests (`src/lib/data/*.test.ts`) replace the
 one client, `src/lib/data/client.ts`, with recording fakes (`vi.mock`), so they
 check the calls each module makes without reaching Appwrite or mocking the SDK.
 The rules for writing tests are in `.ai/rules/testing.md`.
+
+## CI
+
+GitHub Actions in `.github/workflows/`:
+
+- `ci.yml`: every push to `main` or `develop` and every pull request into
+  them. Three jobs side by side: types, lint and generated files (tokens and
+  the functions' shared copies must be current); unit and component tests;
+  build and end-to-end. No secret, no Appwrite.
+- `permissions.yml`: the live permission tests against the develop project.
+  Run by hand, and on a push to `develop` that changes `appwrite/`,
+  `tests/permissions/` or `src/lib/data/`. Reads `APPWRITE_API_KEY` from the
+  `develop` environment's secrets (a develop key with users, rows and files
+  read and write, nothing more), and fails at once when it is not set. One run
+  at a time.
 
 ## Permissions
 
@@ -34,15 +49,14 @@ never reaches Appwrite. Only `npm run test:permissions` runs it.
 - The notes tests also send one draft twice under the same note id, try
   another person's note id, and ask for the same link twice at once: they
   check the deployed Fn `notes`, so redeploy it after changing it.
-- Fn `profiles` and Fn `notes` must be deployed first; a test calls them as
-  each person.
+- Fn `people` and Fn `notes` must be deployed first; a test calls them as
+  each person, Fn `people` at the area's path (`/profiles`, `/stations`,
+  `/letters`), and checks that an unknown path answers 404.
 - The station and letter tests (`stations.test.ts`, `letters.test.ts`, setup
-  in `m6.ts`) call Fn `stations` and Fn `letters` as each person when they are
-  deployed. When the project has no such function they run the same handler
-  and store in-process with the develop key and the person's user id, and say
-  so in the output: the rows and permissions are real and every read is made
-  by the person's own session, but the function's runtime is not exercised.
-  A letter set to open 15 s ahead is opened by asking again every 2 s until
+  in `m6.ts`) run the deployed Fn `people` at `/stations` and `/letters` as
+  each person, so the function's runtime, key and scopes are exercised, and
+  every read is made by the person's own session. Redeploy Fn `people` after
+  changing it. A letter set to open 15 s ahead is opened by asking again every 2 s until
   the function lets it.
 - The profiles tests also search as a guest, by the start of a handle and by a
   word of a name, the reads Find makes: they fail if the `name_search` index is

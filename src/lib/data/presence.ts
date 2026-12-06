@@ -12,7 +12,7 @@ import { toDataError, type DataError } from './errors.ts';
 // Other travellers: each signed-in person flying keeps one Appwrite presence
 // under their own user id (Appwrite takes the user from the session), read by
 // anyone signed in. It holds where their ship is and how it moves, nothing
-// else: names and colours come from profiles, which only Fn profiles writes.
+// else: names and colours come from profiles, which only Fn people writes.
 // Sent over the live connection, it goes when the connection closes. Guests
 // have no presence read in Appwrite, so they neither see nor show ships.
 

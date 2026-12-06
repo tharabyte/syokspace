@@ -3,14 +3,14 @@ import type { StationModel, StationVisibility } from '../station.ts';
 import { functions, tablesDB } from './client.ts';
 import { DataError, toDataError } from './errors.ts';
 import { readExecution } from './execution.ts';
-import { DATABASE_ID, FUNCTIONS, TABLES } from './ids.ts';
+import { DATABASE_ID, FUNCTIONS, PEOPLE_PATHS, TABLES } from './ids.ts';
 import { watchRows, type RowChange } from './live.ts';
 import type { StationMemberRow, StationRow } from './types.ts';
 
 // Stations and their people are read straight from their tables (each row
-// carries who may read it) and written only by Fn `stations`, which checks the
-// rules, takes the caller from the session and keeps every read current as
-// people come and go (docs/data-model.md, "Stations and letters").
+// carries who may read it) and written only by Fn `people` at /stations, which
+// checks the rules, takes the caller from the session and keeps every read
+// current as people come and go (docs/data-model.md, "Stations and letters").
 // Every failure is a DataError: 'invalid' (with `problems`: name 'name-empty'
 // or 'name-too-long', model 'model', visibility 'visibility', place 'place',
 // stationId 'station', userId 'user'), 'not-signed-in', 'not-allowed' (not
@@ -56,7 +56,8 @@ async function read<T>(call: () => Promise<T>): Promise<T> {
 async function runStations(body: object): Promise<unknown> {
 	const run = await read(() =>
 		functions.createExecution({
-			functionId: FUNCTIONS.stations,
+			functionId: FUNCTIONS.people,
+			xpath: PEOPLE_PATHS.stations,
 			body: JSON.stringify(body),
 			method: ExecutionMethod.POST,
 			async: false
@@ -161,7 +162,7 @@ export async function acceptInvite(stationId: string): Promise<StationMemberRow>
 /**
  * Runs an action that takes you out of a station. 'not-found' means you are
  * already out (or the station is gone): a retry after a run cut short, which
- * Fn stations finishes before it answers. So it counts as done.
+ * Fn people at /stations finishes before it answers. So it counts as done.
  */
 async function takeMeOut(action: 'decline' | 'leave', stationId: string): Promise<void> {
 	try {

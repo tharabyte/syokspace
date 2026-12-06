@@ -5,12 +5,12 @@ import { rowsByIds } from './byIds.ts';
 import { functions, tablesDB } from './client.ts';
 import { toDataError } from './errors.ts';
 import { readExecution } from './execution.ts';
-import { DATABASE_ID, FUNCTIONS, TABLES } from './ids.ts';
+import { DATABASE_ID, FUNCTIONS, PEOPLE_PATHS, TABLES } from './ids.ts';
 import type { ProfileRow } from './types.ts';
 
 // Profiles are read straight from the table (read any) and written only by
-// Fn `profiles`, which sets the row id to the caller's id and checks the
-// handle (docs/data-model.md).
+// Fn `people` at /profiles, which sets the row id to the caller's id and
+// checks the handle (docs/data-model.md).
 
 /** Someone's profile, or null when they have not made one yet. */
 export async function getProfile(userId: string): Promise<ProfileRow | null> {
@@ -91,7 +91,8 @@ export async function saveProfile(input: ProfileInput): Promise<ProfileRow> {
 	let run;
 	try {
 		run = await functions.createExecution({
-			functionId: FUNCTIONS.profiles,
+			functionId: FUNCTIONS.people,
+			xpath: PEOPLE_PATHS.profiles,
 			body: JSON.stringify(input),
 			method: ExecutionMethod.POST,
 			async: false

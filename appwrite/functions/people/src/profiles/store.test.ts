@@ -1,6 +1,6 @@
 import { AppwriteException } from 'node-appwrite';
 import { describe, expect, it } from 'vitest';
-import { DATABASE_ID, TABLES } from '../../../../src/lib/data/ids.ts';
+import { DATABASE_ID, TABLES } from '../../../../../src/lib/data/ids.ts';
 import { ConflictError } from './handler.ts';
 import { PROFILES, tablesStore, type ProfileTables } from './store.ts';
 

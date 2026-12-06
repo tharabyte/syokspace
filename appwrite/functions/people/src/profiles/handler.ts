@@ -1,8 +1,8 @@
-// Fn profiles, as pure logic: what to answer and what to write for one call.
+// Fn people /profiles, as pure logic: what to answer and what to write for one call.
 // main.ts wires it to the runtime and to TablesDB; tests pass a fake store.
 // The caller is only ever the user id the runtime sets (x-appwrite-user-id),
 // never anything in the body.
-import { checkProfile, type ProfileInput } from './shared/profile.ts';
+import { checkProfile, type ProfileInput } from '../shared/profile.ts';
 
 /** The ship everyone starts with. */
 export const FIRST_SHIP = 'kestrel';

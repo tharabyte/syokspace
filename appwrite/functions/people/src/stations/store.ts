@@ -1,4 +1,4 @@
-// The tables Fn stations reads and writes in TablesDB (profiles read only;
+// The tables Fn people /stations reads and writes in TablesDB (profiles read only;
 // stations and their member rows; the notes, replies and links on a station's
 // board, whose reads it rewrites) and the photos bucket in Storage, behind the
 // small store handler.ts asks for. A missing row is null, and so is a create

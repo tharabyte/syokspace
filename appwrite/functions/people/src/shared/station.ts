@@ -1,8 +1,9 @@
 // What a station may be: its name, its model, who sees it, and its place key.
-// The app checks them as people type; Fn `stations` and Fn `notes` check them
-// again before they write. This file, ./note.ts and ./limits.ts are copied
-// byte for byte into those functions' src/shared/ (npm run functions:sync), so
-// they import nothing but each other and use only syntax Node strips on its own.
+// The app checks them as people type; Fn `people` (/stations) and Fn `notes`
+// check them again before they write. This file, ./note.ts and ./limits.ts are
+// copied byte for byte into those functions' src/shared/ (npm run
+// functions:sync), so they import nothing but each other and use only syntax
+// Node strips on its own.
 import { STATION_NAME_MAX_CHARS } from './limits.ts';
 import { cleanText, isAppwriteId } from './note.ts';
 

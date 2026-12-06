@@ -1,13 +1,16 @@
-import { AppwriteException, Query } from 'appwrite';
+import { AppwriteException, ExecutionMethod, Query } from 'appwrite';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DataError } from './errors.ts';
-import { DATABASE_ID, TABLES } from './ids.ts';
+import { DATABASE_ID, FUNCTIONS, TABLES } from './ids.ts';
 
 // The one Appwrite client (./client.ts) is replaced by a recording fake.
-const fake = vi.hoisted(() => ({ listRows: vi.fn() }));
-vi.mock('./client.ts', () => ({ tablesDB: { listRows: fake.listRows } }));
+const fake = vi.hoisted(() => ({ listRows: vi.fn(), createExecution: vi.fn() }));
+vi.mock('./client.ts', () => ({
+	tablesDB: { listRows: fake.listRows },
+	functions: { createExecution: fake.createExecution }
+}));
 
-const { getProfiles, searchProfiles, SEARCH_NAME_MIN, SEARCH_RESULTS_MAX } =
+const { getProfiles, saveProfile, searchProfiles, SEARCH_NAME_MIN, SEARCH_RESULTS_MAX } =
 	await import('./profiles.ts');
 const { IDS_PER_QUERY } = await import('./byIds.ts');
 
@@ -126,5 +129,31 @@ describe('searchProfiles', () => {
 	it('words a failure as a DataError', async () => {
 		fake.listRows.mockRejectedValue(new AppwriteException('raw', 500, 'general_server_error'));
 		await expect(searchProfiles('rin')).rejects.toBeInstanceOf(DataError);
+	});
+});
+
+describe('saveProfile', () => {
+	const input = { name: 'Rin', handle: 'rin', hue: 40 };
+	const ran = (status: number, body: unknown) => ({
+		status: 'completed',
+		responseStatusCode: status,
+		responseBody: JSON.stringify(body)
+	});
+
+	it('runs Fn people at /profiles, waiting for its answer, and gives back the row', async () => {
+		fake.createExecution.mockResolvedValue(ran(200, { profile: profile('rin') }));
+		expect(await saveProfile(input)).toEqual(profile('rin'));
+		expect(fake.createExecution).toHaveBeenCalledExactlyOnceWith({
+			functionId: FUNCTIONS.people,
+			xpath: '/profiles',
+			body: JSON.stringify(input),
+			method: ExecutionMethod.POST,
+			async: false
+		});
+	});
+
+	it('words a taken handle as a DataError', async () => {
+		fake.createExecution.mockResolvedValue(ran(409, { error: 'taken' }));
+		await expect(saveProfile(input)).rejects.toMatchObject({ code: 'taken' });
 	});
 });

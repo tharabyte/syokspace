@@ -61,16 +61,18 @@ async function refusal(call: Promise<unknown>): Promise<DataError> {
 	throw new Error('expected a DataError');
 }
 
-/** What the last run of Fn stations was sent. */
+/** What the last run of Fn people at /stations was sent. */
 function sent(): unknown {
 	const params = fake.createExecution.mock.calls.at(-1)?.[0] as {
 		functionId: string;
+		xpath: string;
 		method: string;
 		async: boolean;
 		body: string;
 	};
-	expect([params.functionId, params.method, params.async]).toEqual([
-		FUNCTIONS.stations,
+	expect([params.functionId, params.xpath, params.method, params.async]).toEqual([
+		FUNCTIONS.people,
+		'/stations',
 		ExecutionMethod.POST,
 		false
 	]);
@@ -137,7 +139,7 @@ describe('reading stations', () => {
 	});
 });
 
-describe('writing through Fn stations', () => {
+describe('writing through Fn people at /stations', () => {
 	it('makes a station id once per draft: an Appwrite id, new each time', () => {
 		const a = newStationId();
 		expect(isAppwriteId(a)).toBe(true);

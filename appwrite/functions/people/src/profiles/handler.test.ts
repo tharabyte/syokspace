@@ -51,7 +51,7 @@ function call(
 	);
 }
 
-describe('Fn profiles', () => {
+describe('Fn people /profiles', () => {
 	it('takes only POST', async () => {
 		const { store, writes } = fakeStore();
 		for (const method of ['GET', 'PUT', 'PATCH', 'DELETE']) {

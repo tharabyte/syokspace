@@ -5,10 +5,11 @@ The syokspace schema as code, in the Appwrite CLI config format.
 | File | Holds |
 |---|---|
 | `appwrite.config.json` | project `6b14b7ea001781a2325a` (Singapore), database `syokspace`, its tables (columns, indexes, row security, table permissions), the `photos` bucket and the functions |
-| `functions/profiles/` | Fn `profiles`: `src/main.ts` (the runtime entry), `src/handler.ts` (the rules, tested without Appwrite), `src/store.ts` (TablesDB), `src/shared/` (copies of `src/lib/limits.ts` and `src/lib/profile.ts`) |
-| `functions/notes/` | Fn `notes`: the same layout; `src/store.ts` reaches TablesDB and Storage, `src/shared/` holds copies of `src/lib/limits.ts`, `src/lib/note.ts`, `src/lib/station.ts` and `src/lib/engine/places.ts` |
-| `functions/stations/` | Fn `stations`: the same layout; `src/shared/` holds copies of `src/lib/limits.ts`, `src/lib/note.ts`, `src/lib/station.ts` and `src/lib/engine/places.ts` |
-| `functions/letters/` | Fn `letters`: the same layout; `src/shared/` holds copies of `src/lib/limits.ts`, `src/lib/note.ts` and `src/lib/letter.ts` |
+| `functions/notes/` | Fn `notes` (notes, replies, links): `src/main.ts` (the runtime entry), `src/handler.ts` (the rules, tested without Appwrite), `src/store.ts` (TablesDB and Storage), `src/shared/` (copies of `src/lib/limits.ts`, `src/lib/note.ts`, `src/lib/station.ts` and `src/lib/engine/places.ts`) |
+| `functions/people/` | Fn `people` (profiles, stations and letters): `src/main.ts` sends the execution's path `/profiles`, `/stations` or `/letters` to its area and answers 404 to any other; each area is a folder (`src/profiles/`, `src/stations/`, `src/letters/`) with its `handler.ts` and `store.ts`; `src/shared/` holds one set of copies of `src/lib/limits.ts`, `src/lib/profile.ts`, `src/lib/note.ts`, `src/lib/station.ts`, `src/lib/engine/places.ts` and `src/lib/letter.ts` |
+
+The Free plan's 5 functions are counted across the whole organization, so the
+functions are grouped by area to fit (D-043 in `docs/decisions.md`).
 
 `docs/data-model.md` says what each table is for, who writes it and who reads
 it. `src/lib/data/schema.test.ts` holds this config to that page and to
@@ -69,7 +70,7 @@ npx appwrite-cli@latest push buckets --all
 Pushing a config with a column removed can delete that column and its data.
 Run `appwrite pull tables` into a scratch folder first and compare.
 
-### Deploying Fn profiles and Fn notes
+### Deploying Fn notes and Fn people
 
 Copy the shared files first (the tests fail while a copy is stale), then push
 each function. Appwrite installs its production dependencies
@@ -79,10 +80,8 @@ each function. Appwrite installs its production dependencies
 npm run functions:sync
 npx vitest run --project server
 cd appwrite
-npx appwrite-cli@latest push functions --function-id profiles --force
 npx appwrite-cli@latest push functions --function-id notes --force
-npx appwrite-cli@latest push functions --function-id stations --force
-npx appwrite-cli@latest push functions --function-id letters --force
+npx appwrite-cli@latest push functions --function-id people --force
 ```
 
 The `station_members` change of M6 (role `invited`, `joinedAt` optional) was
@@ -95,14 +94,18 @@ pushed. It writes a note under the id the app sends and each link under an id
 fixed by what it joins, so retries and duplicates collide in Appwrite itself;
 the write order is in `docs/data-model.md`. Redeploy it after any change to
 its folder, `src/lib/limits.ts`, `src/lib/note.ts`, `src/lib/station.ts` or
-`src/lib/engine/places.ts`; Fn stations after the same files, Fn letters after
-`limits.ts`, `note.ts` or `src/lib/letter.ts`.
+`src/lib/engine/places.ts`; Fn people after any change to its folder or to any
+file in its `src/shared/` list above.
+
+Fn `people` replaced `profiles`, `stations` and `letters` on develop on
+2026-12-07: `profiles` was deleted to free its slot and `people` pushed in its
+place (deployment `6b1595c7bf48bc86cf97`).
 
 ## Permission tests
 
 `tests/permissions/` checks the rules in `docs/data-model.md` against the
 develop project as throwaway users (the Free plan allows one database, so
-there is no separate test one). Deploy Fn `profiles` and Fn `notes` first,
+there is no separate test one). Deploy Fn `notes` and Fn `people` first,
 then, with a develop-project key (`users.read`, `users.write`, `rows.read`,
 `rows.write`, `files.read`, `files.write`) in `APPWRITE_API_KEY`:
 

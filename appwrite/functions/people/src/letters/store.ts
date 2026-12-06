@@ -1,4 +1,4 @@
-// The tables Fn letters reads and writes in TablesDB (station members read
+// The tables Fn people /letters reads and writes in TablesDB (station members read
 // only; letter envelopes and bodies) and the photos bucket in Storage, behind
 // the small store handler.ts asks for. A missing row or file is null, and so
 // is a create under an id that is taken (409); a photo already gone counts as

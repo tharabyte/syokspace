@@ -2,14 +2,14 @@ import { ExecutionMethod, ID, Query } from 'appwrite';
 import { functions, tablesDB } from './client.ts';
 import { toDataError, type DataError } from './errors.ts';
 import { readExecution } from './execution.ts';
-import { DATABASE_ID, FUNCTIONS, TABLES } from './ids.ts';
+import { DATABASE_ID, FUNCTIONS, PEOPLE_PATHS, TABLES } from './ids.ts';
 import { watchRows, type RowChange } from './live.ts';
 import type { LetterBodyRow, LetterRow } from './types.ts';
 
 // Letters are read straight from their tables (an envelope by its writer and
 // recipient, its words by the writer, and by the recipient once opened) and
-// written only by Fn `letters`, which checks the rules and takes the writer
-// from the session (docs/data-model.md, "Stations and letters").
+// written only by Fn `people` at /letters, which checks the rules and takes
+// the writer from the session (docs/data-model.md, "Stations and letters").
 // Every failure is a DataError: 'invalid' (with `problems`: text 'text-empty'
 // or 'text-too-long', opensAt 'opens-invalid', 'opens-past' or
 // 'opens-too-far', toId 'user', 'to-self' or 'not-member' (the recipient is
@@ -54,7 +54,8 @@ async function read<T>(call: () => Promise<T>): Promise<T> {
 async function runLetters(body: object): Promise<unknown> {
 	const run = await read(() =>
 		functions.createExecution({
-			functionId: FUNCTIONS.letters,
+			functionId: FUNCTIONS.people,
+			xpath: PEOPLE_PATHS.letters,
 			body: JSON.stringify(body),
 			method: ExecutionMethod.POST,
 			async: false

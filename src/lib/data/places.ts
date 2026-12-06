@@ -1,6 +1,6 @@
 // Places are stored as keys, never as coordinates. The sky's keys (stars, galaxies,
 // generated places) belong to the engine, which parses them; station keys
-// (`st:<row id>`) belong to #lib/station.ts, which Fn notes and Fn stations share.
+// (`st:<row id>`) belong to #lib/station.ts, which Fn notes and Fn people share.
 // This module joins the two and adds the length limit of every `place` column.
 import {
 	formatPlace as formatSkyPlace,

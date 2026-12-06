@@ -15,11 +15,10 @@ const SAMPLE_ARGS: Record<string, unknown[]> = {
 	count: [109_390],
 	near: ['Vega'],
 	between: ['Vega', 'Altair'],
-	travellersAround: [4],
 	toGo: ['14 ly'],
 	toPlace: ['Altair'],
 	autopilotEngaged: ['Altair'],
-	facts: [['25 ly from the Sun', '4 travellers around']]
+	facts: [['25 ly from the Sun', 'Others flying nearby']]
 };
 
 function rendered(): (readonly [string, string])[] {

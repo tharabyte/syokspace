@@ -1142,7 +1142,7 @@ export class SkyEngine implements Engine {
 		const s = u.stars;
 		if (this.realStars?.visible)
 			for (let i = 0; i < s.count; i++) {
-				if (i !== s.sol && !s.hip(i)) continue;
+				if (!u.hasStarKey(i)) continue;
 				const sc = star(s.f32[i * 5], s.f32[i * 5 + 1], s.f32[i * 5 + 2], s.f32[i * 5 + 3]);
 				if (sc < bestScore) {
 					bestScore = sc;

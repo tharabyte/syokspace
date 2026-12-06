@@ -18,7 +18,8 @@ function fixture() {
 			{ i: 0, p: 'Sol', m: -26.7 },
 			{ i: 1, p: 'Sirius', m: -1.44 },
 			{ i: 2, p: 'Wolf 359', m: 13.5 }
-		]
+		],
+		{ '2': 'gl406' }
 	);
 	const g = new Float32Array([
 		// Andromeda: 778 kpc away, 46 kpc across
@@ -42,8 +43,19 @@ describe('the universe behind place keys', () => {
 		expect(u.resolve('star:0')?.pos.length()).toBe(0);
 		expect(u.resolve('star:999')).toBeNull();
 		expect(u.starKey(1)).toBe('star:32349');
-		// stars without a HIP number have no key yet
-		expect(u.starKey(2)).toBeNull();
+		expect(u.starKey(0)).toBe('star:0');
+	});
+
+	// Fails if stars without a HIP number lose their catalogue key: they could not be picked,
+	// labelled or carry notes.
+	it('keys stars without a HIP number by their catalogue designation', () => {
+		expect(u.starKey(2)).toBe('star:gl406');
+		const wolf = u.resolve('star:gl406');
+		expect(wolf?.name).toBe('Wolf 359');
+		expect(wolf?.real).toBe(true);
+		expect(wolf?.pos.x).toBeCloseTo(2.2, 5);
+		expect(u.resolve('star:gl407')).toBeNull();
+		expect(u.hasStarKey(2)).toBe(true);
 	});
 
 	// Fails if galaxies lose their names or survey galaxies their sky-position names.
@@ -110,7 +122,7 @@ describe('the universe behind place keys', () => {
 	// Fails if "take me somewhere" offers catalogue numbers or the Sun.
 	it('offers named stars and well-known galaxies to fly to', () => {
 		const pool = u.somewhere();
-		expect(pool.stars.map((s) => s.key)).toEqual(['star:32349']);
+		expect(pool.stars.map((s) => s.key)).toEqual(['star:32349', 'star:gl406']);
 		expect(pool.galaxies.map((g) => g.name)).toEqual(['Andromeda Galaxy']);
 	});
 });

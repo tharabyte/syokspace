@@ -15,7 +15,7 @@ for how it looks and moves; port from it, do not import it.
 ## Units and places
 - Universe positions are parsecs in double precision on the CPU; the GPU sees
   positions relative to the camera (relative-to-eye), never absolute.
-- Stored data names places by key (`star:<hip>`, `gal:<id>`, `gen:<seed>`,
+- Stored data names places by key (`star:<hip>` or `star:<designation>`, `gal:<id>`, `gen:s…`/`gen:g…`,
   `st:<id>`), never coordinates. The generated universe is seeded and the same
   for everyone: a change to the generator changes every generated place's key
   and is a breaking change (raise it).

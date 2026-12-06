@@ -129,15 +129,39 @@ export class Universe {
 
 	// ---------- keys ----------
 
-	/** A real star's key, or null for the few catalogue stars without a HIP number. */
+	/**
+	 * A real star's key: star:0 for the Sun, star:<hip>, or star:<designation> for a star with no
+	 * HIP number. Null only if the catalogue files give the star no key (they should not).
+	 */
 	starKey(i: number): PlaceKey | null {
 		if (i === this.stars.sol) return SUN_KEY;
 		const hip = this.stars.hip(i);
-		return hip ? `star:${hip}` : null;
+		if (hip) return formatPlace({ kind: 'star', hip });
+		const id = this.stars.designation(i);
+		return id ? formatPlace({ kind: 'starDesignation', id }) : null;
+	}
+
+	/** Whether a real star has a key, without making the key (for loops over every star). */
+	hasStarKey(i: number): boolean {
+		return i === this.stars.sol || this.stars.hip(i) !== 0 || !!this.stars.designation(i);
 	}
 
 	starIndex(hip: number): number {
 		return hip === 0 ? this.stars.sol : this.stars.indexOfHip(hip);
+	}
+
+	private realStarInfo(key: PlaceKey, i: number): PlaceInfo {
+		const f = this.stars.f32;
+		return {
+			key,
+			kind: 'star',
+			name: starName(this.stars, i),
+			real: true,
+			pos: new Vector3(f[i * 5], f[i * 5 + 1], f[i * 5 + 2]),
+			absMag: f[i * 5 + 3],
+			ci: f[i * 5 + 4],
+			diameter: 0
+		};
 	}
 
 	realGalaxyName(i: number): string {
@@ -152,18 +176,11 @@ export class Universe {
 		switch (p.kind) {
 			case 'star': {
 				const i = this.starIndex(p.hip);
-				if (i < 0) return null;
-				const f = this.stars.f32;
-				return {
-					key,
-					kind: 'star',
-					name: starName(this.stars, i),
-					real: true,
-					pos: new Vector3(f[i * 5], f[i * 5 + 1], f[i * 5 + 2]),
-					absMag: f[i * 5 + 3],
-					ci: f[i * 5 + 4],
-					diameter: 0
-				};
+				return i < 0 ? null : this.realStarInfo(key, i);
+			}
+			case 'starDesignation': {
+				const i = this.stars.indexOfDesignation(p.id);
+				return i < 0 ? null : this.realStarInfo(key, i);
 			}
 			case 'milkyway': {
 				const g = this.milkyWay;

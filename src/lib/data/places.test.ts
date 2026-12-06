@@ -1,68 +1,44 @@
 import { describe, expect, it } from 'vitest';
-import { PLACE_KEY_MAX, formatPlace, parsePlace, type Place } from './places.ts';
+import { formatPlace, isPlaceKey, parsePlace, PLACE_KEY_MAX } from './places.ts';
 
-describe('parsePlace', () => {
-	it.each<[string, Place]>([
-		['star:32349', { kind: 'star', hip: 32349 }],
-		['gal:31', { kind: 'gal', id: '31' }],
-		['gen:9f3a01', { kind: 'gen', seed: '9f3a01' }],
-		['st:6650aa01b2c3', { kind: 'st', id: '6650aa01b2c3' }]
-	])('reads %s', (key, place) => {
+// The sky's keys are the engine's (src/lib/engine/places.ts); this module adds stations
+// and the length limit of the `place` columns. One parser, so stored keys and the sky agree.
+describe('place keys as stored', () => {
+	it.each([
+		['star:0', { kind: 'star', hip: 0 }],
+		['star:91262', { kind: 'star', hip: 91262 }],
+		['star:gl406', { kind: 'starDesignation', id: 'gl406' }],
+		['star:hd12345', { kind: 'starDesignation', id: 'hd12345' }],
+		['gal:mw', { kind: 'milkyway' }],
+		['gal:12', { kind: 'galaxy', id: 12 }],
+		['gen:s1.4.-2.7.3', { kind: 'genStar', level: 1, cx: 4, cy: -2, cz: 7, i: 3 }],
+		['gen:g1.0.-3.2', { kind: 'genGalaxy', cx: 1, cy: 0, cz: -3, i: 2 }],
+		['st:6b14b7ea0017', { kind: 'station', id: '6b14b7ea0017' }]
+	])('%s reads and writes back', (key, place) => {
 		expect(parsePlace(key)).toEqual(place);
+		expect(formatPlace(parsePlace(key)!)).toBe(key);
+		expect(isPlaceKey(key)).toBe(true);
 	});
 
 	it.each([
 		'',
 		'star',
 		'star:',
-		'star:abc',
-		'star:0',
-		'star:-4',
-		'star:1.5',
-		'star:007',
-		'planet:4',
-		'STAR:4',
+		'star:-1',
+		'star:Gl 406',
 		'gal:',
-		'gal:a b',
-		'gen:',
-		'gen:Ab!',
+		'gen:x1',
 		'st:',
-		'st:_lead',
-		'st:has space',
-		' star:4',
-		`gen:${'a'.repeat(PLACE_KEY_MAX)}`
-	])('refuses %j', (key) => {
+		'st:_starts-with-symbol',
+		`st:${'a'.repeat(37)}`,
+		'moon:1',
+		`star:gl${'1'.repeat(PLACE_KEY_MAX)}`
+	])('%j is not a place', (key) => {
 		expect(parsePlace(key)).toBeNull();
-	});
-});
-
-describe('formatPlace', () => {
-	it.each<[Place, string]>([
-		[{ kind: 'star', hip: 1 }, 'star:1'],
-		[{ kind: 'gal', id: '44051' }, 'gal:44051'],
-		[{ kind: 'gen', seed: 'k2' }, 'gen:k2'],
-		[{ kind: 'st', id: 'abc_DEF.1-2' }, 'st:abc_DEF.1-2']
-	])('writes %j as %s', (place, key) => {
-		expect(formatPlace(place)).toBe(key);
+		expect(isPlaceKey(key)).toBe(false);
 	});
 
-	it('round-trips through parsePlace', () => {
-		const places: Place[] = [
-			{ kind: 'star', hip: 71683 },
-			{ kind: 'gal', id: '0' },
-			{ kind: 'gen', seed: 'zz9' },
-			{ kind: 'st', id: 'x1' }
-		];
-		for (const p of places) expect(parsePlace(formatPlace(p))).toEqual(p);
-	});
-
-	it.each<Place>([
-		{ kind: 'star', hip: 0 },
-		{ kind: 'star', hip: 2.5 },
-		{ kind: 'gal', id: '' },
-		{ kind: 'gen', seed: 'has space' },
-		{ kind: 'st', id: 'a'.repeat(37) }
-	])('throws on %j, which no key can hold', (place) => {
-		expect(() => formatPlace(place)).toThrow(RangeError);
+	it('refuses to write a station no row id can name', () => {
+		expect(() => formatPlace({ kind: 'station', id: 'has space' })).toThrow(RangeError);
 	});
 });

@@ -68,8 +68,9 @@ Look versioned APIs up (Context7, the Appwrite docs tool); never recall them.
   every Appwrite call in one place. Screens never import `appwrite` directly.
 - **Components are presentational** (`src/lib/components/`): no Appwrite, no
   engine, no routing. Screens in `src/lib/screens/` and routes compose them.
-- **Places are keys**, never coordinates, in stored data: `star:<id>`,
-  `gal:<id>`, `gen:<seed>`, `st:<id>`.
+- **Places are keys**, never coordinates, in stored data: `star:<hip>` or
+  `star:<designation>`, `gal:<id>`, `gen:...`, `st:<id>`; parsed only by
+  `src/lib/engine/places.ts` (sky) and `src/lib/data/places.ts` (adds stations).
 - **Limits are named constants** in `src/lib/limits.ts` and enforced twice: in
   the UI and by Appwrite (column sizes, bucket limits, permissions).
 - TypeScript only (no `.js` source but tooling config); one component per file.

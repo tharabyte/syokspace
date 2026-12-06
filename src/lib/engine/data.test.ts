@@ -1,25 +1,38 @@
 import { describe, expect, it } from 'vitest';
-import { parseGalaxies, parseStars, prettyBayer, readWithProgress, starName } from './data.ts';
+import {
+	designationName,
+	parseGalaxies,
+	parseStars,
+	prettyBayer,
+	readWithProgress,
+	starName
+} from './data.ts';
 
-/** Two stars: the Sun (index 0, no HIP) and Sirius (HIP 32349). */
+/** Three stars: the Sun (index 0, no HIP), Sirius (HIP 32349) and Wolf 359 (no HIP, Gl 406). */
 function starFixture() {
-	const f32 = new Float32Array([0.000005, 0, 0, 4.85, 0.656, -0.494, -0.758, 2.479, 1.45, 0.009]);
-	const ids = new Uint32Array([0, 0, 32349, 48915]);
-	const spect = new Uint8Array([4, 2]);
-	const meta = { count: 2, sol: 0, constellations: { CMa: 'Canis Major' }, lines: [] };
+	const f32 = new Float32Array([
+		0.000005, 0, 0, 4.85, 0.656, -0.494, -0.758, 2.479, 1.45, 0.009, 2.2, 0.9, -0.6, 16.6, 2.0
+	]);
+	const ids = new Uint32Array([0, 0, 32349, 48915, 0, 0]);
+	const spect = new Uint8Array([4, 2, 6]);
+	const meta = { count: 3, sol: 0, constellations: { CMa: 'Canis Major' }, lines: [] };
 	const names = [
 		{ i: 0, p: 'Sol', m: -26.7 },
 		{ i: 1, p: 'Sirius', bf: '9Alp CMa', con: 'CMa', m: -1.44 }
 	];
-	return { meta, f32: f32.buffer, ids: ids.buffer, spect: spect.buffer, names };
+	const keys = { '2': 'gl406' };
+	return { meta, f32: f32.buffer, ids: ids.buffer, spect: spect.buffer, names, keys };
 }
+
+const parse = (s: ReturnType<typeof starFixture>) =>
+	parseStars(s.meta, s.f32, s.ids, s.spect, s.names, s.keys);
 
 describe('the star catalogue', () => {
 	// Fails if the stride of stars.f32 changes without the reader (stars land in the wrong place).
 	it('reads positions, magnitudes and colours by index', () => {
 		const s = starFixture();
-		const cat = parseStars(s.meta, s.f32, s.ids, s.spect, s.names);
-		expect(cat.count).toBe(2);
+		const cat = parse(s);
+		expect(cat.count).toBe(3);
 		expect(cat.f32[5]).toBeCloseTo(-0.494, 5);
 		expect(cat.f32[8]).toBeCloseTo(1.45, 5);
 		expect(cat.spect[1]).toBe(2);
@@ -28,16 +41,43 @@ describe('the star catalogue', () => {
 	// Fails if HIP numbers are read from the HD column: star:<hip> keys would point at other stars.
 	it('maps HIP numbers to stars and back', () => {
 		const s = starFixture();
-		const cat = parseStars(s.meta, s.f32, s.ids, s.spect, s.names);
+		const cat = parse(s);
 		expect(cat.hip(1)).toBe(32349);
 		expect(cat.indexOfHip(32349)).toBe(1);
 		expect(cat.indexOfHip(48915)).toBe(-1);
 	});
 
+	// Fails if keys.json is not read, or is read against the wrong stars: star:gl406 would name
+	// nothing, or another star.
+	it('maps catalogue designations to stars without a HIP number and back', () => {
+		const cat = parse(starFixture());
+		expect(cat.designation(2)).toBe('gl406');
+		expect(cat.designation(1)).toBeUndefined();
+		expect(cat.indexOfDesignation('gl406')).toBe(2);
+		expect(cat.indexOfDesignation('gl999')).toBe(-1);
+	});
+
+	// Fails if a bad keys.json entry (out of range, not a designation, or one given twice) is
+	// taken as a key: two stars would share a key, or a key would point past the catalogue.
+	it('ignores keys that are out of range, malformed or repeated', () => {
+		const s = starFixture();
+		const cat = parseStars(s.meta, s.f32, s.ids, s.spect, s.names, {
+			'2': 'gl406',
+			'1': 'gl406',
+			'0': 'Gl 1',
+			'7': 'hd5'
+		});
+		expect(cat.indexOfDesignation('gl406')).toBe(2);
+		expect(cat.designation(1)).toBeUndefined();
+		expect(cat.designation(0)).toBeUndefined();
+		expect(cat.indexOfDesignation('hd5')).toBe(-1);
+		expect(() => parseStars(s.meta, s.f32, s.ids, s.spect, s.names, [])).toThrow(/keys\.json/);
+	});
+
 	// Fails if the Sun keeps HYG's 1 AU offset (the ship would start beside a Sun that is not at home).
 	it('puts the Sun at the origin', () => {
 		const s = starFixture();
-		const cat = parseStars(s.meta, s.f32, s.ids, s.spect, s.names);
+		const cat = parse(s);
 		expect([cat.f32[0], cat.f32[1], cat.f32[2]]).toEqual([0, 0, 0]);
 		expect(cat.sol).toBe(0);
 	});
@@ -45,10 +85,10 @@ describe('the star catalogue', () => {
 	// Fails if a truncated download is drawn as a sky with garbage stars instead of an error.
 	it('refuses files that do not match the count', () => {
 		const s = starFixture();
-		expect(() => parseStars(s.meta, s.f32.slice(0, 20), s.ids, s.spect, s.names)).toThrow(
+		expect(() => parseStars(s.meta, s.f32.slice(0, 20), s.ids, s.spect, s.names, s.keys)).toThrow(
 			/stars\.f32/
 		);
-		expect(() => parseStars({ count: 'two' }, s.f32, s.ids, s.spect, s.names)).toThrow(
+		expect(() => parseStars({ count: 'two' }, s.f32, s.ids, s.spect, s.names, s.keys)).toThrow(
 			/meta\.json/
 		);
 	});
@@ -56,9 +96,15 @@ describe('the star catalogue', () => {
 	// Fails if names stop following proper name, then Bayer, then HIP.
 	it('names stars as people know them', () => {
 		const s = starFixture();
-		const cat = parseStars(s.meta, s.f32, s.ids, s.spect, s.names);
+		const cat = parse(s);
 		expect(starName(cat, 0)).toBe('Sun');
 		expect(starName(cat, 1)).toBe('Sirius');
+		// no proper name and no HIP: the catalogue designation
+		expect(starName(cat, 2)).toBe('Gl 406');
+		expect(designationName('gl412.1a')).toBe('Gl 412.1A');
+		expect(designationName('gj1002')).toBe('GJ 1002');
+		expect(designationName('hd12345')).toBe('HD 12345');
+		expect(designationName('hyg118210')).toBe('HYG 118210');
 		expect(prettyBayer('21Alp Ori')).toBe('α Ori');
 		expect(prettyBayer('58    Ori')).toBe('58 Ori');
 	});

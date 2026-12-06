@@ -1,7 +1,10 @@
 // Readers for the files in static/data, built by scripts/data. A format change there updates
 // these readers and data.test.ts in the same change.
+import { isDesignationId } from './places.ts';
 //   stars.f32    float32 x5 per star: x, y, z (parsecs, three.js axes), absolute magnitude, B-V
 //   ids.u32      uint32 x2 per star: HIP, HD (0 = none)
+//   keys.json    { "<index>": "<designation>" } for every star with no HIP number (not the Sun):
+//                its place key is star:<designation> (see places.ts)
 //   spect.u8     spectral class: 0..6 = O B A F G K M, 7 white dwarf, 255 unknown
 //   names.json   named stars: index, proper name, Bayer/Flamsteed, constellation, magnitude
 //   meta.json    star count, the Sun's index, constellations
@@ -29,6 +32,10 @@ export interface StarCatalogue {
 	hip(i: number): number;
 	/** -1 when no star has that HIP number */
 	indexOfHip(hip: number): number;
+	/** The designation key id of a star with no HIP number (keys.json), e.g. 'gl406'. */
+	designation(i: number): string | undefined;
+	/** -1 when no star has that designation */
+	indexOfDesignation(id: string): number;
 }
 
 export interface GalaxyCatalogue {
@@ -55,7 +62,8 @@ export function parseStars(
 	f32: ArrayBuffer,
 	ids: ArrayBuffer,
 	spect: ArrayBuffer,
-	names: unknown
+	names: unknown,
+	keys: unknown
 ): StarCatalogue {
 	if (!isRecord(meta) || !isCount(meta.count) || !isCount(meta.sol) || meta.sol >= meta.count)
 		throw new Error('meta.json is not a star catalogue description.');
@@ -64,6 +72,7 @@ export function parseStars(
 	expectBytes('ids.u32', ids, count * 2 * 4);
 	expectBytes('spect.u8', spect, count);
 	if (!Array.isArray(names)) throw new Error('names.json is not a list.');
+	if (!isRecord(keys)) throw new Error('keys.json is not a map of star keys.');
 
 	const pos = new Float32Array(f32);
 	// HYG puts the Sun 1 AU out (its distance from Earth); home is the Sun itself
@@ -71,6 +80,16 @@ export function parseStars(
 	const id = new Uint32Array(ids);
 	const hipIndex = new Map<number, number>();
 	for (let i = 0; i < count; i++) if (id[i * 2]) hipIndex.set(id[i * 2], i);
+	// only stars that have no other key; a designation given twice keeps its first star
+	const desig = new Map<number, string>();
+	const desigIndex = new Map<string, number>();
+	for (const [k, v] of Object.entries(keys)) {
+		const i = Number(k);
+		if (!isCount(i) || i >= count || i === meta.sol || id[i * 2]) continue;
+		if (typeof v !== 'string' || !isDesignationId(v) || desigIndex.has(v)) continue;
+		desig.set(i, v);
+		desigIndex.set(v, i);
+	}
 
 	const list: NamedStar[] = [];
 	for (const n of names as unknown[]) {
@@ -91,7 +110,9 @@ export function parseStars(
 		byIndex: new Map(list.map((n) => [n.i, n])),
 		constellations,
 		hip: (i) => id[i * 2] ?? 0,
-		indexOfHip: (hip) => hipIndex.get(hip) ?? -1
+		indexOfHip: (hip) => hipIndex.get(hip) ?? -1,
+		designation: (i) => desig.get(i),
+		indexOfDesignation: (d) => desigIndex.get(d) ?? -1
 	};
 }
 
@@ -145,12 +166,31 @@ export function prettyBayer(bf?: string): string | undefined {
 	return flam ? `${flam} ${con}` : bf.replace(/\s+/g, ' ');
 }
 
+const DESIGNATION_PREFIX: Record<string, string> = {
+	gl: 'Gl',
+	gj: 'GJ',
+	nn: 'NN',
+	wo: 'Wo',
+	hd: 'HD',
+	hyg: 'HYG'
+};
+
+/** A designation key id as astronomers write it: 'gl412.1a' -> 'Gl 412.1A'. */
+export function designationName(id: string): string {
+	const m = id.match(/^([a-z]+)(.*)$/);
+	if (!m) return id;
+	return `${DESIGNATION_PREFIX[m[1]] ?? m[1].toUpperCase()} ${m[2].toUpperCase()}`;
+}
+
 /** A real star's name: proper name, then Bayer or Flamsteed, then its catalogue number. */
 export function starName(cat: StarCatalogue, i: number): string {
 	if (i === cat.sol) return SUN_NAME;
 	const n = cat.byIndex.get(i);
 	const hip = cat.hip(i);
-	return n?.p ?? prettyBayer(n?.bf) ?? (hip ? `HIP ${hip}` : 'Uncharted star');
+	const d = cat.designation(i);
+	return (
+		n?.p ?? prettyBayer(n?.bf) ?? (hip ? `HIP ${hip}` : d ? designationName(d) : 'Uncharted star')
+	);
 }
 
 export const SUN_NAME = 'Sun';
@@ -199,6 +239,7 @@ export async function loadStars(
 ): Promise<StarCatalogue> {
 	const meta: unknown = await (await get(join(base, 'meta.json'))).json();
 	const count = isRecord(meta) && isCount(meta.count) ? meta.count : 0;
+	// keys.json is small (about 20 bytes a star without a HIP number) and not counted
 	const expected = Math.max(1, count * (20 + 8 + 1));
 	let got = 0;
 	const tick = (n: number) => {
@@ -206,13 +247,15 @@ export async function loadStars(
 		onProgress(Math.min(1, got / expected));
 	};
 	const bin = async (file: string) => readWithProgress(await get(join(base, file)), tick);
-	const [f32, ids, spect, names] = await Promise.all([
+	const json = (file: string) => get(join(base, file)).then((r) => r.json() as Promise<unknown>);
+	const [f32, ids, spect, names, keys] = await Promise.all([
 		bin('stars.f32'),
 		bin('ids.u32'),
 		bin('spect.u8'),
-		get(join(base, 'names.json')).then((r) => r.json() as Promise<unknown>)
+		json('names.json'),
+		json('keys.json')
 	]);
-	return parseStars(meta, f32, ids, spect, names);
+	return parseStars(meta, f32, ids, spect, names, keys);
 }
 
 export async function loadGalaxies(base: string): Promise<GalaxyCatalogue> {

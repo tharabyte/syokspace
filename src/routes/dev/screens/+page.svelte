@@ -45,7 +45,7 @@
 			youNew
 			where={{
 				near: messages.near('Vega'),
-				sub: messages.facts([messages.fromTheSun('25 ly'), messages.travellersAround(4)])
+				sub: messages.facts([messages.fromTheSun('25 ly'), messages.othersNearby])
 			}}
 			flight={{ mode: 'cruising', reading: formatSpeed(0.6), throttle: 0.6 }}
 		/>

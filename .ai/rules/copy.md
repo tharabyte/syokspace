@@ -8,6 +8,8 @@ Words people read: buttons, labels, empty states, errors, docs.
 - No em dashes anywhere (code comments included); use a middle dot (·) between
   facts on one line, or a new sentence.
 - Places by name and distance ("Near Vega · 25 ly from the Sun"), never coordinates.
+- Never a count of people ("4 travellers around"): say it in words ("Others
+  flying nearby"). Counts of things (stars, characters) are fine.
 - Talk to the person as "you"; others by name; guests as "a guest".
 - Errors say what happened and what to do, with numbers: "That photo is 14.2 MB.
   Photos can be up to 10 MB."

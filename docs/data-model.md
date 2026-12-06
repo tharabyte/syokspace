@@ -4,7 +4,7 @@ Appwrite database `syokspace`. Schema as code in `appwrite/`. Every table uses
 row security. "Fn" means the row is written by an Appwrite Function with the
 server key; people have no create permission on that table.
 
-Places are keys: `star:<hip>`, `gal:<id>`, `gen:<seed>`, `st:<stationId>`,
+Places are keys: `star:<hip>` (a star with no HIP number: `star:<designation>`, its Gliese/CNS name, else HD, else HYG id, e.g. `star:gl406`), `gal:<id>` (`gal:mw` the Milky Way), `gen:s<level>.<cx>.<cy>.<cz>.<i>` or `gen:g<cx>.<cy>.<cz>.<i>` (generated star or galaxy), `st:<stationId>`. One parser: `src/lib/engine/places.ts` for the sky, `src/lib/data/places.ts` adds stations,
 up to 64 characters (`src/lib/data/places.ts`). Every column ending in `Id`
 holds an Appwrite id (36). Times are datetime columns.
 

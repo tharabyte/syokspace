@@ -68,8 +68,8 @@ export const messages = {
 	regionIntergalactic: 'Intergalactic space',
 	placeUncharted: 'Uncharted star',
 	nearTheSun: 'Near the Sun',
-	travellersAround: (n: number) =>
-		n === 1 ? '1 traveller around' : `${count(n)} travellers around`,
+	/** Others are near you: said in words, never as a count of people. */
+	othersNearby: 'Others flying nearby',
 	toGo: (distance: string) => `${distance} to go`,
 	toPlace: (place: string) => `to ${place}`,
 	autopilotEngaged: (place: string) => `Autopilot engaged. Heading to ${place}.`,

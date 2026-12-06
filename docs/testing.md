@@ -16,20 +16,28 @@ The rules for writing tests are in `.ai/rules/testing.md`.
 
 ## CI
 
-GitHub Actions in `.github/workflows/`:
+GitHub Actions, one workflow per check in `.github/workflows/`, sharing two
+small setup actions in `.github/actions/` (Node with dependencies; Chromium for
+Playwright):
 
-- `ci.yml`: every push to `main` or `develop` and every pull request into
-  them. Three jobs side by side: types, lint and generated files (tokens and
-  the functions' shared copies must be current); unit and component tests;
-  build and end-to-end. No secret, no Appwrite.
-- `permissions.yml`: the live permission tests against the develop project.
-  Runs on a push to `develop` that changes `appwrite/`,
-  `tests/permissions/`, `src/lib/data/` or the workflow itself. GitHub runs a
-  workflow by hand only when it is on the default branch, and `main` is kept
-  empty, so there is no manual run. Reads `APPWRITE_API_KEY` from the
-  `develop` environment's secrets (a develop key with users, rows and files
-  read and write, nothing more), and fails at once when it is not set. One run
-  at a time.
+| Workflow | Runs |
+|---|---|
+| Type Check | `npm run check` |
+| Lint | `npm run lint` |
+| Generated Files | tokens and the functions' shared copies are current |
+| Unit Tests | `npx vitest run` (node and Chromium) |
+| Build | `npm run build` |
+| End-to-End Tests | `npx playwright test` |
+| Permission Tests | `npm run test:permissions` against develop |
+
+The first six run on every push and pull request to `main` or `develop`, with
+no secret and no Appwrite. Permission Tests runs on a push to `develop` that
+changes `appwrite/`, `tests/permissions/`, `src/lib/data/` or its own workflow,
+with `APPWRITE_API_KEY` from the `develop` environment's secrets (a develop key
+with users, rows and files read and write, nothing more); it fails at once when
+the key is not set, and runs one at a time. GitHub runs a workflow by hand only
+when it is on the default branch, and `main` is kept empty, so none is run by
+hand.
 
 ## Permissions
 

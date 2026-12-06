@@ -1,0 +1,29 @@
+# Files made from other sources must be current: the CSS tokens from the design
+# system copy, and the functions' copies of the shared rules in src/lib/.
+name: Generated Files
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+concurrency:
+  group: generated-files-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  generated-files:
+    name: Generated Files
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - name: Design tokens
+        run: npm run tokens && git diff --exit-code src/lib/styles
+      - name: Shared rules in the functions
+        run: npm run functions:sync && git diff --exit-code appwrite/functions

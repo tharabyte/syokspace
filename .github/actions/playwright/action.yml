@@ -1,0 +1,17 @@
+name: Set up Chromium for Playwright
+description: Chromium at the installed Playwright's version, cached between runs.
+runs:
+  using: composite
+  steps:
+    - name: Read the Playwright version
+      id: version
+      shell: bash
+      run: echo "playwright=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+    - name: Cache browsers
+      uses: actions/cache@v6
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ runner.os }}-${{ steps.version.outputs.playwright }}
+    - name: Install Chromium and its system libraries
+      shell: bash
+      run: npx playwright install --with-deps chromium

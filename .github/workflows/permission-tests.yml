@@ -5,7 +5,7 @@
 # the default branch, main, which is kept empty). Needs the APPWRITE_API_KEY secret on the
 # `develop` environment: a develop-project key with users.read, users.write,
 # rows.read, rows.write, files.read and files.write, nothing more.
-name: permissions
+name: Permission Tests
 
 on:
   workflow_dispatch:
@@ -15,11 +15,11 @@ on:
       - appwrite/**
       - tests/permissions/**
       - src/lib/data/**
-      - .github/workflows/permissions.yml
+      - .github/workflows/permission-tests.yml
 
 # One run at a time: the tests share one project and its unique handles.
 concurrency:
-  group: permissions-develop
+  group: permission-tests-develop
   cancel-in-progress: false
 
 permissions:
@@ -27,23 +27,19 @@ permissions:
 
 jobs:
   permissions:
-    name: permissions on develop
+    name: Permission Tests (develop project)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: develop
     env:
       APPWRITE_API_KEY: ${{ secrets.APPWRITE_API_KEY }}
     steps:
-      - name: the key is set
+      - name: The key is set
         run: |
           if [ -z "$APPWRITE_API_KEY" ]; then
             echo "::error::Add the APPWRITE_API_KEY secret to the develop environment (docs/testing.md)."
             exit 1
           fi
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci
+      - uses: ./.github/actions/setup
       - run: npm run test:permissions

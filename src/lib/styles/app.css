@@ -1,0 +1,21 @@
+/* The page around the app. Values come from tokens.css; component classes from sk.css. */
+@import '@fontsource/space-mono/400.css';
+@import '@fontsource/space-mono/700.css';
+@import '@fontsource/space-mono/400-italic.css';
+@import './tokens.css';
+@import './sk.css';
+
+html,
+body {
+	margin: 0;
+	height: 100%;
+	background: var(--sky-000);
+	color: var(--ink);
+	font-family: var(--font-mono);
+	color-scheme: dark;
+	overscroll-behavior: none;
+}
+
+[hidden] {
+	display: none !important;
+}

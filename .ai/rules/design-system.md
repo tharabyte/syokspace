@@ -1,0 +1,52 @@
+# Design system
+
+The syokspace Design System artifact is the source of the look; `docs/design.md`
+has its link and the sync steps. The repo holds copies, never forks.
+
+## Files
+| File | Holds | Edited |
+|---|---|---|
+| `design/tokens.json` | every token value, one theme (Night) | only by syncing from the design system |
+| `design/sk.css` | every `sk-` component class | only by syncing from the design system |
+| `src/lib/styles/tokens.css` | CSS custom properties | generated: `npm run tokens` |
+| `src/lib/styles/sk.css` | the component classes the app loads | generated: `npm run tokens` copies it |
+| `src/lib/styles/app.css` | page reset and font faces | by hand, tokens only |
+
+`tokens.test.ts` fails when the generated files are stale.
+
+## Token rules
+- **No literal values** (hex, `rgb()`, `rgba()`, `px` sizes, one-off shadows) in
+  `.svelte` or `.css` outside the generated files; use `var(--token)`. Layout
+  numbers that are not design values (a 0, a 100%, a flex basis) are fine.
+  `no-literals.test.ts` enforces it.
+- A missing value is a new token in the design system first, then a sync.
+- The engine's colours (star tint, line colours) read the same tokens through
+  `src/lib/engine/palette.ts`, never their own hex.
+
+## The look
+- The sky is the page: panels are glass over the 3D view; the middle of the screen stays clear.
+- Colour means one thing each: gold is starlight and the one action, blue
+  (`reply`) is replies, cyan (`link`) is links, ice is stations and you,
+  lavender (`letter`) is letters, `danger` removes. They never swap.
+- No coloured line on one side of a box (no left-border accents): a quote, reply
+  or thread is a tinted rounded block or an indent.
+- Each fact once per view: if the panel says "25 ly", nothing else repeats it.
+- A note that just arrived gets a soft gold fill that fades out, never a ring.
+- Phone first. Layout follows the `.sk-app` container: phone under 600, tablet
+  600 to 1023, desktop from 1024 (`@container app`). Touch targets 44px below desktop.
+
+## Components
+- `src/lib/components/` wraps the `sk-` classes: a component renders the
+  design-system markup and takes props; it never restyles a class with
+  `:global()`. Variants are props (string unions), not one-off styles.
+- Presentational only: no Appwrite, no engine, no navigation calls.
+- Ark UI is imported only inside `src/lib/components/`; Lucide icons only
+  through `Icon.svelte`. Icons are line icons, 2px stroke; the spark is the one filled mark.
+- Keyboard reachable with the `shadow-focus` ring; dialogs trap focus and close on Escape.
+- A new component: add it to the design system first, then a row in the
+  inventory below.
+
+## Inventory
+| Component | What it is |
+|---|---|
+| _(none yet)_ | |

@@ -1,0 +1,17 @@
+# Package Managers
+package-lock.json
+pnpm-lock.yaml
+yarn.lock
+bun.lock
+bun.lockb
+
+# Miscellaneous
+/static/
+
+# Reference and generated
+/prototype/
+/scripts/data/
+*.md
+src/lib/styles/tokens.css
+src/lib/styles/sk.css
+/design/

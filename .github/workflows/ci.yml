@@ -1,0 +1,45 @@
+# Every push and pull request runs the same gates as .claude/skills/build-step.
+name: ci
+
+on:
+  push:
+    branches: [main, develop, mvp]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  gates:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: tokens are current
+        run: npm run tokens && git diff --exit-code src/lib/styles
+      - run: npm run check
+      - run: npm run lint
+      - name: browsers for component and end-to-end tests
+        run: npx playwright install --with-deps chromium
+      - name: unit and component tests
+        run: npx vitest run
+      - run: npm run build
+      - name: end-to-end
+        run: npx playwright test
+      - uses: actions/upload-artifact@v5
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            test-results
+            playwright-report
+          retention-days: 7

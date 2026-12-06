@@ -30,7 +30,9 @@
 		notes,
 		watching,
 		station,
-		readers
+		readers,
+		nearKey = null,
+		onFlyTo
 	}: {
 		notes: NotesSession;
 		watching?: Watching;
@@ -38,6 +40,10 @@
 		station?: Snippet<[PlaceView]>;
 		/** Who can read a note written at a place, when not everyone who flies past. */
 		readers?: (key: string) => string | null;
+		/** The place you are beside: its panel has no Fly here. */
+		nearKey?: string | null;
+		/** Fly here: the autopilot for a place's key. */
+		onFlyTo?: (key: string) => void;
 	} = $props();
 
 	const view = $derived(notes.view);
@@ -92,6 +98,7 @@
 					onTab={(tab: PlaceTab) => notes.setTab(tab)}
 					watched={watching?.has(place.key) ?? false}
 					onWatch={watching ? () => void watching.toggle(place.key) : undefined}
+					onFlyHere={onFlyTo && nearKey !== place.key ? () => onFlyTo(place.key) : undefined}
 					onMore={() => notes.moreNotes()}
 					onRetry={() => notes.retry()}
 					onClose={() => notes.close()}

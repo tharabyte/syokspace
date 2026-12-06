@@ -20,7 +20,7 @@ function run(path: string, method: string, headers: Record<string, string>, body
 	return { result: main(context), sent, errors };
 }
 
-const rin = { 'x-appwrite-user-id': 'user-rin' };
+const rin = { 'x-appwrite-user-id': 'user-rin', 'x-appwrite-user-jwt': 'jwt-of-rin' };
 
 const profile = { name: 'Rin', handle: 'rin', hue: 220 };
 
@@ -64,14 +64,15 @@ describe('Fn people entry', () => {
 	it.each([
 		['/profiles', { ...profile, name: '' }, { name: 'name-empty' }],
 		['/stations', { ...found, place: 'st:other' }, { place: 'place' }],
-		['/letters', { ...send, text: '' }, { text: 'text-empty' }]
+		['/letters', { ...send, text: '' }, { text: 'text-empty' }],
+		['/account', { action: 'remove' }, { action: 'action' }]
 	])('sends %s to its own handler, which reads the body text', async (path, body, problems) => {
 		const { result, sent } = run(path, 'POST', rin, JSON.stringify(body));
 		await result;
 		expect(sent).toEqual([{ body: { error: 'invalid', problems }, status: 400 }]);
 	});
 
-	it.each(['/profiles', '/stations', '/letters'])(
+	it.each(['/profiles', '/stations', '/letters', '/account'])(
 		'%s answers through res.json with the status the handler gives',
 		async (path) => {
 			const { result, sent } = run(path, 'GET', rin);
@@ -83,9 +84,21 @@ describe('Fn people entry', () => {
 	it.each([
 		['/profiles', { ...profile, userId: 'user-ana' }],
 		['/stations', { ...found, founderId: 'user-ana' }],
-		['/letters', { ...send, fromId: 'user-ana' }]
+		['/letters', { ...send, fromId: 'user-ana' }],
+		['/account', { action: 'delete', userId: 'user-ana' }]
 	])('%s takes the caller from x-appwrite-user-id only, never the body', async (path, body) => {
 		const { result, sent } = run(path, 'POST', {}, JSON.stringify(body));
+		await result;
+		expect(sent).toEqual([{ body: { error: 'not-signed-in' }, status: 401 }]);
+	});
+
+	it('/account refuses a run without the caller session to act as', async () => {
+		const { result, sent } = run(
+			'/account',
+			'POST',
+			{ 'x-appwrite-user-id': 'user-rin' },
+			JSON.stringify({ action: 'delete' })
+		);
 		await result;
 		expect(sent).toEqual([{ body: { error: 'not-signed-in' }, status: 401 }]);
 	});

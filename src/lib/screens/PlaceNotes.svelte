@@ -1,6 +1,7 @@
 <script lang="ts">
 	// 3.1 A place's notes and 3.8 Linked here: the notes left on a star or a
-	// galaxy, newest first, and the notes elsewhere that link to it.
+	// galaxy, newest first, and the notes elsewhere that link to it. Fly here
+	// sits beside Write until you are there.
 	import Button from '#lib/components/Button.svelte';
 	import Empty from '#lib/components/Empty.svelte';
 	import Icon from '#lib/components/Icon.svelte';
@@ -31,7 +32,8 @@
 		onReply,
 		onLink,
 		onOpenLink,
-		onWatch
+		onWatch,
+		onFlyHere
 	}: {
 		name: string;
 		/** "Star in Lyra". */
@@ -56,6 +58,8 @@
 		onOpenLink: (id: string, index: number) => void;
 		/** Watch the place, or stop; left out, there is no bell. */
 		onWatch?: () => void;
+		/** Flies to it; left out once you are there, and there is no Fly here. */
+		onFlyHere?: () => void;
 	} = $props();
 
 	const uid = $props.id();
@@ -120,6 +124,11 @@
 		<Button variant="primary" block onclick={onWrite}>
 			<Icon name="pen" size={16} />{messages.writeANote}
 		</Button>
+		{#if onFlyHere}
+			<Button aria-label={messages.flyHere} onclick={onFlyHere}>
+				<Icon name="ship" size={16} /><span class="sk-tablet-up">{messages.flyHere}</span>
+			</Button>
+		{/if}
 		{#if onWatch}
 			<IconButton
 				icon="bell"

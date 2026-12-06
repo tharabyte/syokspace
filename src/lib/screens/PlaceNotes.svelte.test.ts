@@ -36,6 +36,19 @@ const props = (over: Record<string, unknown> = {}) => ({
 });
 
 describe('PlaceNotes', () => {
+	it('has Fly here beside Write while you are not there, and none once you are', async () => {
+		const onFlyHere = vi.fn();
+		const screen = await render(PlaceNotes, props({ onFlyHere }));
+		const fly = screen.getByRole('button', { name: 'Fly here' });
+		await expect.element(fly).toHaveClass('sk-btn', 'sk-btn--ghost');
+		// on phone it is the arrow alone, named Fly here
+		expect(fly.element().querySelector('.sk-tablet-up')?.textContent).toBe('Fly here');
+		await fly.click();
+		expect(onFlyHere).toHaveBeenCalledOnce();
+		const there = await render(PlaceNotes, props());
+		expect(there.container.querySelectorAll('[aria-label="Fly here"]')).toHaveLength(0);
+	});
+
 	it('heads with the kind of place, its name and one line, and lists the notes', async () => {
 		const screen = await render(PlaceNotes, props());
 		const panel = screen.getByRole('region', { name: 'Vega' });

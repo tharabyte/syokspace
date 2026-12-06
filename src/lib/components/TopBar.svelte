@@ -13,7 +13,7 @@
 				onSignIn?: () => void;
 		  }
 		| {
-				/** Flying: brand, search, Notes, Take me somewhere, sound and you. */
+				/** Flying: brand, search, Notes, Take me somewhere, sound, Settings and you. */
 				variant?: 'fly';
 				/** Something new for you (a reply, a letter): a dot on You. */
 				youNew?: boolean;
@@ -26,7 +26,11 @@
 				onNotes: () => void;
 				onSomewhere: () => void;
 				onSound: () => void;
+				/** Settings, for guests too. */
+				onSettings: () => void;
 				onYou: () => void;
+				/** The brand flies home (H) in place of following its link. */
+				onHome?: () => void;
 		  };
 
 	let props: Props = $props();
@@ -35,7 +39,9 @@
 <!-- .hit gives pointers back to the parts that take them, so the sky behind the strip still drags -->
 <header class="sk-top pass">
 	<div class="sk-topbar">
-		<span class="part hit"><Brand /></span>
+		<span class="part hit">
+			<Brand onclick={props.variant === 'arrive' ? undefined : props.onHome} />
+		</span>
 		{#if props.variant === 'arrive'}
 			{#if props.onSignIn}
 				<div class="sk-topbar__actions hit push">
@@ -90,6 +96,12 @@
 					label={messages.sound}
 					pressed={props.soundOn ?? false}
 					onclick={props.onSound}
+				/>
+				<IconButton
+					icon="settings"
+					variant="glass"
+					label={messages.settings}
+					onclick={props.onSettings}
 				/>
 				<IconButton
 					icon="user"

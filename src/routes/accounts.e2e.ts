@@ -161,8 +161,11 @@ test('the link signs you in, you say who is flying, fly, and sign out', async ({
 	const panel = page.getByRole('region', { name: 'You' });
 	await expect(panel.getByRole('heading', { name: 'Rin Tan' })).toBeVisible();
 	await expect(panel.getByText('@rin_tan')).toBeVisible();
-	await panel.getByRole('button', { name: 'Sign out' }).click();
-	await expect(panel).toBeHidden();
+	// Sign out is in Settings
+	await page.getByRole('button', { name: 'Settings' }).click();
+	const settings = page.getByRole('region', { name: 'Settings' });
+	await settings.getByRole('button', { name: 'Sign out' }).click();
+	await expect(settings).toBeHidden();
 	expect(appwrite.state.signedIn).toBe(false);
 
 	// a guest again: You asks you to sign in

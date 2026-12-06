@@ -38,7 +38,8 @@ export const FUNCTIONS = {
 export const PEOPLE_PATHS = {
 	profiles: '/profiles',
 	stations: '/stations',
-	letters: '/letters'
+	letters: '/letters',
+	account: '/account'
 } as const;
 
 export type FunctionId = (typeof FUNCTIONS)[keyof typeof FUNCTIONS];

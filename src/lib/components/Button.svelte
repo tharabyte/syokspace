@@ -3,7 +3,7 @@
 	import type { HTMLButtonAttributes } from 'svelte/elements';
 
 	type Props = Omit<HTMLButtonAttributes, 'class' | 'children'> & {
-		variant?: 'primary' | 'ghost' | 'glass' | 'quiet' | 'danger';
+		variant?: 'primary' | 'ghost' | 'glass' | 'quiet' | 'danger' | 'quiet-danger';
 		size?: 'md' | 'lg';
 		block?: boolean;
 		/** Layout helpers only (sk-tablet-up, sk-desktop-only), never a restyle. */

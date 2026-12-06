@@ -160,9 +160,9 @@ function select(rows: Row[], queries: Query[]): { total: number; rows: Row[] } {
 }
 
 /**
- * A pretend Appwrite with the tables, Fn notes, Fn people (its /stations and
- * /letters areas, picked by the execution's path as the real one does) and the
- * photos bucket.
+ * A pretend Appwrite with the tables, Fn notes, Fn people (its /profiles,
+ * /stations, /letters and /account areas, picked by the execution's path as
+ * the real one does) and the photos bucket.
  */
 export async function stubAppwrite(page: Page, options: { signedIn?: boolean } = {}) {
 	const state = {
@@ -435,7 +435,70 @@ export async function stubAppwrite(page: Page, options: { signedIn?: boolean } =
 			}
 		}
 
-		if (peopleArea !== undefined && !['/profiles', '/stations', '/letters'].includes(peopleArea))
+		if (peopleArea === '/profiles') {
+			if (!state.signedIn) return ran(401, { error: 'not-signed-in' });
+			const input = JSON.parse((body as { body: string }).body) as Record<string, unknown>;
+			const fields = { name: input.name, handle: input.handle, hue: input.hue };
+			if (state.tables.profiles.some((p) => p.handle === input.handle && p.$id !== user.$id))
+				return ran(409, { error: 'handle-taken' });
+			const mine = state.tables.profiles.find((p) => p.$id === user.$id);
+			if (mine) Object.assign(mine, fields, { $updatedAt: now });
+			else
+				state.tables.profiles.push(
+					row({ $id: user.$id, ...fields, ship: 'kestrel', showPath: false, $createdAt: now })
+				);
+			return ran(200, { profile: state.tables.profiles.find((p) => p.$id === user.$id) });
+		}
+
+		// Deleting your account (D-044), as Fn people at /account does it, then signed out.
+		if (peopleArea === '/account') {
+			if (!state.signedIn) return refuse(401, 'general_unauthorized_scope');
+			const input = JSON.parse((body as { body: string }).body) as Record<string, unknown>;
+			if (input.action !== 'delete')
+				return ran(400, { error: 'invalid', problems: { action: 'action' } });
+			const me = user.$id;
+			const t = state.tables;
+			const keep = (name: string, drop: (r: Row) => boolean) => {
+				t[name] = (t[name] ?? []).filter((r) => !drop(r));
+			};
+			const myNotes = new Set(t.notes.filter((n) => n.authorId === me).map((n) => n.$id));
+			const closed = new Set<string>();
+			for (const mine of members().filter((m) => m.userId === me)) {
+				const station = t.stations.find((st) => st.$id === mine.stationId);
+				if (station?.founderId !== me) continue;
+				const next = members()
+					.filter((m) => m.stationId === station.$id && m.role === 'member')
+					.sort((a, b) => String(a.joinedAt).localeCompare(String(b.joinedAt)))[0];
+				if (next) {
+					next.role = 'founder';
+					station.founderId = next.userId;
+				} else closed.add(station.$id);
+			}
+			for (const n of t.notes) if (closed.has(String(n.place).slice(3))) myNotes.add(n.$id);
+			keep('replies', (x) => x.authorId === me || myNotes.has(String(x.noteId)));
+			keep(
+				'links',
+				(x) =>
+					x.authorId === me || myNotes.has(String(x.fromNoteId)) || myNotes.has(String(x.toNoteId))
+			);
+			keep('notes', (x) => myNotes.has(x.$id));
+			keep('watches', () => true);
+			const gone = new Set(
+				t.letters.filter((l) => l.toId === me || (l.fromId === me && !l.openedAt)).map((l) => l.$id)
+			);
+			keep('letter_bodies', (x) => gone.has(x.$id));
+			keep('letters', (x) => gone.has(x.$id));
+			keep('station_members', (x) => x.userId === me || closed.has(String(x.stationId)));
+			keep('stations', (x) => closed.has(x.$id));
+			keep('profiles', (x) => x.$id === me);
+			state.signedIn = false;
+			return ran(200, { deleted: true });
+		}
+
+		if (
+			peopleArea !== undefined &&
+			!['/profiles', '/stations', '/letters', '/account'].includes(peopleArea)
+		)
 			return ran(404, { error: 'not-found' });
 
 		return refuse(501, `not stubbed: ${method} ${path}${peopleArea ? ` at ${peopleArea}` : ''}`);

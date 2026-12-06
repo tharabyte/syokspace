@@ -39,6 +39,7 @@
 		onNotes: noop,
 		onWrite: noop,
 		onSound: noop,
+		onSettings: noop,
 		onYou: noop
 	};
 </script>
@@ -79,7 +80,6 @@
 			]
 		}}
 		notes={{ loading: false, error: null, rows: [] }}
-		music={true}
 		stations={{
 			loading: false,
 			error: null,
@@ -110,9 +110,7 @@
 		onOpenNote={noop}
 		onMoreNotes={noop}
 		onRetry={noop}
-		onMusic={noop}
 		onClose={noop}
-		onSignOut={noop}
 	/>
 {/snippet}
 

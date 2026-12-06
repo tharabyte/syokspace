@@ -156,4 +156,29 @@ describe('saveProfile', () => {
 		fake.createExecution.mockResolvedValue(ran(409, { error: 'taken' }));
 		await expect(saveProfile(input)).rejects.toMatchObject({ code: 'taken' });
 	});
+
+	it('changes an existing profile through the same call: name, handle and colour (the function updates the row)', async () => {
+		const changed = { name: 'Rin Tan', handle: 'rin_tan', hue: 270 };
+		const row = { ...profile('rin'), ...changed, ship: 'kestrel', showPath: false };
+		fake.createExecution.mockResolvedValue(ran(200, { profile: row }));
+		expect(await saveProfile(changed)).toEqual(row);
+		expect(fake.createExecution).toHaveBeenCalledWith(
+			expect.objectContaining({ xpath: '/profiles', body: JSON.stringify(changed) })
+		);
+	});
+
+	it('words the function refusing a handle someone else holds (409 handle-taken) as taken', async () => {
+		fake.createExecution.mockResolvedValue(ran(409, { error: 'handle-taken' }));
+		await expect(saveProfile(input)).rejects.toMatchObject({ code: 'taken' });
+	});
+
+	it('hands back the fields the function refused', async () => {
+		fake.createExecution.mockResolvedValue(
+			ran(400, { error: 'invalid', problems: { handle: 'handle-chars' } })
+		);
+		await expect(saveProfile(input)).rejects.toMatchObject({
+			code: 'invalid',
+			problems: { handle: 'handle-chars' }
+		});
+	});
 });

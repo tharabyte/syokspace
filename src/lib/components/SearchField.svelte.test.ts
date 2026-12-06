@@ -71,6 +71,18 @@ describe('SearchField', () => {
 		other.remove();
 	});
 
+	it('takes focus on Ctrl+K and Cmd+K too', async () => {
+		const screen = await render(SearchField, props());
+		const box = screen.getByRole('combobox');
+		(document.activeElement as HTMLElement | null)?.blur();
+		await userEvent.keyboard('{Control>}k{/Control}');
+		await expect.element(box).toHaveFocus();
+		(document.activeElement as HTMLElement | null)?.blur();
+		await userEvent.keyboard('{Meta>}k{/Meta}');
+		await expect.element(box).toHaveFocus();
+		await expect.element(box).toHaveValue('');
+	});
+
 	it('holds the results under it', async () => {
 		const children = createRawSnippet(() => ({ render: () => '<div id="found">results</div>' }));
 		const screen = await render(SearchField, props({ children }));

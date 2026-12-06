@@ -41,11 +41,15 @@ export const where = {
 	links: { databaseId: DATABASE_ID, tableId: TABLES.links },
 	letters: { databaseId: DATABASE_ID, tableId: TABLES.letters },
 	bodies: { databaseId: DATABASE_ID, tableId: TABLES.letterBodies },
+	watches: { databaseId: DATABASE_ID, tableId: TABLES.watches },
+	reports: { databaseId: DATABASE_ID, tableId: TABLES.reports },
 	photos: { bucketId: BUCKETS.photos }
 } as const;
 
 export type Person = {
 	id: string;
+	/** The session secret, for a client of another SDK acting as them (presences). */
+	session: string;
 	tables: TablesDB;
 	functions: Functions;
 	storage: Storage;
@@ -57,6 +61,7 @@ export type Ran = { status: number; body: Record<string, unknown> & { error?: st
 export type Target = { functionId: string; xpath?: string };
 
 export const RUN = {
+	account: { functionId: FUNCTIONS.people, xpath: PEOPLE_PATHS.account },
 	stations: { functionId: FUNCTIONS.people, xpath: PEOPLE_PATHS.stations },
 	letters: { functionId: FUNCTIONS.people, xpath: PEOPLE_PATHS.letters },
 	notes: { functionId: FUNCTIONS.notes }
@@ -121,6 +126,7 @@ export function world(label: string) {
 			.setSession(session.secret);
 		return {
 			id: user.$id,
+			session: session.secret,
 			tables: new TablesDB(client),
 			functions: new Functions(client),
 			storage: new Storage(client)
@@ -180,6 +186,7 @@ export function world(label: string) {
 
 	async function cleanUp() {
 		for (const id of made) {
+			await removeWhere(where.reports, [Query.equal('reporterId', id)]);
 			for (const at of [where.links, where.replies, where.notes])
 				await removeWhere(at, [Query.equal('authorId', id)]);
 			const { rows } = await serverTables
@@ -208,6 +215,7 @@ export function world(label: string) {
 		run,
 		server,
 		serverTables,
+		serverStorage,
 		guestClient,
 		guest: new TablesDB(guestClient),
 		person,
@@ -215,6 +223,8 @@ export function world(label: string) {
 		found,
 		upload,
 		cleanUp,
+		users,
+		account: (who: Person, body: object) => call(RUN.account, who, body),
 		stations: (who: Person, body: object) => call(RUN.stations, who, body),
 		letters: (who: Person, body: object) => call(RUN.letters, who, body),
 		notes: (who: Person, body: object) => call(RUN.notes, who, body)

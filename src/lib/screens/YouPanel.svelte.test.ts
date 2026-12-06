@@ -33,7 +33,6 @@ const props = (over: Record<string, unknown> = {}) => ({
 	tab: 'updates' as const,
 	updates: { loading: false, error: null, rows: updates },
 	notes: { loading: false, error: null, rows: [] },
-	music: false,
 	stations: { loading: false, error: null, invitations: [], rows: [] },
 	found: { line: 'Beside Vega, the star you are nearest', disabled: false },
 	onTab: vi.fn(),
@@ -46,9 +45,7 @@ const props = (over: Record<string, unknown> = {}) => ({
 	onOpenNote: vi.fn(),
 	onMoreNotes: vi.fn(),
 	onRetry: vi.fn(),
-	onMusic: vi.fn(),
 	onClose: vi.fn(),
-	onSignOut: vi.fn(),
 	...over
 });
 
@@ -67,29 +64,23 @@ describe('YouPanel', () => {
 		expect(avatar.style.getPropertyValue('--h')).toBe('220');
 	});
 
-	it('signs out and closes', async () => {
+	it('closes', async () => {
 		const p = props();
 		const screen = await render(YouPanel, p);
-		await screen.getByRole('button', { name: 'Sign out' }).click();
-		expect(p.onSignOut).toHaveBeenCalledOnce();
 		await screen.getByRole('button', { name: 'Close' }).click();
 		expect(p.onClose).toHaveBeenCalledOnce();
 	});
 
-	it('is busy while signing out and says when it did not finish', async () => {
-		const p = props();
-		const screen = await render(YouPanel, {
-			...p,
-			signingOut: true,
-			error: 'Signing out did not finish. Try again.'
-		});
-		const button = screen.getByRole('button', { name: 'Sign out' });
-		await expect.element(button).toHaveAttribute('aria-busy', 'true');
-		(button.element() as HTMLElement).click();
-		expect(p.onSignOut).not.toHaveBeenCalled();
-		await expect
-			.element(screen.getByRole('alert'))
-			.toHaveTextContent('Signing out did not finish. Try again.');
+	// Fails if Settings, Music or Sign out come back under every tab: they live in Settings (9.1).
+	it('has no Settings, Music or Sign out of its own', async () => {
+		for (const tab of ['updates', 'notes', 'stations'] as const) {
+			const screen = await render(YouPanel, props({ tab }));
+			const you = screen.getByRole('region', { name: 'You' });
+			await expect.element(you.getByRole('switch', { name: 'Music' })).not.toBeInTheDocument();
+			await expect.element(you.getByRole('button', { name: 'Sign out' })).not.toBeInTheDocument();
+			await expect.element(you.getByText('Settings', { exact: true })).not.toBeInTheDocument();
+			await screen.unmount();
+		}
 	});
 
 	it('lists updates under the Updates tab, each opening what it is about', async () => {
@@ -150,16 +141,6 @@ describe('YouPanel', () => {
 		await expect.element(screen.getByRole('alert')).toHaveTextContent('Updates did not load.');
 		await screen.getByRole('button', { name: 'Try again' }).click();
 		expect(p.onRetry).toHaveBeenCalledOnce();
-	});
-
-	it('has Music under Settings, on or off', async () => {
-		const p = props({ music: true });
-		const screen = await render(YouPanel, p);
-		await expect.element(screen.getByText('Settings')).toHaveClass('sk-eyebrow');
-		const music = screen.getByRole('switch', { name: 'Music' });
-		await expect.element(music).toHaveAttribute('aria-checked', 'true');
-		await music.click();
-		expect(p.onMusic).toHaveBeenCalledWith(false);
 	});
 
 	it('marks an invitation and a letter in Updates in their colours', async () => {

@@ -228,6 +228,51 @@ describe.skipIf(!KEY)('profiles permissions (needs APPWRITE_API_KEY)', () => {
 		expect(await rowOf(ben.id)).toEqual(before);
 	});
 
+	// Editing your profile later (M6.5): the same call changes name, handle and colour.
+	it('changing your name, handle and colour later updates your row and keeps the rest', async () => {
+		const before = await rowOf(ana.id);
+		const saved = await save(ana, { name: 'Ana Lee', handle: handle('a2'), hue: 270 });
+		expect(saved.status).toBe(200);
+		expect(saved.body.profile).toMatchObject({
+			$id: ana.id,
+			name: 'Ana Lee',
+			handle: handle('a2')
+		});
+		expect(await rowOf(ana.id)).toMatchObject({
+			$id: ana.id,
+			name: 'Ana Lee',
+			handle: handle('a2'),
+			hue: 270,
+			ship: before?.ship as unknown,
+			showPath: before?.showPath as unknown,
+			$createdAt: before?.$createdAt
+		});
+	});
+
+	it('the handle you left is free for someone else; the one you took is not', async () => {
+		const cais = await rowOf(cai.id);
+		const taken = await save(cai, { name: 'Cai', handle: handle('a2'), hue: 150 });
+		expect(taken).toEqual({ status: 409, body: { error: 'handle-taken' } });
+		expect(await rowOf(cai.id)).toEqual(cais);
+		const freed = await save(cai, { name: 'Cai', handle: handle('a'), hue: 150 });
+		expect(freed.status).toBe(200);
+		expect(await rowOf(cai.id)).toMatchObject({ handle: handle('a') });
+		expect(await rowOf(ana.id)).toMatchObject({ handle: handle('a2') });
+	});
+
+	it('a guest finds you by your new handle, and no longer by the old one', async () => {
+		const ids = async (start: string) =>
+			(
+				await guest.listRows({
+					...PROFILES,
+					queries: [Query.startsWith('handle', start), Query.limit(5)]
+				})
+			).rows.map((r) => r.$id);
+		expect(await ids(handle('a2'))).toEqual([ana.id]);
+		expect(await ids(handle('a'))).not.toContain(ben.id);
+		expect(await ids(handle('a'))).toContain(cai.id);
+	});
+
 	it('a caller cannot set the user id header the function trusts', async () => {
 		// Appwrite refuses any x-appwrite header from a caller, so the function
 		// never sees a user id the caller chose.

@@ -33,6 +33,15 @@ const MODEL_NAMES: Record<string, string> = {
 	'station-a12': 'Station A12'
 };
 
+/** The ships by kind (engine/shipModel.ts ShipKind), as docs/credits/models.md names them. */
+const SHIP_NAMES: Record<string, string> = {
+	kestrel: 'Kestrel',
+	nemesis: 'Nemesis',
+	heron: 'Heron',
+	atlas: 'Atlas',
+	guardian: 'Guardian'
+};
+
 const mb = (bytes: number) => `${Math.max(0.1, Math.round((bytes / 1024 / 1024) * 10) / 10)} MB`;
 const count = (n: number) => Math.round(n).toLocaleString('en-US');
 const characters = (n: number) => (n === 1 ? '1 character' : `${count(n)} characters`);
@@ -103,6 +112,7 @@ export const messages = {
 	regionIntergalactic: 'Intergalactic space',
 	placeUncharted: 'Uncharted star',
 	nearTheSun: 'Near the Sun',
+	theSun: 'the Sun',
 	/** Others are near you: said in words, never as a count of people. */
 	othersNearby: 'Others flying nearby',
 	toGo: (distance: string) => `${distance} to go`,
@@ -223,6 +233,8 @@ export const messages = {
 
 	// a note (NoteCard)
 	aTraveller: 'A traveller',
+	/** A letter's writer whose account is gone (their opened letters stay with whom they were for). */
+	noLongerHere: 'Someone no longer here',
 	handleOf: (handle: string) => `@${handle}`,
 	onPlace: (place: string) => `on ${place}`,
 	justNow: 'just now',
@@ -485,5 +497,126 @@ export const messages = {
 		`You can send ${LETTERS_PER_DAY} letters a day. The next one can go at ${time}.`,
 	letterNotSent: 'The letter did not go. Check it and try again.',
 	letterMaybeSent: 'We could not tell if your letter went. Seal it again; it will not go twice.',
-	letterLeftFor: (name: string, station: string) => `Letter left for ${name} at ${station}.`
+	letterLeftFor: (name: string, station: string) => `Letter left for ${name} at ${station}.`,
+
+	// settings (9.1, 9.2)
+	soundEffects: 'Sound effects',
+	soundEffectsHint: 'Small sounds as you fly and arrive',
+	next: 'Next',
+	nowPlaying: 'Now playing',
+	/** The key is shown as a key cap where it sits in this sentence. */
+	mutesAllSound: (key: string) => `${key} mutes all sound.`,
+	soundMuted: 'Sound muted. Press M to hear it again.',
+	soundUnmuted: 'Sound on.',
+	edit: 'Edit',
+	editProfile: 'Edit your profile',
+	yourShip: 'Your ship',
+	/** A ship by its kind (the engine's ShipKind), as the hangar names it. */
+	shipName: (kind: string) => SHIP_NAMES[kind] ?? SHIP_NAMES.kestrel,
+	watchedPlaces: 'Watched places',
+	watchingNone: 'None yet',
+	deleteMyAccount: 'Delete my account',
+	signInSub: 'Keep your name and notes on any device',
+	display: 'Display',
+	detail: 'Detail',
+	detailAuto: 'Auto',
+	detailLow: 'Low',
+	detailHigh: 'High',
+	detailHint: 'Auto lowers detail when the sky runs slow.',
+	detailSoftware: 'This device draws the sky without a graphics chip, so Auto keeps detail low.',
+	linksOnArrive: 'Links on when you arrive',
+	linksOnArriveHint: 'Show the lines between linked notes',
+	mineOnArrive: 'Mine on when you arrive',
+	mineOnArriveHint: 'Join your notes in your colour',
+	help: 'Help',
+	controls: 'Controls',
+	controlsSub: 'Keys, mouse and touch',
+	credits: 'Credits',
+	creditsSub: 'The data, models and music we use',
+
+	// controls (9.6)
+	device: 'Device',
+	keyboardAndMouse: 'Keyboard and mouse',
+	touch: 'Touch',
+	keyboard: 'Keyboard',
+	mouse: 'Mouse',
+	keySpeed: 'Speed up, slow down',
+	keyTurn: 'Turn left, right',
+	keyPitch: 'Nose up, down',
+	keyRoll: 'Roll',
+	keyBoost: 'Boost, while held',
+	keyFlyHere: 'Fly to the open place',
+	keyHome: 'Home to the Sun',
+	keyMute: 'Mute all sound',
+	keyCapShift: 'Shift',
+	keyCapSpace: 'Space',
+	keyCapCtrl: 'Ctrl',
+	keysHint: '↑ lifts the nose. On a Mac, ⌘ in place of Ctrl.',
+	steer: 'Steer',
+	lookAround: 'Look around',
+	openAThing: 'Open a star, station or ship',
+	gestureDrag: 'Drag',
+	gestureRightDrag: 'Right-drag',
+	gestureWheel: 'Wheel',
+	gestureClick: 'Click',
+	gestureStick: 'Thumb stick',
+	gestureSlider: 'Throttle slider',
+	gesturePinch: 'Pinch',
+	gestureTap: 'Tap',
+	touchHint: 'Opens on the one you are using.',
+
+	// credits (9.7)
+	creditsIntro:
+		"syokspace is made from other people's work. Past the catalogues, the sky is generated.",
+	theSky: 'The sky',
+	ships: 'Ships',
+	typeAndIcons: 'Type and icons',
+
+	// watched places (9.4)
+	watchedIntro: 'You hear about new notes at these places in You, Updates.',
+	searchWatched: 'Search places you watch',
+	stopWatching: 'Stop watching',
+	stopWatchingName: (place: string) => `Stop watching ${place}`,
+	notWatching: 'You are not watching any places.',
+	notWatchingBody: 'Press the bell on a place to hear when someone writes there.',
+	findingWatched: 'Finding the places you watch',
+	watchedNotLoaded: 'Your watched places did not load.',
+	placeGone: 'A place no longer here',
+
+	// your profile (9.3)
+	yourProfile: 'Your profile',
+	save: 'Save',
+	profileSaved: 'Your profile is saved.',
+
+	// delete my account (9.5)
+	stepOf: (step: number, of: number) => `Step ${step} of ${of}`,
+	deleteTitle: 'Delete your account?',
+	cannotBeUndone: 'This cannot be undone.',
+	whatGoes: 'What goes',
+	/** Each line before, in bold, and after. */
+	deleteGoes: [
+		['Your ', 'profile', ': name, handle and colour'],
+		['Your ', 'notes', ', replies, links and photos'],
+		['', 'Letters', ' not yet opened'],
+		['Your place in ', 'stations', '']
+	],
+	stationsAndLetters: 'Stations and letters',
+	deleteStays: [
+		'A station you built that others are in passes to whoever joined it earliest.',
+		'A station only you are in closes.',
+		'Letters already opened stay with the one they were for.'
+	],
+	continue: 'Continue',
+	keepMyAccount: 'Keep my account',
+	typeHandleTitle: 'Type your handle to delete',
+	deleteAtOnce: 'Your account goes as soon as you press Delete, and you are signed out.',
+	yourHandle: 'Your handle',
+	typeHandleHint: (handle: string) => `Type @${handle} to go on.`,
+	deleting: 'Deleting',
+	accountNotDeleted: 'Your account was not deleted. Try again.',
+	accountMaybeDeleted: 'We could not tell if your account was deleted. Try again.',
+	accountDeleted: 'Your account is deleted. You are flying as a guest.',
+
+	// fly here (3.1, 3.8, 6.1)
+	flyHere: 'Fly here'
 } as const;

@@ -63,6 +63,15 @@ notes, replies and links arrive live and read Updates again after 1.5 s.
 When you last looked is kept in the browser (`syokspace:updates-seen:<id>`);
 anything newer lights the dot on You.
 
+## Reading watched places
+
+`listWatchedPlaces(nameOf)` (`src/lib/data/watches.ts`) reads your watches
+(read only by you, oldest first, up to 100) and names each place: a station
+from its row (`$id` equal, one read for all of them, so a station closed or no
+longer yours to read has no name), any other place from `nameOf`, the sky's
+names the app passes in. Stopping is `unwatch(rowId)`, which deletes that
+watch row (one already gone counts as done).
+
 ## Presence (other travellers)
 
 Not a table: Appwrite Presences. Someone signed in and flying keeps one
@@ -83,9 +92,9 @@ Checked on develop by `tests/permissions/presences.test.ts`.
 The Free plan allows 1 database, 3 buckets and 5 functions, and the 5 are
 shared by every project in the organization (see Status). So the rule-bound
 writes are grouped by area into two functions (D-043): `notes` for what is
-left on the sky, and `people` for who is flying, their stations and their
-letters. Fn `people` picks its area by the execution's path (`/profiles`,
-`/stations`, `/letters`; any other path answers 404 `not-found`); each area
+left on the sky, and `people` for who is flying, their stations, their
+letters and their account. Fn `people` picks its area by the execution's path (`/profiles`,
+`/stations`, `/letters`, `/account`; any other path answers 404 `not-found`); each area
 keeps its own handler and store in its own folder.
 Nothing a person writes for themselves carries their own id as a column the
 client sets: a row's owner is its permissions, or the function sets the id
@@ -94,7 +103,7 @@ from the caller.
 | Function | Does | Was |
 |---|---|---|
 | `notes` | leave a note, reply, link two notes or a note and a place, report a note or a reply | post-note, post-reply, post-link, report |
-| `people` | `/profiles`: create and change your profile (row id is the caller's id, handle checked, 3 to 20, a-z 0-9 _, and unique). `/stations`: found a station, invite someone, accept or decline an invitation, leave; keeps each station's reads current. `/letters`: send a letter, change it or take it back before it opens, open it once its day has come (on demand, no schedule) | profiles, stations, letters (each a function of its own until 2026-12-07) |
+| `people` | `/profiles`: create and change your profile (row id is the caller's id, handle checked, 3 to 20, a-z 0-9 _, and unique; the same call changes name, handle and colour later, and a handle you leave is free for others at once). `/stations`: found a station, invite someone, accept or decline an invitation, leave; keeps each station's reads current. `/letters`: send a letter, change it or take it back before it opens, open it once its day has come (on demand, no schedule). `/account`: delete your account and what goes with it (D-044, "Deleting an account" below) | profiles, stations, letters (each a function of its own until 2026-12-07) |
 
 ## Bucket
 
@@ -217,6 +226,47 @@ refused (403 `not-yet`, with `nextAt` the opening time); a change or take back
 after opening is refused (409 `opened`). Opening twice hands back the open
 letter. There is no schedule: a letter opens when its recipient asks.
 
+### Deleting an account (Fn people at `/account`, D-044)
+
+POST JSON `{ "action": "delete" }`; the person is only the caller
+(`x-appwrite-user-id`), never the body. The app calls it with
+`deleteAccount()` (`src/lib/data/account.ts`). Answers 200 `{ deleted: true }`;
+400 `invalid` (problems.action) for any other body; 401 for a guest or a run
+without the caller's session; 500 `unknown` when a step fails (send it again).
+
+| Goes | Stays |
+|---|---|
+| your notes, every reply and link on them (others' too) and their photos | others' notes and replies elsewhere |
+| your replies, your links (a link from a note never written too), the reports you made | reports others made |
+| your watches and your presence | |
+| letters to you, and letters you sent that are not yet opened: envelope, body, photo | letters you sent that were already opened: they stay with their recipient, readable by them alone (your reads on the envelope, body and photo are taken off) |
+| your member rows and invitations, as a leave or decline takes them (reads first, row after, then settled) | the stations others built |
+| a station you built that nobody else is in (invited people do not count): its board (notes at `st:<id>` with their replies, links and photos), its member rows, then the station row | a station you built that others are in: it passes to the member who joined it earliest (`joinedAt`), who becomes `founder` and its `founderId`, and every read is rewritten and settled as `/stations` does |
+| your profile, then your Appwrite account (Users API) | |
+
+Order, so a run cut short is finished by sending it again: the presence (best
+effort: it expires on its own, so a failure is logged and the run goes on),
+watches, notes, replies, links, reports, letters, stations, the profile, and
+last the account. Each step finds its rows again by whose they are (author,
+reporter, writer, recipient, member, founder), and a row goes only after what
+hangs on it: a note after its replies, links and photo, a letter after its
+photo and body, a station after its board and member rows. A station being
+handed over gets its new founder's role first and its `founderId` after, so a
+cut between the two finds that founder again. Until the account goes the
+person can still sign in and send it again; once it has gone, a retry is
+refused as signed out, which `deleteAccount()` counts as done.
+
+Watches and the presence carry no user id column, so the run finds them as
+the caller: with the run's user JWT (`x-appwrite-user-jwt`) it lists the
+watches the caller can read (only their own) and deletes the caller's
+presence. Everything else uses the run's key. Fn people's key gains
+`users.write` for the account itself (Users API `delete({ userId })`).
+
+Not reached: a photo uploaded but never attached to a note or letter (Appwrite
+cannot list a person's files without reading every file). A person no longer
+here has no profile, so the app names them as it names any missing profile
+("A traveller"); a letter whose writer has gone shows that name.
+
 ### Reading
 
 | Read | Query | Index |
@@ -243,8 +293,8 @@ TypeScript run as it is with its types stripped, no build step), listed in the
 config and deployed to develop (`appwrite/README.md`). It runs only for
 signed-in people (`execute: users`), takes the caller from
 `x-appwrite-user-id`, never the body, and its key may read and write rows and
-files. `src/main.ts` sends `/profiles`, `/stations` and `/letters` to their own
-folders (`src/profiles/`, `src/stations/`, `src/letters/`, each a handler and a
+files and write users (`users.write`, for `/account` alone, D-044). `src/main.ts` sends `/profiles`, `/stations`, `/letters` and `/account` to their own
+folders (`src/profiles/`, `src/stations/`, `src/letters/`, `src/account/`, each a handler and a
 store); the copies of the app's rules sit once in `src/shared/`. Its timeout is
 60 s, the time `/stations` needs to rewrite a large board. A new profile row
 gets no row permissions: the table's `read("any")` lets anyone read it, and

@@ -2,7 +2,8 @@
 	// 6.1 A station, 6.3 its people, 7.3 and 7.4 a letter at its station. Its
 	// board is the notes at its place, read like any place's; its people are
 	// shown as a few faces, never counted. Invite is for its founder, Write in
-	// this station for its people, Leave station for a member. Share comes in M7.
+	// this station for its people, Leave station for a member, Fly here for
+	// anyone away from it. Share comes in M7.
 	import { tick } from 'svelte';
 	import Button from '#lib/components/Button.svelte';
 	import Empty from '#lib/components/Empty.svelte';
@@ -57,7 +58,8 @@
 		onLink,
 		onOpenLink,
 		onOpenPerson,
-		onLeave
+		onLeave,
+		onFlyHere
 	}: {
 		name: string;
 		/** "Station beside Vega". */
@@ -91,6 +93,8 @@
 		onOpenLink: (id: string, index: number) => void;
 		onOpenPerson: (userId: string) => void;
 		onLeave: () => void;
+		/** Flies to it; left out once you are there, and there is no Fly here. */
+		onFlyHere?: () => void;
 	} = $props();
 
 	const uid = $props.id();
@@ -109,13 +113,20 @@
 	}
 </script>
 
-{#snippet write()}
-	<Button variant={opening ? 'ghost' : 'primary'} block onclick={onWrite}>
-		<Icon name="pen" size={16} />{messages.writeInStation}
-	</Button>
+{#snippet foot()}
+	{#if canWrite}
+		<Button variant={opening ? 'ghost' : 'primary'} block onclick={onWrite}>
+			<Icon name="pen" size={16} />{messages.writeInStation}
+		</Button>
+	{/if}
+	{#if onFlyHere}
+		<Button aria-label={messages.flyHere} onclick={onFlyHere}>
+			<Icon name="ship" size={16} /><span class="sk-tablet-up">{messages.flyHere}</span>
+		</Button>
+	{/if}
 {/snippet}
 
-<Panel label={name} size="tall" {onClose} foot={canWrite ? write : undefined}>
+<Panel label={name} size="tall" {onClose} foot={canWrite || onFlyHere ? foot : undefined}>
 	{#snippet head()}
 		<span class="sk-station__mark"><Icon name="station" size={20} /></span>
 		<div class="sk-panel__titles">

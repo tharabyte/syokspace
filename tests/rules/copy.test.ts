@@ -93,13 +93,23 @@ const SAMPLE_ARGS: Record<string, unknown[]> = {
 	letterTo: ['Mei'],
 	letterTooLong: [1001],
 	lettersADay: ['9:00 AM'],
-	letterLeftFor: ['Mei', 'Rooftop watchers']
+	letterLeftFor: ['Mei', 'Rooftop watchers'],
+	mutesAllSound: ['M'],
+	shipName: ['heron'],
+	stopWatchingName: ['Vega'],
+	stepOf: [1, 2],
+	typeHandleHint: ['rin']
 };
 
 function rendered(): (readonly [string, string])[] {
 	return Object.entries(messages).flatMap(([key, value]): (readonly [string, string])[] => {
 		if (typeof value === 'string') return [[key, value]];
-		if (Array.isArray(value)) return value.map((v: string, i) => [`${key}[${i}]`, v] as const);
+		// a list of lines; a line in parts (before, bold, after) reads as the parts joined
+		if (Array.isArray(value))
+			return value.map(
+				(v: string | readonly string[], i) =>
+					[`${key}[${i}]`, typeof v === 'string' ? v : v.join('')] as const
+			);
 		const args = SAMPLE_ARGS[key];
 		if (!args) throw new Error(`copy.test.ts needs sample arguments for messages.${key}`);
 		return [[`${key}()`, (value as (...a: unknown[]) => string)(...args)]];
@@ -135,6 +145,24 @@ describe('notes', () => {
 		expect(messages.notesADay('9:00 AM')).toBe(
 			'You can leave 5 notes a day. The next one can go up at 9:00 AM.'
 		);
+	});
+});
+
+describe('settings', () => {
+	it('names each ship, and the Kestrel for one it does not know', () => {
+		expect([messages.shipName('heron'), messages.shipName('default')]).toEqual([
+			'Heron',
+			'Kestrel'
+		]);
+	});
+
+	it('says what goes when you delete your account, the bold part in the middle', () => {
+		expect(messages.deleteGoes.map((parts) => parts.join(''))).toEqual([
+			'Your profile: name, handle and colour',
+			'Your notes, replies, links and photos',
+			'Letters not yet opened',
+			'Your place in stations'
+		]);
 	});
 });
 

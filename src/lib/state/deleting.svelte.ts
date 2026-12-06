@@ -1,0 +1,50 @@
+// Delete my account (9.5), two steps: what goes and what stays, then your
+// handle typed to go on. `run` deletes (Session.deleteAccount) and gives a
+// code when it did not finish; a run cut short may have gone, so it says so
+// and Delete tries again, which finishes it.
+import type { DataErrorCode } from '#lib/data/errors.ts';
+import { messages } from '#lib/i18n/messages.ts';
+import { normaliseHandle } from '#lib/profile.ts';
+
+export class DeleteAccount {
+	readonly handle: string;
+	step = $state<1 | 2>(1);
+	/** The handle typed at step 2. */
+	typed = $state('');
+	busy = $state(false);
+	error = $state<string | null>(null);
+	/** The typed handle is yours: Delete may go. */
+	get matches(): boolean {
+		return normaliseHandle(this.typed) === this.handle;
+	}
+
+	#run: () => Promise<DataErrorCode | null>;
+
+	/** `handle` as stored, without the @. */
+	constructor(handle: string, run: () => Promise<DataErrorCode | null>) {
+		this.handle = handle;
+		this.#run = run;
+	}
+
+	/** Continue: on to typing your handle. */
+	next(): void {
+		this.step = 2;
+	}
+
+	/** Deletes, from step 2 with your handle typed. True once the account is gone. */
+	async confirm(): Promise<boolean> {
+		if (this.step !== 2 || !this.matches || this.busy) return false;
+		this.busy = true;
+		this.error = null;
+		const code = await this.#run();
+		this.busy = false;
+		if (!code) return true;
+		this.error =
+			code === 'offline' || code === 'unknown'
+				? messages.accountMaybeDeleted
+				: code === 'too-many'
+					? messages.tooManyTries
+					: messages.accountNotDeleted;
+		return false;
+	}
+}

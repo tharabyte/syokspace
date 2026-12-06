@@ -30,9 +30,9 @@ only when the user asks, never by an agent.
 7. **Implement** task by task, test first per `.ai/rules/testing.md`, running
    affected tests after each.
 8. **Sync artifacts** (checklist below) in the same change.
-9. **Gates (end of M6):** `npm run check` 0 errors; `npm run lint` clean; Vitest
-2108 tests in 132 files (node and Chromium); `npm run build` ok; Playwright 25 tests;
-`npm run test:permissions` 52 tests against develop (needs the key; `docs/testing.md`).
+9. **Gates (end of M6.5 part A):** `npm run check` 0 errors; `npm run lint` clean; Vitest
+2426 tests in 153 files (node and Chromium); `npm run build` ok; Playwright 30 tests;
+`npm run test:permissions` 66 tests against develop (needs the key; `docs/testing.md`).
 
 **Open problems:**
 - HEIC photos may not decode in Chromium when shrinking (M3).

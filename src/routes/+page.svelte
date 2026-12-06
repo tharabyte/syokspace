@@ -2,12 +2,20 @@
 	import { onMount, untrack } from 'svelte';
 	import { CATALOGUE } from '#lib/catalogue.ts';
 	import type { Me } from '#lib/data/account.ts';
+	import type { DetailMode } from '#lib/engine/api.ts';
 	import type { LetterRow, NoteRow, ProfileRow, StationRow } from '#lib/data/types.ts';
 	import { messages } from '#lib/i18n/messages.ts';
 	import { suggestHandle, type ProfileInput } from '#lib/profile.ts';
 	import { canWriteAt, stationIdOf, stationPlace } from '#lib/station.ts';
 	import { STATIONS_FOUNDED_MAX } from '#lib/limits.ts';
+	import { SUN_KEY } from '#lib/engine/places.ts';
+	import { shortcut } from '#lib/keys.ts';
 	import ConfirmDialog from '#lib/screens/ConfirmDialog.svelte';
+	import ControlsPanel from '#lib/screens/ControlsPanel.svelte';
+	import CreditsPanel from '#lib/screens/CreditsPanel.svelte';
+	import DeleteAccountDialog from '#lib/screens/DeleteAccountDialog.svelte';
+	import SettingsPanel from '#lib/screens/SettingsPanel.svelte';
+	import WatchedPanel from '#lib/screens/WatchedPanel.svelte';
 	import FoundStation from '#lib/screens/FoundStation.svelte';
 	import LettersPanel from '#lib/screens/LettersPanel.svelte';
 	import SentLetter from '#lib/screens/SentLetter.svelte';
@@ -38,7 +46,11 @@
 	import { SkySession } from '#lib/state/sky.svelte.ts';
 	import { TravellerView } from '#lib/state/traveller.svelte.ts';
 	import { Travellers } from '#lib/state/travellers.svelte.ts';
-	import { Music } from '#lib/state/music.svelte.ts';
+	import { DeleteAccount } from '#lib/state/deleting.svelte.ts';
+	import { Music, Mute } from '#lib/state/music.svelte.ts';
+	import { DisplayPrefs, controlsTabFor, type ControlsTab } from '#lib/state/settings.svelte.ts';
+	import { Sound } from '#lib/state/sound.svelte.ts';
+	import { WatchedList } from '#lib/state/watched.svelte.ts';
 	import { Updates } from '#lib/state/updates.svelte.ts';
 	import { Watching } from '#lib/state/watching.svelte.ts';
 	import { dataErrorWords } from '#lib/state/words.ts';
@@ -47,6 +59,11 @@
 	let labels: HTMLDivElement;
 	let sky = $state<SkySession>();
 	const session = new Session();
+	// one Mute (M) for the music and the sound effects
+	const mute = new Mute();
+	const music = new Music({ mute });
+	const sound = new Sound({ mute });
+	const display = new DisplayPrefs();
 	const notes = new NotesSession({
 		sky: () => sky,
 		me: () =>
@@ -58,7 +75,8 @@
 						hue: session.profile.hue
 					}
 				: null,
-		askSignIn: () => openSignIn()
+		askSignIn: () => openSignIn(),
+		posted: () => sound.posted()
 	});
 	/** Your user id once you are signed in and named, else null. */
 	const myId = () => (session.status === 'ready' && session.me ? session.me.id : null);
@@ -88,7 +106,6 @@
 			...letters.updates((id) => stations.station(id)?.name ?? null)
 		]
 	});
-	const music = new Music();
 	const travellers = new Travellers({
 		me: myId,
 		sky: {
@@ -120,6 +137,15 @@
 	} | null>(null);
 	let naming = $state<{ saving: boolean; taken?: string; error?: string }>({ saving: false });
 	let leaving = $state<{ busy: boolean; error?: string }>({ busy: false });
+	/** Your profile, being changed from Settings (9.3); null when not. */
+	let editing = $state<{ saving: boolean; taken?: string; error?: string } | null>(null);
+	/** Delete my account (9.5), while its dialog is open. */
+	let deleting = $state<DeleteAccount | null>(null);
+	/** Which Controls tab opens: the input used last (a pointer's type, or 'key'). */
+	let lastInput: string | null = null;
+	/** A coarse pointer (a phone, a tablet), for Controls before any input. */
+	let coarse = false;
+	let controlsTab = $state<ControlsTab>('keys');
 
 	onMount(() => {
 		const engine = new SkySession({
@@ -129,7 +155,9 @@
 			reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches
 		});
 		sky = engine;
+		engine.effects = sound;
 		void engine.start();
+		coarse = matchMedia('(pointer: coarse)').matches;
 		const tablet = getComputedStyle(document.documentElement)
 			.getPropertyValue('--bp-tablet')
 			.trim();
@@ -150,13 +178,23 @@
 		addEventListener('resize', resize);
 		// music remembered as on waits for a tap before it may sound; on touch
 		// screens only the end of a tap counts as one, so pointerup, not pointerdown
-		const tap = () => music.resume();
+		const tap = () => {
+			music.resume();
+			sound.resume();
+		};
+		const pointed = (e: PointerEvent) => (lastInput = e.pointerType);
+		const keyed = () => (lastInput = 'key');
 		addEventListener('pointerup', tap);
 		addEventListener('keydown', tap);
+		addEventListener('pointerdown', pointed);
+		addEventListener('keydown', keyed);
 		return () => {
 			removeEventListener('pointerup', tap);
 			removeEventListener('keydown', tap);
+			removeEventListener('pointerdown', pointed);
+			removeEventListener('keydown', keyed);
 			music.dispose();
+			sound.dispose();
 			updates.clear();
 			removeEventListener('resize', resize);
 			narrow.removeEventListener('change', measure);
@@ -286,7 +324,11 @@
 
 	/** Where the autopilot is heading, by name, while it is. */
 	const headingName = $derived(
-		sky?.autopilot && heading ? (sky.describe(heading)?.name ?? null) : null
+		!sky?.autopilot || !heading
+			? null
+			: heading === SUN_KEY
+				? messages.theSun
+				: (sky.describe(heading)?.name ?? null)
 	);
 
 	/**
@@ -323,6 +365,37 @@
 	function go(key: string) {
 		heading = key;
 		sky?.flyTo(key);
+	}
+
+	/** Home to the Sun (H, the brand). */
+	function flyHome() {
+		if (!sky || sky.phase !== 'flying') return;
+		heading = SUN_KEY;
+		sky.flyHome();
+	}
+
+	/** The place whose panel is open, when you are not beside it already (Fly here, F). */
+	const flyHereKey = $derived(
+		notes.view && notes.place && sky?.nearKey !== notes.place.key ? notes.place.key : null
+	);
+
+	/** F, H and M while flying (/ and Cmd/Ctrl+K are the search field's); never while typing or in a dialog. */
+	function keys(e: KeyboardEvent) {
+		const key = shortcut(e);
+		if (!key || key === 'search' || sky?.phase !== 'flying') return;
+		if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+		if (key === 'fly-here') {
+			if (!flyHereKey) return;
+			e.preventDefault();
+			go(flyHereKey);
+		} else if (key === 'home') {
+			e.preventDefault();
+			flyHome();
+		} else {
+			e.preventDefault();
+			mute.toggle();
+			notes.say(mute.muted ? messages.soundMuted : messages.soundUnmuted);
+		}
 	}
 
 	/**
@@ -510,6 +583,78 @@
 		panels.closeSide();
 	}
 
+	/** Settings: the panel, or put it away; for guests too. */
+	function openSettings() {
+		panels.toggle({ kind: 'settings', step: 'main' });
+	}
+
+	/** Watched places, read afresh each time it opens. */
+	function openWatched() {
+		const watched = new WatchedList({
+			nameOf: (key) => placeName(key),
+			say: (text) => notes.say(text),
+			onStopped: (place) => watching.forget(place)
+		});
+		if (panels.show({ kind: 'settings', step: 'watched', watched })) void watched.load();
+	}
+
+	function openControls() {
+		controlsTab = controlsTabFor(lastInput, coarse);
+		panels.show({ kind: 'settings', step: 'controls' });
+	}
+
+	/** A watched place's name, or the station's, as far as either is known. */
+	function watchedName(key: string): string | null {
+		const id = stationIdOf(key);
+		return id ? (stations.station(id)?.name ?? null) : placeName(key);
+	}
+
+	/** Under a watched place's name: "Star in Lyra", "Station beside Vega". */
+	function watchedSub(key: string): string {
+		const id = stationIdOf(key);
+		if (id) {
+			const row = stations.station(id);
+			return placeEyebrow(
+				{ kind: 'station', constellation: null },
+				row ? placeName(row.place) : null
+			);
+		}
+		const info = sky?.describe(key);
+		return info ? placeEyebrow(info) : messages.star;
+	}
+
+	async function saveEdit(input: ProfileInput) {
+		if (!editing || editing.saving) return;
+		editing = { saving: true };
+		const code = await session.saveProfile(input);
+		if (!code) {
+			editing = null;
+			if (session.profile) notes.profiles.set(session.profile.$id, session.profile);
+			notes.say(messages.profileSaved);
+		} else if (code === 'taken') editing = { saving: false, taken: input.handle };
+		else editing = { saving: false, error: dataErrorWords(code, messages.profileNotSaved) };
+	}
+
+	function askDelete() {
+		const profile = session.profile;
+		if (!profile) return;
+		deleting = new DeleteAccount(profile.handle, async () => {
+			// your ship leaves the sky while the session can still say so
+			await travellers.stop();
+			const code = await session.deleteAccount();
+			if (code && sky?.phase === 'flying') travellers.start();
+			return code;
+		});
+	}
+
+	async function confirmDelete(flow: DeleteAccount) {
+		if (!(await flow.confirm())) return;
+		deleting = null;
+		panels.closeSide();
+		notes.signedOut();
+		notes.say(messages.accountDeleted);
+	}
+
 	function openSignIn() {
 		signIn = { sentTo: null, busy: false, resent: false };
 	}
@@ -573,6 +718,8 @@
 	}
 </script>
 
+<svelte:window onkeydown={keys} />
+
 <svelte:head>
 	<title>{messages.brand}</title>
 	<meta name="description" content={messages.tagline} />
@@ -583,6 +730,8 @@
 		{notes}
 		{watching}
 		station={stationPanel}
+		nearKey={sky?.nearKey ?? null}
+		onFlyTo={go}
 		readers={(key: string) => {
 			const id = stationIdOf(key);
 			const row = id ? stations.station(id) : null;
@@ -666,6 +815,7 @@
 				if (profile) openTraveller(profile);
 			}}
 			onLeave={() => (view.askingLeave = true)}
+			onFlyHere={sky?.nearKey !== place.key ? () => go(place.key) : undefined}
 		/>
 	{/if}
 {/snippet}
@@ -794,7 +944,6 @@
 			}}
 			moreNotes={!!mine?.next}
 			loadingMore={mine?.loadingMore ?? false}
-			music={music.on}
 			stations={{
 				loading: stations.loading,
 				error: stations.error,
@@ -833,12 +982,77 @@
 					: youTab === 'stations'
 						? stations.load()
 						: mine?.retry()}
-			onMusic={() => music.toggle()}
-			signingOut={leaving.busy}
-			error={leaving.error}
 			onClose={() => panels.closeSide()}
-			onSignOut={signOut}
 		/>
+	{/if}
+{/snippet}
+
+{#snippet settingsPanel()}
+	{#if side?.kind === 'settings'}
+		{#if side.step === 'controls'}
+			<ControlsPanel
+				tab={controlsTab}
+				onTab={(tab: ControlsTab) => (controlsTab = tab)}
+				onBack={() => panels.show({ kind: 'settings', step: 'main' })}
+			/>
+		{:else if side.step === 'credits'}
+			<CreditsPanel onBack={() => panels.show({ kind: 'settings', step: 'main' })} />
+		{:else if side.step === 'watched'}
+			{@const watched = side.watched}
+			<WatchedPanel
+				loading={watched.loading}
+				error={watched.error}
+				none={watched.places.length === 0}
+				rows={watched.shown.map((p) => ({
+					id: p.rowId,
+					title: p.name ?? watchedName(p.place) ?? messages.placeGone,
+					sub: watchedSub(p.place),
+					station: !!stationIdOf(p.place)
+				}))}
+				bind:query={watched.query}
+				onStop={(id: string) => void watched.stop(id)}
+				onRetry={() => watched.load()}
+				onBack={() => panels.show({ kind: 'settings', step: 'main' })}
+			/>
+		{:else}
+			{@const profile = session.status === 'ready' ? session.profile : null}
+			<SettingsPanel
+				music={{ on: music.on, title: music.title, author: music.author }}
+				effects={sound.on}
+				me={profile
+					? {
+							name: profile.name,
+							handle: profile.handle,
+							hue: profile.hue,
+							ship: messages.shipName(profile.ship),
+							watched: watching.places
+								.map(watchedName)
+								.filter((n): n is string => !!n)
+								.join(', ')
+						}
+					: null}
+				detail={sky?.detail ?? 'auto'}
+				software={sky?.software ?? false}
+				linksOnArrive={display.linksOnArrive}
+				mineOnArrive={display.mineOnArrive}
+				signingOut={leaving.busy}
+				error={leaving.error}
+				onMusic={() => music.toggle()}
+				onNext={() => music.next()}
+				onEffects={() => sound.toggle()}
+				onEdit={() => (editing = { saving: false })}
+				onWatched={openWatched}
+				onSignOut={signOut}
+				onDelete={askDelete}
+				onSignIn={openSignIn}
+				onDetail={(mode: DetailMode) => sky?.setDetail(mode)}
+				onLinks={(on: boolean) => display.setLinks(on)}
+				onMine={(on: boolean) => display.setMine(on)}
+				onControls={openControls}
+				onCredits={() => panels.show({ kind: 'settings', step: 'credits' })}
+				onClose={() => panels.closeSide()}
+			/>
+		{/if}
 	{/if}
 {/snippet}
 
@@ -974,7 +1188,9 @@
 				youNew={updates.fresh}
 				soundOn={music.on}
 				onSound={() => music.toggle()}
+				onSettings={openSettings}
 				onYou={you}
+				onHome={flyHome}
 				onToastAction={() => toast?.run?.()}
 				search={findBar}
 				panel={phone && finding && !notes.posting
@@ -983,17 +1199,19 @@
 						? notesPanel
 						: side?.kind === 'you' && session.profile
 							? youPanel
-							: side?.kind === 'feed'
-								? feedPanel
-								: side?.kind === 'traveller'
-									? travellerPanel
-									: side?.kind === 'letters'
-										? lettersPanel
-										: side?.kind === 'letter'
-											? sentPanel
-											: side?.kind === 'write-letter'
-												? writeLetterPanel
-												: undefined}
+							: side?.kind === 'settings'
+								? settingsPanel
+								: side?.kind === 'feed'
+									? feedPanel
+									: side?.kind === 'traveller'
+										? travellerPanel
+										: side?.kind === 'letters'
+											? lettersPanel
+											: side?.kind === 'letter'
+												? sentPanel
+												: side?.kind === 'write-letter'
+													? writeLetterPanel
+													: undefined}
 			/>
 		{/if}
 
@@ -1006,6 +1224,36 @@
 					taken={naming.taken}
 					error={naming.error}
 					onSave={saveProfile}
+				/>
+			</div>
+		{:else if skyUp && editing && session.profile}
+			{@const edit = editing}
+			<div class="cover over">
+				<ProfileDialog
+					edit
+					name={session.profile.name}
+					handle={session.profile.handle}
+					hue={session.profile.hue}
+					saving={edit.saving}
+					taken={edit.taken}
+					error={edit.error}
+					onSave={saveEdit}
+					onCancel={() => (editing = null)}
+				/>
+			</div>
+		{:else if skyUp && deleting}
+			{@const flow = deleting}
+			<div class="cover over">
+				<DeleteAccountDialog
+					step={flow.step}
+					handle={flow.handle}
+					bind:typed={flow.typed}
+					matches={flow.matches}
+					busy={flow.busy}
+					error={flow.error}
+					onContinue={() => flow.next()}
+					onConfirm={() => void confirmDelete(flow)}
+					onCancel={() => (deleting = null)}
 				/>
 			</div>
 		{:else if skyUp && founding}

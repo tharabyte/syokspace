@@ -22,7 +22,9 @@
 		onNotes,
 		onWrite,
 		onSound,
+		onSettings,
 		onYou,
+		onHome,
 		onToastAction,
 		search,
 		panel
@@ -49,7 +51,11 @@
 		onNotes: () => void;
 		onWrite: () => void;
 		onSound: () => void;
+		/** The gear: Settings, for guests too. */
+		onSettings: () => void;
 		onYou: () => void;
+		/** The brand flies home (as H does). */
+		onHome?: () => void;
 		onToastAction?: () => void;
 		/** The live search field for the top bar. */
 		search?: Snippet;
@@ -68,7 +74,9 @@
 		{onNotes}
 		{onSomewhere}
 		{onSound}
+		{onSettings}
 		{onYou}
+		{onHome}
 	/>
 	{#if toast}
 		<div class="sk-toastbar">

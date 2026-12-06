@@ -105,4 +105,42 @@ describe('ProfileDialog', () => {
 			.element(screen.getByRole('alert'))
 			.toHaveTextContent('You are offline. Check your connection and try again.');
 	});
+
+	it('edits your profile later: Your profile, filled in, Save and Cancel', async () => {
+		const onSave = vi.fn();
+		const onCancel = vi.fn();
+		const screen = await render(ProfileDialog, {
+			name: 'Rin',
+			handle: 'rin',
+			hue: 220,
+			edit: true,
+			onSave,
+			onCancel
+		});
+		const dialog = screen.getByRole('dialog', { name: 'Your profile' });
+		await expect.element(dialog.getByRole('textbox', { name: 'Name' })).toHaveValue('Rin');
+		await expect
+			.element(dialog.getByRole('radio', { name: 'Blue' }))
+			.toHaveAttribute('aria-checked', 'true');
+		await expect.element(dialog.getByRole('button', { name: 'Close' })).not.toBeInTheDocument();
+		await dialog.getByRole('textbox', { name: 'Name' }).fill('Rin Tan');
+		await dialog.getByRole('button', { name: 'Save' }).click();
+		expect(onSave).toHaveBeenCalledWith({ name: 'Rin Tan', handle: 'rin', hue: 220 });
+		await dialog.getByRole('button', { name: 'Cancel' }).click();
+		expect(onCancel).toHaveBeenCalledOnce();
+	});
+
+	it('cancels an edit on Escape', async () => {
+		const onCancel = vi.fn();
+		const screen = await render(ProfileDialog, {
+			name: 'Rin',
+			handle: 'rin',
+			edit: true,
+			onSave: vi.fn(),
+			onCancel
+		});
+		await expect.element(screen.getByRole('dialog', { name: 'Your profile' })).toBeVisible();
+		await userEvent.keyboard('{Escape}');
+		expect(onCancel).toHaveBeenCalledOnce();
+	});
 });

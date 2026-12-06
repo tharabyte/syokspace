@@ -51,7 +51,7 @@ import {
 	type ScreenPoint
 } from './coords.ts';
 import { joinUrl, loadGalaxies, loadStars, starName } from './data.ts';
-import { Detail } from './detail.ts';
+import { Detail, isSoftwareRenderer, type DetailMode } from './detail.ts';
 import { Emitter } from './events.ts';
 import { describePlace, lyBetween, PlaceFinder } from './find.ts';
 import { Flight } from './flight.ts';
@@ -70,7 +70,7 @@ import { LabelLayer } from './labels.ts';
 import { LinkLayer } from './links.ts';
 import { names } from './names.ts';
 import { readPalette } from './palette.ts';
-import { MILKY_WAY_KEY, type PlaceKey } from './places.ts';
+import { MILKY_WAY_KEY, SUN_KEY, type PlaceKey } from './places.ts';
 import {
 	cloudFragment,
 	cloudVertex,
@@ -119,6 +119,23 @@ class Disposed extends Error {}
 const close = (a: number, b: number) => Math.abs(a - b) <= Math.max(1e-9, Math.abs(b) * 1e-3);
 
 const nextFrame = () => new Promise<void>((done) => requestAnimationFrame(() => done()));
+
+/**
+ * The WebGL renderer's name (UNMASKED_RENDERER where the browser gives it), read from a
+ * throwaway context so the real one can be made to suit it (no multisampling on a CPU).
+ */
+function probeRenderer(): string | null {
+	try {
+		const gl = document.createElement('canvas').getContext('webgl2');
+		if (!gl) return null;
+		const info = gl.getExtension('WEBGL_debug_renderer_info');
+		const name = gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) as unknown;
+		gl.getExtension('WEBGL_lose_context')?.loseContext();
+		return typeof name === 'string' ? name : null;
+	} catch {
+		return null;
+	}
+}
 
 function rteGeometry(n: number) {
 	const g = new BufferGeometry();
@@ -183,7 +200,11 @@ export class SkyEngine implements Engine {
 	private stationMarks: StationMark[] = [];
 	/** the nearest station, worked out with the surroundings */
 	private readonly nearStation = { index: -1, dist: Infinity };
-	private readonly detail = new Detail();
+	/** made with the renderer, once it is known whether it draws on the CPU */
+	private detail = new Detail();
+	/** the detail setting, kept for the renderer when given before it */
+	private detailSetting: DetailMode = 'auto';
+	private software: boolean | null = null;
 	/** the pixel ratio at full detail: the device's, at most 2 */
 	private fullPixelRatio = 1;
 	private readonly ships = new Ships();
@@ -365,6 +386,25 @@ export class SkyEngine implements Engine {
 		this.emitFlight(true);
 	}
 
+	flyHome(): void {
+		this.flyTo(SUN_KEY);
+	}
+
+	setDetail(mode: DetailMode): void {
+		this.detailSetting = mode;
+		if (this.software === null) return;
+		const scale = this.detail.setMode(mode);
+		this.applyScale(scale ?? this.detail.scale);
+	}
+
+	detailMode(): DetailMode {
+		return this.detailSetting;
+	}
+
+	softwareRenderer(): boolean | null {
+		return this.software;
+	}
+
 	flyToSomewhere(candidates?: PlaceKey[]): PlaceKey {
 		const u = this.universe;
 		if (!u) throw new Error('The sky has not loaded yet.');
@@ -522,15 +562,20 @@ export class SkyEngine implements Engine {
 
 	private build(u: Universe) {
 		const palette = readPalette();
+		// a renderer that draws on the CPU starts at the lowest step, capped, without multisampling
+		const software = isSoftwareRenderer(probeRenderer());
+		this.software = software;
+		this.detail = new Detail({ software });
+		this.detail.setMode(this.detailSetting);
 		const r = new WebGLRenderer({
 			canvas: this.canvas,
-			antialias: true,
+			antialias: !software,
 			powerPreference: 'high-performance'
 		});
 		this.renderer = r;
 		// phones: never more than two device pixels per CSS pixel
 		this.fullPixelRatio = Math.min(window.devicePixelRatio || 1, 2);
-		r.setPixelRatio(this.fullPixelRatio);
+		r.setPixelRatio(this.fullPixelRatio * this.detail.scale);
 		r.setClearColor(palette.sky, 1);
 		r.autoClear = false;
 		// tone mapping happens once, at the end of the postprocessing chain
@@ -667,7 +712,7 @@ export class SkyEngine implements Engine {
 
 		this.composer = new EffectComposer(r, {
 			frameBufferType: HalfFloatType,
-			multisampling: Math.min(4, r.capabilities.maxSamples)
+			multisampling: this.software ? 0 : Math.min(4, r.capabilities.maxSamples)
 		});
 		this.composer.addPass(new RenderPass(this.scene, this.camera));
 		// stations over the universe, in their own depth range; drawn only when one is near
@@ -705,6 +750,7 @@ export class SkyEngine implements Engine {
 		this.resizer = new ResizeObserver(() => this.resize());
 		this.resizer.observe(this.canvas);
 		this.resize();
+		this.emitDetail();
 	}
 
 	private async loadMilkyWay() {
@@ -832,11 +878,13 @@ export class SkyEngine implements Engine {
 		const composer = this.composer;
 		const u = this.universe;
 		if (!r || !ship || !composer || !u) return;
+		// a capped renderer (software, see detail.ts) skips display frames; each it draws steps further
+		if (!this.detail.due(now)) return;
 		const frameMs = now - this.lastT;
-		const dt = Math.min(0.05, Math.max(0, frameMs / 1000));
+		const dt = Math.min(this.detail.fpsCap ? 0.1 : 0.05, Math.max(0, frameMs / 1000));
 		this.lastT = now;
 		const scale = this.detail.frame(frameMs);
-		if (scale !== null) this.setDetail(scale);
+		if (scale !== null) this.applyScale(scale);
 		const f = this.flight;
 
 		if (now - this.envAt > SURROUNDINGS_MS) {
@@ -927,14 +975,23 @@ export class SkyEngine implements Engine {
 		}
 	}
 
-	/** Draws at `scale` of the full pixel ratio (slow frames lower it; see detail.ts). */
-	private setDetail(scale: number) {
+	/** Draws at `scale` of the full pixel ratio (slow frames or the setting; see detail.ts). */
+	private applyScale(scale: number) {
 		const r = this.renderer;
 		if (!r || !this.composer) return;
 		r.setPixelRatio(this.fullPixelRatio * scale);
 		this.pixelRatio.value = r.getPixelRatio();
 		if (this.size.w && this.size.h) this.composer.setSize(this.size.w, this.size.h, false);
-		this.events.emit('detail', { scale, frameMs: this.detail.frameMs });
+		this.emitDetail();
+	}
+
+	private emitDetail() {
+		this.events.emit('detail', {
+			scale: this.detail.scale,
+			frameMs: this.detail.frameMs,
+			mode: this.detail.mode,
+			software: this.detail.software
+		});
 	}
 
 	private setFov(fov: number) {
@@ -1572,6 +1629,8 @@ export class SkyEngine implements Engine {
 			was.target?.key === ap?.key &&
 			(was.following?.id ?? null) === following &&
 			was.throttle === f.throttle &&
+			was.boost === f.boost &&
+			Math.abs(was.thrust - f.thrust) < 0.02 &&
 			close(was.speedLyPerSec, speedLyPerSec) &&
 			close(was.target?.lyToGo ?? 0, lyToGo)
 		)
@@ -1584,6 +1643,8 @@ export class SkyEngine implements Engine {
 				? { key: ap.key, name: this.target?.name ?? this.universe?.name(ap.key) ?? '', lyToGo }
 				: null,
 			throttle: f.throttle,
+			thrust: f.thrust,
+			boost: f.boost,
 			following: following ? { id: following } : null
 		};
 		this.events.emit('flight', this.sentFlight);

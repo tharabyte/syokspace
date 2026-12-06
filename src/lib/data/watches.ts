@@ -1,10 +1,12 @@
 import { WATCHES_MAX } from '#lib/limits.ts';
+import { stationIdOf } from '#lib/station.ts';
 import { ID, Permission, Query, Role } from 'appwrite';
 import { PLACE_KEY_MAX } from '../limits.ts';
+import { rowsByIds } from './byIds.ts';
 import { tablesDB } from './client.ts';
 import { DataError, toDataError } from './errors.ts';
 import { DATABASE_ID, TABLES } from './ids.ts';
-import type { WatchRow } from './types.ts';
+import type { StationRow, WatchRow } from './types.ts';
 
 // Watching a place: the one table people write straight from the browser
 // (docs/data-model.md). A row holds only the place; it is yours because its
@@ -27,6 +29,42 @@ export async function listWatches(): Promise<WatchRow[]> {
 	} catch (e) {
 		throw toDataError(e);
 	}
+}
+
+/** A place you watch, named, with the watch row that stops watching it (`unwatch(rowId)`). */
+export type WatchedPlace = {
+	rowId: string;
+	place: string;
+	/** The station's name, or the sky's; null when neither can say (a station closed or no longer yours to read). */
+	name: string | null;
+	/** When you started watching it. */
+	since: string;
+};
+
+/**
+ * The places you watch, oldest first, each with its name: a station's from
+ * its row (one read for all of them), any other place's from `nameOf`, the
+ * sky's names (the engine's describe(key)?.name).
+ */
+export async function listWatchedPlaces(
+	nameOf: (key: string) => string | null
+): Promise<WatchedPlace[]> {
+	const rows = await listWatches();
+	const stationIds = rows.map((r) => stationIdOf(r.place)).filter((id): id is string => !!id);
+	let stations = new Map<string, string>();
+	if (stationIds.length > 0) {
+		try {
+			const found = await rowsByIds<StationRow>(TABLES.stations, stationIds);
+			stations = new Map(found.map((s) => [s.$id, s.name]));
+		} catch (e) {
+			throw toDataError(e);
+		}
+	}
+	return rows.map((r) => {
+		const stationId = stationIdOf(r.place);
+		const name = stationId ? (stations.get(stationId) ?? null) : nameOf(r.place);
+		return { rowId: r.$id, place: r.place, name, since: r.$createdAt };
+	});
 }
 
 /** Starts watching a place: a row only `userId` (you) can read and remove. */

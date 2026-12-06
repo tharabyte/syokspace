@@ -9,15 +9,19 @@ const fake = vi.hoisted(() => ({
 	createRow: vi.fn(),
 	deleteRow: vi.fn()
 }));
+const stationRows = vi.hoisted(() => ({ rowsByIds: vi.fn() }));
+vi.mock('./byIds.ts', () => ({ rowsByIds: stationRows.rowsByIds }));
 vi.mock('./client.ts', () => ({
 	tablesDB: { listRows: fake.listRows, createRow: fake.createRow, deleteRow: fake.deleteRow }
 }));
 
-const { WATCHES_READ, listWatches, unwatch, watchPlace } = await import('./watches.ts');
+const { WATCHES_READ, listWatchedPlaces, listWatches, unwatch, watchPlace } =
+	await import('./watches.ts');
 
 const WATCHES = { databaseId: DATABASE_ID, tableId: TABLES.watches };
 
 beforeEach(() => {
+	stationRows.rowsByIds.mockReset();
 	fake.listRows.mockReset();
 	fake.createRow.mockReset();
 	fake.deleteRow.mockReset();
@@ -72,5 +76,51 @@ describe('unwatch', () => {
 	it('counts a watch already gone as done', async () => {
 		fake.deleteRow.mockRejectedValue(new AppwriteException('gone', 404, 'row_not_found'));
 		await expect(unwatch('w2')).resolves.toBeUndefined();
+	});
+});
+
+describe('listWatchedPlaces', () => {
+	const watch = (id: string, place: string) => ({
+		$id: id,
+		$createdAt: `2026-12-0${id.slice(1)}T00:00:00.000+00:00`,
+		place
+	});
+	const sky: Record<string, string> = { 'star:91262': 'Vega', 'gal:mw': 'Milky Way' };
+	const nameOf = (key: string) => sky[key] ?? null;
+
+	it('gives each place you watch with its name, oldest first, its watch row to stop watching by', async () => {
+		fake.listRows.mockResolvedValue({
+			total: 3,
+			rows: [watch('w1', 'star:91262'), watch('w2', 'st:harbour'), watch('w3', 'gal:mw')]
+		});
+		stationRows.rowsByIds.mockResolvedValue([{ $id: 'harbour', name: 'Old Harbour' }]);
+		expect(await listWatchedPlaces(nameOf)).toEqual([
+			{ rowId: 'w1', place: 'star:91262', name: 'Vega', since: watch('w1', '').$createdAt },
+			{ rowId: 'w2', place: 'st:harbour', name: 'Old Harbour', since: watch('w2', '').$createdAt },
+			{ rowId: 'w3', place: 'gal:mw', name: 'Milky Way', since: watch('w3', '').$createdAt }
+		]);
+		expect(stationRows.rowsByIds).toHaveBeenCalledExactlyOnceWith(TABLES.stations, ['harbour']);
+	});
+
+	it('names a station from its row, never from the sky, and asks for no stations when none is watched', async () => {
+		fake.listRows.mockResolvedValue({ total: 1, rows: [watch('w1', 'star:91262')] });
+		await listWatchedPlaces(nameOf);
+		expect(stationRows.rowsByIds).not.toHaveBeenCalled();
+	});
+
+	it('gives null for a name nobody can give: a station closed or no longer yours to read, a place the sky does not know', async () => {
+		fake.listRows.mockResolvedValue({
+			total: 2,
+			rows: [watch('w1', 'st:closed'), watch('w2', 'star:1')]
+		});
+		stationRows.rowsByIds.mockResolvedValue([]);
+		const places = await listWatchedPlaces(nameOf);
+		expect(places.map((p) => p.name)).toEqual([null, null]);
+	});
+
+	it('words a failure as a DataError', async () => {
+		fake.listRows.mockResolvedValue({ total: 1, rows: [watch('w1', 'st:harbour')] });
+		stationRows.rowsByIds.mockRejectedValue(new AppwriteException('down', 0, 'general_unknown'));
+		await expect(listWatchedPlaces(nameOf)).rejects.toBeInstanceOf(DataError);
 	});
 });

@@ -288,6 +288,8 @@ export type NotesOptions = {
 	me: () => NotesMe | null;
 	/** Opens the sign-in dialog: a guest tried to write, reply or link. */
 	askSignIn: () => void;
+	/** A note of yours went up (the sound effects' sparkle). */
+	posted?: () => void;
 	deps?: NotesDeps | (() => Promise<NotesDeps>);
 };
 
@@ -1051,6 +1053,7 @@ export class NotesSession {
 		if (place) this.#arrive(place, note);
 		this.#showLines();
 		this.say(messages.noteLeftOn(draft.place.name));
+		this.#options.posted?.();
 	}
 
 	// ---------- link this note to (3.7) ----------

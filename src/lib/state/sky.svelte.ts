@@ -1,6 +1,14 @@
 // The one sky session: owns the engine and keeps what the screens show in runes state.
 // The engine is plain TypeScript; only reports cross into reactivity, never three.js objects.
-import type { Engine, EngineOptions, PlaceInfo, ShipMark, StationMark } from '#lib/engine/api.ts';
+import type {
+	DetailMode,
+	Engine,
+	EngineOptions,
+	PlaceInfo,
+	ShipMark,
+	StationMark
+} from '#lib/engine/api.ts';
+import { deviceStorage, type DeviceStorage } from './device.ts';
 import { hudFlight, hudWhere, type FlightReport, type WhereReport } from './hud.ts';
 
 export type Phase = 'loading' | 'failed' | 'welcome' | 'flying';
@@ -10,6 +18,18 @@ export const PASSED_MAX = 20;
 
 /** Builds the engine. Loaded on demand, in the browser, so three.js stays out of the server render. */
 export type LoadEngine = (options: EngineOptions) => Promise<Engine>;
+
+/** What the sound effects hear from the sky (Sound in state/sound.svelte.ts fits). */
+export interface SkyEffects {
+	/** how hard the engines push, 0..1, and whether boost is held; (0, false) is silence */
+	hum(thrust: number, boost: boolean): void;
+	/** the autopilot arrived at a place */
+	arrived(): void;
+}
+
+const DETAIL_KEY = 'syokspace:detail';
+const isDetailMode = (v: string | null): v is DetailMode =>
+	v === 'auto' || v === 'low' || v === 'high';
 
 const loadEngine: LoadEngine = async (options) =>
 	(await import('#lib/engine/api.ts')).createEngine(options);
@@ -26,6 +46,12 @@ export class SkySession {
 	passed = $state<string[]>([]);
 	/** the user id of the traveller whose ship you follow; null when none */
 	following = $state<string | null>(null);
+	/** the detail setting (Auto, Low, High), remembered on this device */
+	detail = $state<DetailMode>('auto');
+	/** the renderer draws on the CPU (no GPU); null until the sky has made its renderer */
+	software = $state<boolean | null>(null);
+	/** set by the page to hear the engine (the sound effects); null hears nothing */
+	effects: SkyEffects | null = null;
 	#where = $state<WhereReport>({ near: null, nearKey: null, lyFromSun: 0, region: '' });
 	#flight = $state<FlightReport>({ mode: 'still', speedLyPerSec: 0, target: null });
 
@@ -40,14 +66,22 @@ export class SkySession {
 	#off: (() => void)[] = [];
 	#options: EngineOptions;
 	#load: LoadEngine;
+	#store: DeviceStorage;
 	/** the last ships given, kept for an engine that is still loading */
 	#ships: ShipMark[] = [];
 	/** the last stations given, kept for an engine that is still loading */
 	#stations: StationMark[] = [];
 
-	constructor(options: EngineOptions, load: LoadEngine = loadEngine) {
+	constructor(
+		options: EngineOptions,
+		load: LoadEngine = loadEngine,
+		storage: DeviceStorage = deviceStorage
+	) {
 		this.#options = options;
 		this.#load = load;
+		this.#store = storage;
+		const kept = storage.get(DETAIL_KEY);
+		if (isDetailMode(kept)) this.detail = kept;
 	}
 
 	async start(): Promise<void> {
@@ -59,6 +93,7 @@ export class SkySession {
 		this.#engine = engine;
 		engine.showShips(this.#ships);
 		engine.showStations(this.#stations);
+		engine.setDetail(this.detail);
 		this.#off = [
 			engine.on('progress', (e) => {
 				this.step = e.step;
@@ -72,6 +107,7 @@ export class SkySession {
 			}),
 			engine.on('flight', (e) => {
 				this.#flight = e;
+				this.effects?.hum(e.thrust, e.boost);
 				const following = e.following?.id ?? null;
 				// following takes the throttle and hands it back at 0: show what the engine has
 				if (following !== this.following) this.throttle = e.throttle;
@@ -80,7 +116,11 @@ export class SkySession {
 			engine.on('select', (e) => {
 				this.selected = e.key ? { key: e.key, name: e.name ?? this.#name(e.key) } : null;
 			}),
-			engine.on('arrive', (e) => this.#pass(e.key))
+			engine.on('arrive', (e) => {
+				this.#pass(e.key);
+				this.effects?.arrived();
+			}),
+			engine.on('detail', (e) => (this.software = e.software))
 		];
 		await engine.start();
 	}
@@ -124,8 +164,21 @@ export class SkySession {
 		this.selected = info ? { key: info.key, name: info.name } : null;
 	}
 
+	/** Sets the autopilot for a place (F: the place open in a panel). */
 	flyTo(key: string): void {
 		this.#engine?.flyTo(key);
+	}
+
+	/** Sets the autopilot for the Sun (H, the brand); nothing before the sky has loaded. */
+	flyHome(): void {
+		this.#engine?.flyHome();
+	}
+
+	/** Auto, Low or High; remembered on this device and given to the engine (now, or when it starts). */
+	setDetail(mode: DetailMode): void {
+		this.detail = mode;
+		this.#store.set(DETAIL_KEY, mode);
+		this.#engine?.setDetail(mode);
 	}
 
 	describe(key: string): PlaceInfo | null {
@@ -181,6 +234,7 @@ export class SkySession {
 		this.#off = [];
 		this.#engine?.dispose();
 		this.#engine = null;
+		this.effects?.hum(0, false);
 		this.#where = { near: null, nearKey: null, lyFromSun: 0, region: '' };
 		this.#flight = { mode: 'still', speedLyPerSec: 0, target: null };
 		this.selected = null;

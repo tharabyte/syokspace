@@ -6,7 +6,7 @@ The syokspace schema as code, in the Appwrite CLI config format.
 |---|---|
 | `appwrite.config.json` | project `6b14b7ea001781a2325a` (Singapore), database `syokspace`, its tables (columns, indexes, row security, table permissions), the `photos` bucket and the functions |
 | `functions/notes/` | Fn `notes` (notes, replies, links): `src/main.ts` (the runtime entry), `src/handler.ts` (the rules, tested without Appwrite), `src/store.ts` (TablesDB and Storage), `src/shared/` (copies of `src/lib/limits.ts`, `src/lib/note.ts`, `src/lib/station.ts` and `src/lib/engine/places.ts`) |
-| `functions/people/` | Fn `people` (profiles, stations and letters): `src/main.ts` sends the execution's path `/profiles`, `/stations` or `/letters` to its area and answers 404 to any other; each area is a folder (`src/profiles/`, `src/stations/`, `src/letters/`) with its `handler.ts` and `store.ts`; `src/shared/` holds one set of copies of `src/lib/limits.ts`, `src/lib/profile.ts`, `src/lib/note.ts`, `src/lib/station.ts`, `src/lib/engine/places.ts` and `src/lib/letter.ts` |
+| `functions/people/` | Fn `people` (profiles, stations, letters and account): `src/main.ts` sends the execution's path `/profiles`, `/stations`, `/letters` or `/account` to its area and answers 404 to any other; each area is a folder (`src/profiles/`, `src/stations/`, `src/letters/`, `src/account/`) with its `handler.ts` and `store.ts`; `src/shared/` holds one set of copies of `src/lib/limits.ts`, `src/lib/profile.ts`, `src/lib/note.ts`, `src/lib/station.ts`, `src/lib/engine/places.ts` and `src/lib/letter.ts` |
 
 The Free plan's 5 functions are counted across the whole organization, so the
 functions are grouped by area to fit (D-043 in `docs/decisions.md`).
@@ -41,16 +41,15 @@ app files it needs are copies in its `src/shared/`.
 
 | Function | Runs for | Key scopes | Status |
 |---|---|---|---|
-| `profiles` | `users` | `rows.read`, `rows.write` | deployed to develop |
 | `notes` | `users` | `rows.read`, `rows.write`, `files.read`, `files.write` | deployed to develop (M6, stations included) |
-| `stations` | `users` | `rows.read`, `rows.write`, `files.read`, `files.write`; 60 s | written; develop refuses a third function (below) |
-| `letters` | `users` | `rows.read`, `rows.write`, `files.read`, `files.write` | written; develop refuses a third function (below) |
+| `people` | `users` | `rows.read`, `rows.write`, `files.read`, `files.write`, `users.write` (`/account` deletes the caller's account, D-044); 60 s | deployed to develop (`/profiles`, `/stations`, `/letters`, `/account`) |
 
-On 2026-12-06 `push functions --function-id stations` (and `letters`) was
+Until 2026-12-07 `profiles`, `stations` and `letters` were functions of their
+own. On 2026-12-06 `push functions --function-id stations` (and `letters`) was
 refused: "The maximum number of functions allowed for the selected plan has
 reached", with only `profiles` and `notes` on develop. The Free plan's counts
-appear to be shared across the organization's projects, so a slot has to be
-freed elsewhere, or the plan changed, before they deploy.
+are shared across the organization's projects, so the three were grouped into
+`people` (D-043).
 
 ## Pushing
 
@@ -99,7 +98,9 @@ file in its `src/shared/` list above.
 
 Fn `people` replaced `profiles`, `stations` and `letters` on develop on
 2026-12-07: `profiles` was deleted to free its slot and `people` pushed in its
-place (deployment `6b1595c7bf48bc86cf97`).
+place (deployment `6b1595c7bf48bc86cf97`). `/account` and the `users.write`
+scope went to develop on 2026-12-07 (deployment `6b15a5a21cfde88a0a1a`); the
+CLI's `push functions` sets the scopes with the code, so no separate push.
 
 ## Permission tests
 

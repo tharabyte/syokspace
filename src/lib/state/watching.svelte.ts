@@ -110,6 +110,11 @@ export class Watching {
 		}
 	}
 
+	/** Stopped elsewhere (Settings, Watched places): the bell goes off without asking Appwrite again. */
+	forget(place: string): void {
+		this.#watches = this.#watches.filter((w) => w.place !== place);
+	}
+
 	/** Signed out: nothing is watched, and answers still on their way are dropped. */
 	clear(): void {
 		this.#era += 1;

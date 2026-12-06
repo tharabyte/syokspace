@@ -55,6 +55,21 @@ const props = (over: Record<string, unknown> = {}) => ({
 });
 
 describe('StationPanel', () => {
+	it('has Fly here in its foot while you are away, for anyone who has it open', async () => {
+		const onFlyHere = vi.fn();
+		const screen = await render(
+			StationPanel,
+			props({ canWrite: false, invite: null, youKeepIt: false, onFlyHere })
+		);
+		await screen.getByRole('button', { name: 'Fly here' }).click();
+		expect(onFlyHere).toHaveBeenCalledOnce();
+		const there = await render(StationPanel, props());
+		expect(there.container.querySelectorAll('[aria-label="Fly here"]')).toHaveLength(0);
+		await expect
+			.element(there.getByRole('button', { name: 'Write in this station' }))
+			.toBeVisible();
+	});
+
 	it('heads with the place it sits beside and its name, a few faces, never a count', async () => {
 		const screen = await render(StationPanel, props());
 		const panel = screen.getByRole('region', { name: 'Rooftop watchers' });

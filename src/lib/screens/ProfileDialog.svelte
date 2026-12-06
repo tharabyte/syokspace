@@ -1,6 +1,8 @@
 <script lang="ts">
 	// 1.5 Who is flying? A name, a handle and a colour, asked once after the
 	// first sign-in. It cannot be closed: the route saves and moves on.
+	// 9.3 Your profile (`edit`): the same form later, from Settings, with Save
+	// and Cancel (and Escape).
 	import { untrack } from 'svelte';
 	import Button from '#lib/components/Button.svelte';
 	import Dialog from '#lib/components/Dialog.svelte';
@@ -24,7 +26,9 @@
 		saving = false,
 		taken,
 		error,
-		onSave
+		edit = false,
+		onSave,
+		onCancel
 	}: {
 		/** The name the account came with (Google's), or empty. */
 		name: string;
@@ -36,7 +40,11 @@
 		taken?: string;
 		/** A save that failed for another reason, in words. */
 		error?: string;
+		/** Your profile, changed later (9.3): Save and Cancel in place of Start flying. */
+		edit?: boolean;
 		onSave: (input: ProfileInput) => void;
+		/** Leaves an edit unsaved. */
+		onCancel?: () => void;
 	} = $props();
 
 	// the props only seed the form; from here the person owns what is typed
@@ -72,7 +80,12 @@
 	}
 </script>
 
-<Dialog title={messages.whoIsFlying} closable={false}>
+<Dialog
+	title={edit ? messages.yourProfile : messages.whoIsFlying}
+	closable={edit && !saving}
+	closeMark={false}
+	onClose={onCancel}
+>
 	<p class="sk-muted flat">{messages.whoIsFlyingBody}</p>
 	<form class="contents" novalidate onsubmit={save}>
 		<Field
@@ -103,8 +116,13 @@
 		{/if}
 		<div class="sk-dialog__actions">
 			<Button variant="primary" type="submit" block aria-disabled={saving} aria-busy={saving}>
-				{saving ? messages.saving : messages.startFlying}
+				{saving ? messages.saving : edit ? messages.save : messages.startFlying}
 			</Button>
+			{#if edit}
+				<Button variant="quiet" block onclick={() => !saving && onCancel?.()}>
+					{messages.cancel}
+				</Button>
+			{/if}
 		</div>
 	</form>
 </Dialog>

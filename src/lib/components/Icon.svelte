@@ -27,6 +27,13 @@
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import Calendar from '@lucide/svelte/icons/calendar';
+	import Settings from '@lucide/svelte/icons/settings';
+	import Keyboard from '@lucide/svelte/icons/keyboard';
+	import BookOpen from '@lucide/svelte/icons/book-open';
+	import LogIn from '@lucide/svelte/icons/log-in';
+	import LogOut from '@lucide/svelte/icons/log-out';
+	import Music from '@lucide/svelte/icons/music';
+	import SkipForward from '@lucide/svelte/icons/skip-forward';
 
 	const LINE: Record<Exclude<IconName, 'spark'>, Component<LucideProps>> = {
 		ship: Navigation2,
@@ -52,7 +59,14 @@
 		plus: Plus,
 		next: ChevronRight,
 		down: ChevronDown,
-		calendar: Calendar
+		calendar: Calendar,
+		settings: Settings,
+		keyboard: Keyboard,
+		book: BookOpen,
+		signIn: LogIn,
+		signOut: LogOut,
+		music: Music,
+		skip: SkipForward
 	};
 
 	let { name, size = 18 }: { name: IconName; size?: number } = $props();

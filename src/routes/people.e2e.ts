@@ -40,7 +40,7 @@ test('you watch a place from its notes, and stop watching it', async ({ page }) 
 	await expect.poll(() => appwrite.state.tables.watches?.length ?? 0).toBe(0);
 });
 
-test('You shows Updates, your notes and Music', async ({ page }) => {
+test('You shows Updates and your notes; Music is in Settings', async ({ page }) => {
 	await stubAppwrite(page, { signedIn: true });
 	await startFlying(page);
 	await page.getByRole('button', { name: /^You/ }).click();
@@ -50,7 +50,12 @@ test('You shows Updates, your notes and Music', async ({ page }) => {
 	await you.getByRole('tab', { name: 'Your notes' }).click();
 	await expect(you.getByRole('tabpanel', { name: 'Your notes' })).toBeVisible();
 
-	const music = you.getByRole('switch', { name: 'Music' });
+	await expect(you.getByRole('switch', { name: 'Music' })).toHaveCount(0);
+
+	await page.getByRole('button', { name: 'Settings' }).click();
+	const music = page
+		.getByRole('region', { name: 'Settings' })
+		.getByRole('switch', { name: 'Music' });
 	await expect(music).toHaveAttribute('aria-checked', 'false');
 	await music.click();
 	await expect(music).toHaveAttribute('aria-checked', 'true');

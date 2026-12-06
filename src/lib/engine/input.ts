@@ -1,5 +1,6 @@
 // Keyboard, mouse, wheel and touch on the sky. The engine owns these; the UI's thumb stick
 // steers through steer(). W/S or the wheel set speed, drag or arrows steer, Space stops.
+// Up means up: ArrowUp, a drag up and the stick pushed up all lift the nose (pitch +1).
 import { MathUtils } from 'three';
 import type { Flight } from './flight.ts';
 
@@ -113,7 +114,8 @@ export class Input {
 			f.input.yaw =
 				(k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) -
 				(k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
-			f.input.pitch = (k.has('ArrowDown') ? 1 : 0) - (k.has('ArrowUp') ? 1 : 0);
+			// up lifts the nose, as a drag up and the stick pushed up do
+			f.input.pitch = (k.has('ArrowUp') ? 1 : 0) - (k.has('ArrowDown') ? 1 : 0);
 		}
 		f.input.roll = (k.has('KeyE') ? 1 : 0) - (k.has('KeyQ') ? 1 : 0);
 		f.boost = k.has('ShiftLeft') || k.has('ShiftRight');

@@ -26,7 +26,17 @@ export type IconName =
 	| 'plus'
 	| 'next'
 	| 'down'
-	| 'calendar';
+	| 'calendar'
+	| 'settings'
+	| 'keyboard'
+	| 'book'
+	| 'signIn'
+	| 'signOut'
+	| 'music'
+	| 'skip';
 
 /** What the ship is doing, as the FlightPad words it. */
 export type FlightMode = 'cruising' | 'still' | 'autopilot' | 'following';
+
+/** One part of how a thing is done (KeyList): a key cap, a joining word ("or", "+"), or a gesture. */
+export type KeyPart = { key: string } | { word: string } | { gesture: string };

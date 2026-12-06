@@ -8,6 +8,7 @@ describe('TopBar while flying', () => {
 		onNotes: vi.fn(),
 		onSomewhere: vi.fn(),
 		onSound: vi.fn(),
+		onSettings: vi.fn(),
 		onYou: vi.fn()
 	});
 
@@ -63,6 +64,28 @@ describe('TopBar while flying', () => {
 		expect(h.onSomewhere).toHaveBeenCalledOnce();
 		expect(h.onSound).toHaveBeenCalledOnce();
 		expect(h.onYou).toHaveBeenCalledOnce();
+	});
+
+	it('has Settings just before You, and calls back for it', async () => {
+		const h = handlers();
+		const screen = await render(TopBar, h);
+		const gear = screen.getByRole('button', { name: 'Settings' });
+		await expect.element(gear).toHaveClass('sk-iconbtn', 'sk-iconbtn--glass');
+		const you = screen.getByRole('button', { name: 'You', exact: true }).element();
+		expect(gear.element().nextElementSibling).toBe(you);
+		await gear.click();
+		expect(h.onSettings).toHaveBeenCalledOnce();
+	});
+
+	it('flies home on the brand, which stays a link for no script', async () => {
+		const onHome = vi.fn();
+		const screen = await render(TopBar, { ...handlers(), onHome });
+		const brand = screen.getByRole('link', { name: 'syokspace, fly home' });
+		await expect.element(brand).toHaveAttribute('href', '/');
+		const before = location.href;
+		await brand.click();
+		expect(onHome).toHaveBeenCalledOnce();
+		expect(location.href).toBe(before);
 	});
 
 	it('names the dot on You when something is new', async () => {

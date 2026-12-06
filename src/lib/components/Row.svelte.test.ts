@@ -1,3 +1,4 @@
+import { createRawSnippet } from 'svelte';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import Row from './Row.svelte';
@@ -61,5 +62,27 @@ describe('Row', () => {
 		const row = screen.getByRole('button', { name: /Kairi/ });
 		expect(row.element().querySelector('.sk-avatar')).not.toBeNull();
 		expect(row.element().querySelector('.sk-row__mark')).toBeNull();
+	});
+
+	it('is a plain row, not a button, when it opens nothing, with an action at its end', async () => {
+		const onEdit = vi.fn();
+		const action = createRawSnippet(() => ({
+			render: () => '<button type="button">Edit</button>',
+			setup: (node: Element) => {
+				node.addEventListener('click', onEdit);
+			}
+		}));
+		const screen = await render(Row, {
+			person: { name: 'Rin', hue: 40 },
+			title: 'Rin',
+			sub: '@rin',
+			action
+		});
+		const row = screen.container.querySelector('.sk-row')!;
+		expect(row.tagName).toBe('DIV');
+		await expect.element(screen.getByText('@rin')).toHaveClass('sk-row__sub');
+		await screen.getByRole('button', { name: 'Edit' }).click();
+		expect(onEdit).toHaveBeenCalledOnce();
+		expect(row.querySelector('.sk-row__end button')).not.toBeNull();
 	});
 });

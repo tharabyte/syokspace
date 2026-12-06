@@ -31,6 +31,7 @@ function fakes(over: Partial<SessionDeps> = {}): SessionDeps {
 		getProfile: vi.fn(() => Promise.resolve(null)),
 		saveProfile: vi.fn((input: ProfileInput) => Promise.resolve(row(input))),
 		signOut: vi.fn(() => Promise.resolve()),
+		deleteAccount: vi.fn(() => Promise.resolve()),
 		sendSignInLink: vi.fn(() => Promise.resolve()),
 		startGoogleSignIn: vi.fn(),
 		...over
@@ -113,6 +114,37 @@ describe('Session.saveProfile', () => {
 			fakes({ saveProfile: vi.fn(() => Promise.reject(new Error('boom'))) })
 		);
 		expect(await session.saveProfile({ name: 'Rin', handle: 'rin', hue: 40 })).toBe('unknown');
+	});
+});
+
+describe('Session.deleteAccount', () => {
+	async function signedIn(over: Partial<SessionDeps> = {}) {
+		const deps = fakes({
+			currentUser: vi.fn(() => Promise.resolve(rin)),
+			getProfile: vi.fn(() => Promise.resolve(row())),
+			...over
+		});
+		const session = new Session(deps);
+		await session.check();
+		return { session, deps };
+	}
+
+	it('deletes your account, and you fly on as a guest', async () => {
+		const { session, deps } = await signedIn();
+		expect(await session.deleteAccount()).toBeNull();
+		expect(deps.deleteAccount).toHaveBeenCalledOnce();
+		expect(session.status).toBe('guest');
+		expect(session.me).toBeNull();
+		expect(session.profile).toBeNull();
+	});
+
+	it('keeps you signed in and gives the code when it did not finish', async () => {
+		const { session } = await signedIn({
+			deleteAccount: vi.fn(() => Promise.reject(new DataError('unknown')))
+		});
+		expect(await session.deleteAccount()).toBe('unknown');
+		expect(session.status).toBe('ready');
+		expect(session.profile?.handle).toBe('rin_tan');
 	});
 });
 

@@ -391,7 +391,14 @@ describe('functions', () => {
 		expect(f.logging).toBe(true);
 		// D-034: a private station's notes are rewritten a page at a time.
 		expect(f.timeout).toBe(60);
-		expect(sorted(f.scopes)).toEqual(['files.read', 'files.write', 'rows.read', 'rows.write']);
+		// D-044: /account deletes the caller's own Appwrite account, so people alone may write users.
+		expect(sorted(f.scopes)).toEqual([
+			'files.read',
+			'files.write',
+			'rows.read',
+			'rows.write',
+			'users.write'
+		]);
 	});
 
 	it('are notes and people, grouped by area to fit the Free plan (D-043)', () => {

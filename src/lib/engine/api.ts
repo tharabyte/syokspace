@@ -1,10 +1,12 @@
 // The engine's contract with the UI. One component (Sky.svelte) creates the engine on mount,
 // listens to its events and sends it commands; nothing else touches it.
+import type { DetailMode } from './detail.ts';
 import { SkyEngine } from './SkyEngine.ts';
 import type { PlaceKey } from './places.ts';
 import type { ShipMark } from './ships.ts';
 import type { StationMark } from './stations.ts';
 
+export type { DetailMode } from './detail.ts';
 export type { PlaceKey } from './places.ts';
 export type { ShipMark } from './ships.ts';
 export type { StationMark, StationModelName } from './stations.ts';
@@ -58,14 +60,22 @@ export interface EngineEvents {
 		target: { key: PlaceKey; name: string; lyToGo: number } | null;
 		/** 0..1 */
 		throttle: number;
+		/** how hard the engines push, 0..1: the throttle in your hands, the autopilot's push otherwise; 0 at rest */
+		thrust: number;
+		/** Shift held: four times the cruise speed */
+		boost: boolean;
 		/** the traveller whose ship you follow (tap their tag, or follow()); null when none */
 		following: { id: string } | null;
 	};
 	/** a place was picked in the sky (null: empty sky). Not sent for select() calls. */
 	select: { key: PlaceKey | null; name: string | null };
 	arrive: { key: PlaceKey; name: string };
-	/** frames ran slow (or quick again) for a while: the sky is now drawn at `scale` of full detail */
-	detail: { scale: number; frameMs: number };
+	/**
+	 * Once the renderer is made, then whenever the scale or the setting changes: the sky is
+	 * drawn at `scale` of full detail. `software`: the renderer draws on the CPU (no GPU), so
+	 * Auto started at the lowest step and frames are capped (see detail.ts).
+	 */
+	detail: { scale: number; frameMs: number; mode: DetailMode; software: boolean };
 }
 
 export interface Engine {
@@ -77,7 +87,10 @@ export interface Engine {
 	/** -1..1 each from a thumb stick: x turns right, y lifts the nose; (0, 0) releases */
 	steer(x: number, y: number): void;
 	stop(): void;
+	/** Sets the autopilot for a place (the one open in a panel, say); unknown keys are ignored. */
 	flyTo(key: PlaceKey): void;
+	/** Sets the autopilot for the Sun; nothing before the sky has loaded. */
+	flyHome(): void;
 	/**
 	 * Picks a place, flies there, and returns its key. Throws before ready. Given a non-empty
 	 * list, picks at random among those the sky knows (each once), never the place you are at
@@ -125,6 +138,14 @@ export interface Engine {
 	follow(id: string | null): void;
 	/** Your ship: position (pc from the Sun) and velocity (pc/s); null before ready. */
 	shipState(): { p: [number, number, number]; v: [number, number, number] } | null;
+	/**
+	 * Auto (follows frame time), Low (the lowest step) or High (full detail, the device's pixel
+	 * ratio up to 2). May be given before start; kept until changed. Reported by `detail`.
+	 */
+	setDetail(mode: DetailMode): void;
+	detailMode(): DetailMode;
+	/** Whether the renderer draws on the CPU (no GPU); null until the renderer is made. */
+	softwareRenderer(): boolean | null;
 	resize(): void;
 	dispose(): void;
 }

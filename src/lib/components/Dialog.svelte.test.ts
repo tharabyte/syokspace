@@ -59,4 +59,23 @@ describe('Dialog', () => {
 		expect(onClose).not.toHaveBeenCalled();
 		await expect.element(screen.getByRole('dialog', { name: 'Who is flying?' })).toBeVisible();
 	});
+
+	it('heads with a step over the title, and closes on Escape with no close mark', async () => {
+		const onClose = vi.fn();
+		const screen = await render(Dialog, {
+			title: 'Delete your account?',
+			eyebrow: 'Step 1 of 2',
+			closeMark: false,
+			onClose,
+			children: inside
+		});
+		await expect.element(screen.getByText('Step 1 of 2')).toHaveClass('sk-eyebrow');
+		await expect
+			.element(screen.getByRole('dialog', { name: 'Delete your account?' }))
+			.toBeVisible();
+		await expect.element(screen.getByRole('button', { name: 'Close' })).not.toBeInTheDocument();
+		await expect.element(screen.getByRole('button', { name: 'Inside' })).toHaveFocus();
+		await userEvent.keyboard('{Escape}');
+		expect(onClose).toHaveBeenCalledOnce();
+	});
 });

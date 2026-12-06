@@ -13,6 +13,8 @@ export type SessionDeps = {
 	getProfile: (userId: string) => Promise<ProfileRow | null>;
 	saveProfile: (input: ProfileInput) => Promise<ProfileRow>;
 	signOut: () => Promise<void>;
+	/** Deletes your account and all that goes with it (Fn people at /account). */
+	deleteAccount: () => Promise<void>;
 	sendSignInLink: (email: string, origin: string) => Promise<void>;
 	/** Navigates away; it only returns (or rejects) when it could not. */
 	startGoogleSignIn: (origin: string) => void | Promise<void>;
@@ -26,6 +28,7 @@ const realDeps: SessionDeps = {
 	getProfile: async (userId) => (await profiles()).getProfile(userId),
 	saveProfile: async (input) => (await profiles()).saveProfile(input),
 	signOut: async () => (await account()).signOut(),
+	deleteAccount: async () => (await account()).deleteAccount(),
 	sendSignInLink: async (email, origin) => (await account()).sendSignInLink(email, origin),
 	startGoogleSignIn: async (origin) => (await account()).startGoogleSignIn(origin)
 };
@@ -79,6 +82,23 @@ export class Session {
 	async signOut(): Promise<DataErrorCode | null> {
 		try {
 			await this.#deps.signOut();
+		} catch (e) {
+			return codeOf(e);
+		}
+		this.me = null;
+		this.profile = null;
+		this.status = 'guest';
+		return null;
+	}
+
+	/**
+	 * Deletes your account for good. Null when it is gone: you fly on as a
+	 * guest. Otherwise the code, and you stay signed in ('offline' or
+	 * 'unknown': it may have gone, and trying again finishes it).
+	 */
+	async deleteAccount(): Promise<DataErrorCode | null> {
+		try {
+			await this.#deps.deleteAccount();
 		} catch (e) {
 			return codeOf(e);
 		}

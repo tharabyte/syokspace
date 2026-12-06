@@ -86,4 +86,15 @@ describe('Panels', () => {
 		expect(open).not.toHaveBeenCalled();
 		expect(search.open).toBe(true);
 	});
+
+	it('opens Settings like any side panel, and a step of it in its place', () => {
+		const { panels } = parts();
+		panels.show({ kind: 'you' });
+		expect(panels.toggle({ kind: 'settings', step: 'main' })).toBe(true);
+		expect(panels.side).toEqual({ kind: 'settings', step: 'main' });
+		panels.show({ kind: 'settings', step: 'credits' });
+		expect(panels.side).toEqual({ kind: 'settings', step: 'credits' });
+		panels.toggle({ kind: 'settings', step: 'main' });
+		expect(panels.side).toBeNull();
+	});
 });

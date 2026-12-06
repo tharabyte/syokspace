@@ -164,7 +164,7 @@ function pastLimit(rows: StoredRow[], id: string, limit: number): boolean {
 	return [...rows].sort(byAge).findIndex((r) => r.$id === id) >= limit;
 }
 
-const roleOf = (row: StoredRow | null) => (typeof row?.role === 'string' ? row.role : null);
+export const roleOf = (row: StoredRow | null) => (typeof row?.role === 'string' ? row.role : null);
 
 /** Reads as a set: sorted, each once. */
 const readsOf = (userIds: string[]) => [...new Set(userIds)].sort().map(readFor);
@@ -203,7 +203,7 @@ function readsFor(station: StoredRow, rows: StoredRow[]) {
  * A row whose reads are already right is left alone. With `board`, a private
  * station's notes, their replies, links and photos follow too, a page at a time.
  */
-async function rewrite(
+export async function rewrite(
 	store: StationsStore,
 	station: StoredRow,
 	rows: StoredRow[],
@@ -269,7 +269,7 @@ const peopleOf = (rows: StoredRow[]) =>
  * with this, after its own writes, so the last run to finish leaves the reads
  * matching who is in at its end, whatever order parallel writes landed in.
  */
-async function settle(
+export async function settle(
 	store: StationsStore,
 	stationId: string,
 	board: boolean,
@@ -468,7 +468,7 @@ async function accept(
  * cut run can be sent again; then the reads are settled against who is in
  * now, as parallel runs may have written reads from older lists meanwhile.
  */
-async function takeOut(
+export async function takeOut(
 	store: StationsStore,
 	station: StoredRow,
 	id: string,

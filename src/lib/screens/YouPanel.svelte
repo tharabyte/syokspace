@@ -1,9 +1,9 @@
 <script lang="ts">
 	// 5.2 You: who you are; Updates (replies and links to your notes, new
 	// notes at places you watch, invitations, letters), Your notes and
-	// Stations (6.4: invitations, your stations, Letters, Found a station);
-	// Settings (Music); Sign out. Show my path waits for an answer on what it
-	// shares (canvas note).
+	// Stations (6.4: invitations, your stations, Letters, Found a station).
+	// Music and Sign out are in Settings (9.1); Show my path waits for an
+	// answer on what it shares (canvas note).
 	import Avatar from '#lib/components/Avatar.svelte';
 	import Button from '#lib/components/Button.svelte';
 	import Empty from '#lib/components/Empty.svelte';
@@ -12,7 +12,6 @@
 	import Panel from '#lib/components/Panel.svelte';
 	import Row from '#lib/components/Row.svelte';
 	import Tabs from '#lib/components/Tabs.svelte';
-	import Toggle from '#lib/components/Toggle.svelte';
 	import type { IconName } from '#lib/components/types.ts';
 	import { messages } from '#lib/i18n/messages.ts';
 	import type { InvitationModel, Loading, StationRowModel, YouTab } from './types.ts';
@@ -29,24 +28,19 @@
 		notes,
 		moreNotes = false,
 		loadingMore = false,
-		music,
 		stations,
 		found,
-		signingOut = false,
-		error,
 		onTab,
 		onOpenUpdate,
 		onOpenNote,
 		onMoreNotes,
 		onRetry,
-		onMusic,
 		onAccept,
 		onDecline,
 		onOpenStation,
 		onLetters,
 		onFound,
-		onClose,
-		onSignOut
+		onClose
 	}: {
 		name: string;
 		/** Stored without the @. */
@@ -58,20 +52,15 @@
 		/** More of your notes to load. */
 		moreNotes?: boolean;
 		loadingMore?: boolean;
-		music: boolean;
 		stations: Loading & { invitations: InvitationModel[]; rows: StationRowModel[] };
 		/** Under Found a station: where it would sit, or why it cannot. */
 		found: { line: string; disabled: boolean };
-		signingOut?: boolean;
-		/** Signing out did not finish, in words. */
-		error?: string;
 		onTab: (tab: YouTab) => void;
 		onOpenUpdate: (id: string) => void;
 		onOpenNote: (id: string) => void;
 		onMoreNotes: () => void;
 		/** Read the shown tab again after it failed. */
 		onRetry: () => void;
-		onMusic: (on: boolean) => void;
 		onAccept: (stationId: string) => void;
 		onDecline: (stationId: string) => void;
 		/** Flies to one of your stations and opens it. */
@@ -79,7 +68,6 @@
 		onLetters: () => void;
 		onFound: () => void;
 		onClose: () => void;
-		onSignOut: () => void;
 	} = $props();
 
 	const uid = $props.id();
@@ -262,22 +250,6 @@
 			/>
 		{/if}
 	</div>
-	<hr class="sk-divider" />
-	<span class="sk-eyebrow">{messages.settings}</span>
-	<Toggle label={messages.music} hint={messages.musicHint} on={music} onChange={onMusic} />
-	{#if error}
-		<p class="sk-composer__error" role="alert"><Icon name="alert" size={14} />{error}</p>
-	{/if}
-	<div class="start">
-		<Button
-			variant="quiet"
-			aria-disabled={signingOut}
-			aria-busy={signingOut}
-			onclick={() => !signingOut && onSignOut()}
-		>
-			{messages.signOut}
-		</Button>
-	</div>
 </Panel>
 
 <style>
@@ -308,10 +280,5 @@
 		flex-direction: column;
 		gap: var(--space-1);
 		text-align: center;
-	}
-	/* the quiet button's words line up with the text above it */
-	.start {
-		align-self: flex-start;
-		margin-left: calc(var(--space-3) * -1);
 	}
 </style>

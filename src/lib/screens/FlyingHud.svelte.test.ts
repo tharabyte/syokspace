@@ -14,6 +14,7 @@ const props = () => ({
 	onNotes: vi.fn(),
 	onWrite: vi.fn(),
 	onSound: vi.fn(),
+	onSettings: vi.fn(),
 	onYou: vi.fn()
 });
 
@@ -42,6 +43,19 @@ describe('FlyingHud', () => {
 		expect(p.onSomewhere).toHaveBeenCalledOnce();
 		expect(p.onWrite).toHaveBeenCalledOnce();
 		expect(p.onStop).toHaveBeenCalledOnce();
+	});
+
+	it('opens Settings from the gear and flies home from the brand', async () => {
+		const onSettings = vi.fn();
+		const onHome = vi.fn();
+		const screen = await render(FlyingHud, {
+			target: frame(),
+			props: { ...props(), onSettings, onHome }
+		});
+		await screen.getByRole('button', { name: 'Settings' }).click();
+		expect(onSettings).toHaveBeenCalledOnce();
+		await screen.getByRole('link', { name: 'syokspace, fly home' }).click();
+		expect(onHome).toHaveBeenCalledOnce();
 	});
 
 	it('shows a toast only when given one', async () => {

@@ -168,6 +168,9 @@
 .sk-btn--quiet { background: none; color: var(--ink-2); padding: 0 var(--space-3); }
 .sk-btn--quiet:hover { color: var(--ink); }
 .sk-btn--danger { background: var(--danger-soft); color: var(--danger); border: 1px solid var(--danger-soft); }
+/* a quiet way to remove something that should not draw the eye (Delete my account) */
+.sk-btn--quiet-danger { background: none; color: var(--danger); padding: 0 var(--space-3); }
+.sk-btn--quiet-danger:hover { background: var(--danger-soft); }
 .sk-btn--block { width: 100%; }
 .sk-btn--lg { min-height: 52px; padding: 0 var(--space-8); font-size: 15px; }
 @container app (min-width: 1024px) { .sk-btn { min-height: var(--control); } .sk-btn--lg { min-height: 52px; } }
@@ -523,3 +526,42 @@ button.sk-shiptag::before { content: ''; position: absolute; inset: -10px -4px; 
 :is(.sk-app, .sk-scrollbars, .sk-app *, .sk-scrollbars *)::-webkit-scrollbar-button { display: none; }
 :is(.sk-app, .sk-scrollbars, .sk-app *, .sk-scrollbars *)::-webkit-scrollbar-thumb { min-height: 40px; border: 3px solid transparent; border-radius: var(--radius-pill); background: var(--line-strong) padding-box; }
 :is(.sk-app, .sk-scrollbars, .sk-app *, .sk-scrollbars *)::-webkit-scrollbar-thumb:hover { background-color: var(--ink-3); }
+
+/* ---------- SettingsGroup: a heading over one tinted block of switches and rows ---------- */
+.sk-set { display: flex; flex-direction: column; gap: var(--space-2); }
+.sk-set__title { margin: 0; padding: 0 var(--space-1); font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-3); line-height: 1.4; }
+.sk-set__list { display: flex; flex-direction: column; gap: 2px; padding: var(--space-1); border-radius: var(--radius-md); background: var(--fill-1); border: 1px solid var(--line); }
+.sk-set__list > .sk-toggle { padding: var(--space-1) var(--space-3); }
+/* a control that needs room under its name (Detail: Auto / Low / High) */
+.sk-set__item { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2) var(--space-3) var(--space-3); }
+.sk-set__hint { margin: 0; padding: 0 var(--space-1); font-size: 12px; color: var(--ink-3); }
+.sk-set__more { align-self: flex-start; }
+
+/* ---------- NowPlaying: the track the music is on, under the Music switch ---------- */
+.sk-playing { display: flex; align-items: center; gap: var(--space-2); min-height: var(--touch); padding: 0 var(--space-1) 0 var(--space-3); color: var(--ink-3); }
+.sk-playing__track { flex: 1; min-width: 0; font-size: 12px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sk-playing__track b { color: var(--ink); font-weight: 700; }
+
+/* ---------- KeyList: what each key, button or gesture does, on one device ---------- */
+.sk-keys { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: var(--space-1); border-radius: var(--radius-md); background: var(--fill-1); border: 1px solid var(--line); }
+.sk-keys__row { display: flex; align-items: center; gap: var(--space-3); min-height: 40px; padding: var(--space-1) var(--space-3); }
+.sk-keys__what { flex: 1; min-width: 0; margin: 0; font-size: 13px; color: var(--ink); }
+.sk-keys__how { flex: none; display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-1); margin: 0; max-width: 60%; font-size: 11px; color: var(--ink-3); text-align: right; }
+.sk-keys__gesture { font-size: 12px; font-weight: 700; color: var(--ink-2); }
+/* a key cap: larger than the hint key in the search box */
+.sk-kbd--cap { min-width: 28px; height: 28px; padding: 0 var(--space-2); border-radius: 8px; border-bottom-width: 2px; font-size: 12px; font-weight: 700; color: var(--ink-2); background: var(--fill-1); }
+
+/* ---------- Credit: what we used, who made it, where it came from, its licence ---------- */
+.sk-credit { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: var(--space-2) var(--space-3); }
+.sk-credit__what { font-weight: 700; font-size: 14px; line-height: 1.35; color: var(--ink); overflow-wrap: anywhere; }
+.sk-credit__by { font-size: 12px; line-height: 1.45; color: var(--ink-2); overflow-wrap: anywhere; }
+.sk-credit__by a { color: inherit; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+.sk-credit__by a:hover { color: var(--ink); }
+.sk-credit__licence { margin-top: var(--space-1); padding: 2px 8px; border-radius: var(--radius-pill); font-size: 11px; color: var(--ink-2); background: var(--fill-2); white-space: nowrap; }
+
+/* ---------- Bullets: a short plain list (what goes, what stays); a dot, never a line down the side ---------- */
+.sk-bullets { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); font-size: 13px; line-height: 1.5; color: var(--ink-2); }
+.sk-bullets li { position: relative; padding-left: var(--space-4); }
+.sk-bullets li::before { content: ''; position: absolute; left: 2px; top: 0.6em; width: 5px; height: 5px; border-radius: 50%; background: var(--ink-3); }
+.sk-bullets--danger li::before { background: var(--danger); }
+.sk-bullets b { color: var(--ink); font-weight: 700; }

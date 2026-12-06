@@ -103,6 +103,18 @@ function setup(over: Partial<NotesDeps> = {}) {
 }
 
 describe('NotesPanel', () => {
+	it('offers Fly here on a place you are not beside, and flies to its key', async () => {
+		const { notes } = setup();
+		const onFlyTo = vi.fn();
+		const screen = await render(NotesPanel, { notes, nearKey: 'star:97649', onFlyTo });
+		notes.openPlace('star:91262', 'Vega');
+		flushSync();
+		await screen.getByRole('button', { name: 'Fly here' }).click();
+		expect(onFlyTo).toHaveBeenCalledWith('star:91262');
+		await screen.rerender({ notes, nearKey: 'star:91262', onFlyTo });
+		expect(screen.container.querySelectorAll('[aria-label="Fly here"]')).toHaveLength(0);
+	});
+
 	it('links a note to a place passed, or to one a search finds', async () => {
 		const { notes } = setup();
 		const screen = await render(NotesPanel, { notes });

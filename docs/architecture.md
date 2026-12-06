@@ -43,8 +43,13 @@ browser
 The engine owns a three.js renderer and the universe data from `static/data/`.
 Real stars and galaxies come from the catalogues; beyond them a seeded
 generator makes the same sky for everyone. The engine emits events (arrived,
-selected, speed, where) and takes commands (fly to, stop, follow, select).
-Screens read engine events into runes state; nothing in the engine reads Svelte.
+selected, speed, where, detail) and takes commands (fly to, fly home, stop,
+follow, select, detail). Screens read engine events into runes state; nothing
+in the engine reads Svelte.
+
+Up means up: ArrowUp, a drag up on the sky and the thumb stick pushed up all
+lift the nose (`engine/input.ts`). `flyHome()` sets the autopilot for the Sun
+(H and the brand); `flyTo(key)` with the open place's key flies there (F).
 
 The screens also ask the sky about places, through `SkySession`
 (`state/sky.svelte.ts`), which answers safely before the sky has loaded:
@@ -150,8 +155,85 @@ second for 2 s lowers the pixel ratio a step (1, 0.8, 0.65, 0.5 of the
 device's, itself at most 2); quicker than about 58 for 6 s raises it a step.
 A step down that leaves frames no quicker (a device capped at 30 frames a
 second) is undone and not tried again; a step up that is slow again within
-10 s is not tried again either, so detail settles rather than see-saws. The
-engine reports each change as a `detail` event.
+10 s is not tried again either, so detail settles rather than see-saws.
+
+**The detail setting** (`setDetail(mode)` on the engine and `SkySession`):
+Auto is the governor above; Low pins the lowest step (0.5); High pins full
+detail (the device's pixel ratio, at most 2) whatever the frame time. Changing
+back to Auto starts the governor afresh from the step it is at. The session
+remembers the setting on the device (`syokspace:detail`) and gives it to the
+engine before it starts.
+
+**A software renderer** (no GPU: GitHub's CI runners, some devices). Before
+making its renderer the engine reads the WebGL renderer's name from a
+throwaway context (`UNMASKED_RENDERER_WEBGL` through
+`WEBGL_debug_renderer_info`, else `RENDERER`). SwiftShader, llvmpipe, softpipe,
+"Software" or Microsoft Basic Render means the CPU draws every pixel, on the
+cores the page needs for taps and layout. Then the renderer is made without
+multisampling, Auto starts at the lowest step, and in Auto and Low frames are
+capped at `SOFTWARE_FPS` (20 a second: two display frames in three are left to
+the page; each frame steps up to 0.1 s so flight keeps its pace). High lifts
+the cap: it is a choice to spend the CPU. `softwareRenderer()` (and
+`SkySession.software`) says whether one was found.
+
+The engine sends a `detail` event once its renderer is made and on every
+change of scale or setting: `{ scale, frameMs, mode, software }`.
+
+## Sound
+Music and effects are off until the person turns them on, each remembered on
+the device (`syokspace:music`, `syokspace:sound`, through `state/device.ts`),
+and neither makes a sound or an audio context before a tap or key.
+- **Music** (`state/music.svelte.ts`): four calm tracks from `static/audio/`,
+  one after another; `title` and `author` name the current one (credits in
+  `docs/credits/music.md`), `next()` skips to the next.
+- **Effects** (`state/sound.svelte.ts`, synthesised in `audio/synth.ts` with
+  Web Audio, no files): a soft engine hum from filtered noise that follows how
+  hard the engines push and the boost, silent at rest; a chime when the
+  autopilot arrives; a sparkle when a note is posted (`posted()`). The engine
+  only reports: its `flight` event carries `thrust` (0..1, the autopilot's push
+  included) and `boost`, and `arrive` says it arrived. `SkySession` passes them
+  to `sky.effects` (the page sets it to the `Sound`). A hidden tab suspends the
+  effects' audio context.
+- **Mute** (M; `Mute` in `state/music.svelte.ts`): silences music and effects
+  together without turning either off, and is remembered
+  (`syokspace:muted`). Music and Sound each take the page's one `Mute`;
+  unmuting is a key press, so both may sound again at once.
+
+## Settings and keys
+Settings (9.1) is a side panel, like You, opened from the gear in the top bar
+beside You, for guests too. Its steps (Controls, Credits, Watched places) are
+the same side panel with Back (`Side` `{ kind: 'settings', step }` in
+`state/panels.svelte.ts`); Your profile (9.3) and Delete my account (9.5) are
+dialogs over it.
+- **Sound**: Music with the track and Next (`NowPlaying`, only while Music is
+  on), Sound effects, and on desktop a line that M mutes all. The top bar's
+  Sound button still turns Music on and off.
+- **You** (signed in only): your profile with Edit (`ProfileDialog` with
+  `edit`, saving through `Session.saveProfile`; a taken handle is said on the
+  handle field), your ship (by name, opens nothing until the hangar), Watched
+  places, Sign out and Delete my account. A guest gets a Sign in row instead.
+- **Watched places** (`state/watched.svelte.ts`): read afresh each time the
+  step opens (`listWatchedPlaces`, names from the sky's `describe`), searched
+  on the device, each with Stop watching (`unwatch`); a stop also clears the
+  place panel's bell (`Watching.forget`).
+- **Delete my account** (`state/deleting.svelte.ts`): what goes, then your
+  handle typed. Your ship leaves the sky first; `Session.deleteAccount` signs
+  out locally on success. A run cut short says it may have gone and Delete
+  tries again; a retry refused as signed out counts as done (`data/account.ts`).
+- **Display**: Detail (`sky.setDetail`, Auto/Low/High; a line says when Auto
+  stays low on a software renderer), and two switches remembered on the device
+  for when you arrive (`DisplayPrefs` in `state/settings.svelte.ts`:
+  `syokspace:links-on-arrive`, default on; `syokspace:mine-on-arrive`, default
+  off, signed in only). Nothing reads them yet.
+- **Help**: Controls (opens on the tab for the input used last, else a coarse
+  pointer opens Touch) and Credits, typed in `src/lib/credits.ts` from
+  `docs/credits/` (a test fails if a row in those docs is missing).
+- **Keys** (`src/lib/keys.ts`): F flies to the open place (none when you are
+  beside it), H home to the Sun, M mutes all (with a toast), / and Cmd/Ctrl+K
+  go to search. None fires while typing in a field, on a held key, with Alt,
+  while a dialog is open or before the sky is flying. The brand stays a link
+  home for no-JS and flies home on a plain click. Fly here in the place and
+  station panel feet does what F does.
 
 ## Photos
 Picked on the device, checked (one per note or letter, up to 10 MB, jpg, png,

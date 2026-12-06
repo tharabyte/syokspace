@@ -114,4 +114,12 @@ describe('Watching', () => {
 		await watching.toggle('star:0');
 		expect(d.unwatch).toHaveBeenCalledWith('w0');
 	});
+
+	it('forgets a place stopped elsewhere (Watched places) without asking Appwrite', async () => {
+		const { watching, d } = setup();
+		await watching.load();
+		watching.forget('star:91262');
+		expect(watching.has('star:91262')).toBe(false);
+		expect(d.unwatch).not.toHaveBeenCalled();
+	});
 });

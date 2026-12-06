@@ -21,6 +21,17 @@ describe('Button', () => {
 		await b.click();
 		expect(onclick).toHaveBeenCalledOnce();
 	});
+
+	it('has a quiet danger kind, for Delete my account', async () => {
+		const screen = await render(Button, {
+			variant: 'quiet-danger',
+			onclick: vi.fn(),
+			children: text('Delete my account')
+		});
+		await expect
+			.element(screen.getByRole('button', { name: 'Delete my account' }))
+			.toHaveClass('sk-btn', 'sk-btn--quiet-danger');
+	});
 });
 
 describe('IconButton', () => {

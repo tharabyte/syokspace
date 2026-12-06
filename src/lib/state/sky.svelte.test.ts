@@ -6,6 +6,7 @@ import type {
 	PlaceInfo,
 	StationMark
 } from '#lib/engine/api.ts';
+import { memoryStorage } from './device.ts';
 import { PASSED_MAX, SkySession } from './sky.svelte.ts';
 
 const PLACES: Record<string, PlaceInfo> = {
@@ -66,6 +67,10 @@ function fakeEngine(startResult: 'ready' | 'failed' = 'ready') {
 			p: [1, 2, 3] as [number, number, number],
 			v: [0, 0, -1] as [number, number, number]
 		})),
+		flyHome: vi.fn(),
+		setDetail: vi.fn(),
+		detailMode: vi.fn(() => 'auto' as const),
+		softwareRenderer: vi.fn(() => null),
 		resize: vi.fn(),
 		dispose: vi.fn()
 	} satisfies Engine;
@@ -140,6 +145,8 @@ describe('SkySession', () => {
 			mode: 'autopilot',
 			speedLyPerSec: 3,
 			throttle: 1,
+			thrust: 0.85,
+			boost: false,
 			target: { key: 'star:97649', name: 'Altair', lyToGo: 14 },
 			following: null
 		});
@@ -305,6 +312,8 @@ describe('SkySession', () => {
 			speedLyPerSec: 1,
 			target: null,
 			throttle: 0,
+			thrust: 0,
+			boost: false,
 			following: { id: 'aina' }
 		});
 		expect(sky.following).toBe('aina');
@@ -363,7 +372,15 @@ describe('SkySession', () => {
 		await sky.start();
 		sky.setThrottle(0.6);
 		const flight = (following: { id: string } | null) =>
-			emit('flight', { mode: 'cruise', speedLyPerSec: 1, target: null, throttle: 0, following });
+			emit('flight', {
+				mode: 'cruise',
+				speedLyPerSec: 1,
+				target: null,
+				throttle: 0,
+				thrust: 0,
+				boost: false,
+				following
+			});
 		flight({ id: 'aina' });
 		expect(sky.throttle).toBe(0);
 		sky.setThrottle(0.4);
@@ -383,8 +400,75 @@ describe('SkySession', () => {
 			speedLyPerSec: 1,
 			target: null,
 			throttle: 0,
+			thrust: 0,
+			boost: false,
 			following: { id: 'aina' }
 		});
 		expect(sky.autopilot).toBe(false);
+	});
+
+	// Fails if Home (H, the brand) cannot reach the engine through the session.
+	it('flies home to the Sun', async () => {
+		const { engine } = fakeEngine();
+		const sky = new SkySession(options, () => Promise.resolve(engine), memoryStorage());
+		sky.flyHome();
+		await sky.start();
+		sky.flyHome();
+		expect(engine.flyHome).toHaveBeenCalledOnce();
+	});
+
+	// Fails if the detail setting is not passed to the engine before it starts, not remembered
+	// on this device, or an unknown stored value reaches the engine.
+	it('remembers the detail setting and gives it to the engine before it starts', async () => {
+		const store = memoryStorage({ 'syokspace:detail': 'low' });
+		const { engine } = fakeEngine();
+		engine.start.mockImplementation(() => {
+			expect(engine.setDetail).toHaveBeenCalledWith('low');
+			return Promise.resolve();
+		});
+		const sky = new SkySession(options, () => Promise.resolve(engine), store);
+		expect(sky.detail).toBe('low');
+		await sky.start();
+		sky.setDetail('high');
+		expect(sky.detail).toBe('high');
+		expect(engine.setDetail).toHaveBeenLastCalledWith('high');
+		expect(store.kept['syokspace:detail']).toBe('high');
+		expect(
+			new SkySession(options, undefined, memoryStorage({ 'syokspace:detail': 'max' })).detail
+		).toBe('auto');
+	});
+
+	// Fails if the screens cannot tell that the sky is drawn without a GPU.
+	it('knows when the renderer draws on the CPU', async () => {
+		const { engine, emit } = fakeEngine();
+		const sky = new SkySession(options, () => Promise.resolve(engine), memoryStorage());
+		await sky.start();
+		expect(sky.software).toBeNull();
+		emit('detail', { scale: 0.5, frameMs: 50, mode: 'auto', software: true });
+		expect(sky.software).toBe(true);
+	});
+
+	// Fails if the sound effects stop hearing the engine: the hum follows thrust and boost, the
+	// chime rings on arriving, and the hum falls silent when the sky goes.
+	it('passes what the sound needs to the effects', async () => {
+		const { engine, emit } = fakeEngine();
+		const sky = new SkySession(options, () => Promise.resolve(engine), memoryStorage());
+		const effects = { hum: vi.fn(), arrived: vi.fn() };
+		sky.effects = effects;
+		await sky.start();
+		emit('flight', {
+			mode: 'cruise',
+			speedLyPerSec: 0.1,
+			throttle: 0.5,
+			thrust: 0.5,
+			boost: true,
+			target: null,
+			following: null
+		});
+		expect(effects.hum).toHaveBeenLastCalledWith(0.5, true);
+		emit('arrive', { key: 'star:91262', name: 'Vega' });
+		expect(effects.arrived).toHaveBeenCalledOnce();
+		sky.dispose();
+		expect(effects.hum).toHaveBeenLastCalledWith(0, false);
 	});
 });

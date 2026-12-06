@@ -1,9 +1,10 @@
 <script lang="ts">
 	// The top bar's search: a combobox whose results (a listbox) sit under it,
 	// or in a sheet on phone. Arrow keys move through them, Enter picks, Escape
-	// puts them away; / takes focus from anywhere but another field.
+	// puts them away; / or Cmd/Ctrl+K takes focus from anywhere but another field.
 	import type { Snippet } from 'svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import { shortcut } from '#lib/keys.ts';
 
 	let {
 		label,
@@ -57,17 +58,9 @@
 		}
 	}
 
-	/** / focuses the field, unless the key goes to something you are typing in. */
+	/** / or Cmd/Ctrl+K focuses the field, unless the key goes to something you are typing in. */
 	function slash(e: KeyboardEvent) {
-		if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
-		const at = e.target;
-		if (
-			at instanceof HTMLInputElement ||
-			at instanceof HTMLTextAreaElement ||
-			at instanceof HTMLSelectElement ||
-			(at instanceof HTMLElement && at.isContentEditable)
-		)
-			return;
+		if (shortcut(e) !== 'search') return;
 		e.preventDefault();
 		input.focus();
 	}

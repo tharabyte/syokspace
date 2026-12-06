@@ -1,6 +1,8 @@
-import { ID, OAuthProvider } from 'appwrite';
-import { account } from './client.ts';
+import { ExecutionMethod, ID, OAuthProvider } from 'appwrite';
+import { account, functions } from './client.ts';
 import { DataError, toDataError } from './errors.ts';
+import { readExecution } from './execution.ts';
+import { FUNCTIONS, PEOPLE_PATHS } from './ids.ts';
 
 // Signing in and out. Both ways in (Google and an email link) come back to
 // AUTH_PATH with a userId and a secret, which finishSignIn turns into a
@@ -65,4 +67,33 @@ export async function signOut(): Promise<void> {
 		const error = toDataError(e);
 		if (error.code !== 'not-signed-in') throw error;
 	}
+}
+
+/**
+ * Deletes your account and what goes with it, for good (Fn people at
+ * /account, D-044): your notes and all on them, your replies, links, reports,
+ * watches and presence, letters to you and your letters not yet opened, your
+ * place in stations (a station of yours passes to its earliest member, or
+ * closes when nobody else is in), your profile, then the account itself, so
+ * this session ends with it. Letters you wrote that were already opened stay
+ * with their recipient. A run cut short (DataError with outcomeUnknown) is
+ * finished by calling this again; once the account is gone a retry is
+ * refused as signed out, which counts as done.
+ */
+export async function deleteAccount(): Promise<void> {
+	let run;
+	try {
+		run = await functions.createExecution({
+			functionId: FUNCTIONS.people,
+			xpath: PEOPLE_PATHS.account,
+			body: JSON.stringify({ action: 'delete' }),
+			method: ExecutionMethod.POST,
+			async: false
+		});
+	} catch (e) {
+		const error = toDataError(e);
+		if (error.code === 'not-signed-in') return;
+		throw error;
+	}
+	readExecution(run);
 }

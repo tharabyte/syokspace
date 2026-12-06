@@ -102,6 +102,17 @@ describe('Letters', () => {
 		expect(letters.bodies.get('opened')?.text).toBe('Happy new year.');
 	});
 
+	it('names a writer whose account is gone as someone no longer here', async () => {
+		const { letters } = setup({
+			getProfiles: vi.fn(() => Promise.resolve(new Map([['siti', profile('siti', 'Siti')]])))
+		});
+		// before the names are read, a writer is just a traveller
+		expect(letters.nameOf('mei')).toBe('A traveller');
+		await letters.load();
+		expect(letters.nameOf('siti')).toBe('Siti');
+		expect(letters.nameOf('mei')).toBe('Someone no longer here');
+	});
+
 	it('tells a sealed letter from one whose day has come and one opened', async () => {
 		const { letters } = setup();
 		await letters.load();

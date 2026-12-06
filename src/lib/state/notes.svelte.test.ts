@@ -144,10 +144,11 @@ function session(
 	const { deps, live, gone } = fakeDeps(options.deps);
 	const sky = fakeSky(options.sky);
 	const askSignIn = vi.fn();
+	const posted = vi.fn();
 	const me = options.me === undefined ? rin : options.me;
-	const notes = new NotesSession({ sky: () => sky, me: () => me, askSignIn, deps });
+	const notes = new NotesSession({ sky: () => sky, me: () => me, askSignIn, posted, deps });
 	notes.now = NOW;
-	return { notes, deps, sky, askSignIn, live, gone };
+	return { notes, deps, sky, askSignIn, posted, live, gone };
 }
 
 const settled = () => vi.waitFor(() => new Promise((r) => setTimeout(r, 0)));
@@ -570,6 +571,24 @@ describe('write', () => {
 		expect(notes.place!.notes.map((n) => n.$id)).toEqual(['new', 'old']);
 		expect(notes.card(posted, { place: notes.place }).arrived).toBe(true);
 		expect(notes.toast).toBe('Note left on Vega.');
+	});
+
+	// Fails if the sparkle (sound effects) is not told, or is told of a note that did not post.
+	it('tells the page a note posted, and only one that did', async () => {
+		const { notes, posted } = session({
+			deps: {
+				postNote: vi
+					.fn()
+					.mockRejectedValueOnce(new DataError('invalid'))
+					.mockResolvedValueOnce({ note: note('new', { authorId: 'rin' }), link: null })
+			}
+		});
+		const draft = notes.write({ key: 'star:91262', name: 'Vega' })!;
+		draft.text = 'First clear night.';
+		await notes.post(draft);
+		expect(posted).not.toHaveBeenCalled();
+		await notes.post(draft);
+		expect(posted).toHaveBeenCalledOnce();
 	});
 
 	it('removes the uploaded photo when the note fails, and says when the next note can go up', async () => {

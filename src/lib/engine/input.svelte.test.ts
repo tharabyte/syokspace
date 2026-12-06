@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi, type Mock } from 'vitest';
+import { Vector3 } from 'three';
 import { Flight } from './flight.ts';
 import { Input, type InputHandlers } from './input.ts';
 
@@ -66,7 +67,8 @@ describe('keys', () => {
 		expect(flight.throttle).toBe(0);
 	});
 
-	// Fails if an arrow or A/D/Q/E is mapped to the wrong axis or the wrong way round.
+	// Fails if an arrow or A/D/Q/E is mapped to the wrong axis or the wrong way round: up
+	// lifts the nose (pitch +1, as the thumb stick pushed up), down drops it.
 	it('arrows and A/D steer, Q/E roll, Shift boosts', () => {
 		const axes = (code: string) => {
 			key('keydown', code);
@@ -79,8 +81,8 @@ describe('keys', () => {
 		expect(axes('ArrowLeft')).toEqual({ yaw: -1, pitch: 0, roll: 0, boost: false });
 		expect(axes('KeyD')).toMatchObject({ yaw: 1 });
 		expect(axes('KeyA')).toMatchObject({ yaw: -1 });
-		expect(axes('ArrowUp')).toEqual({ yaw: 0, pitch: -1, roll: 0, boost: false });
-		expect(axes('ArrowDown')).toEqual({ yaw: 0, pitch: 1, roll: 0, boost: false });
+		expect(axes('ArrowUp')).toEqual({ yaw: 0, pitch: 1, roll: 0, boost: false });
+		expect(axes('ArrowDown')).toEqual({ yaw: 0, pitch: -1, roll: 0, boost: false });
 		expect(axes('KeyE')).toMatchObject({ roll: 1 });
 		expect(axes('KeyQ')).toMatchObject({ roll: -1 });
 		expect(axes('ShiftLeft')).toMatchObject({ boost: true });
@@ -253,6 +255,41 @@ describe('wheel', () => {
 		wheel(10000);
 		input.apply(0.016, flight);
 		expect(flight.throttle).toBe(0);
+	});
+});
+
+describe('up means up', () => {
+	// Fails if the keys, a drag and the thumb stick disagree about which way is up: each pushed
+	// up must lift the nose (positive pitch) and turn the ship's nose towards the top of the screen.
+	it('ArrowUp, a drag up and the stick pushed up all lift the nose', () => {
+		const pitchOf = (act: () => void, release: () => void) => {
+			const f = new Flight();
+			act();
+			input.apply(0.016, f);
+			release();
+			// the nose rises: forward (-Z) tips towards +Y after a step
+			for (let i = 0; i < 10; i++) f.step(0.05);
+			return { pitch: f.input.pitch, noseY: new Vector3(0, 0, -1).applyQuaternion(f.quat).y };
+		};
+		const keyUp = pitchOf(
+			() => key('keydown', 'ArrowUp'),
+			() => key('keyup', 'ArrowUp')
+		);
+		const dragUp = pitchOf(
+			() => {
+				pointer('pointerdown', 200, 200);
+				pointer('pointermove', 200, 120);
+			},
+			() => pointer('pointerup', 200, 120)
+		);
+		const stickUp = pitchOf(
+			() => input.steer(0, 1),
+			() => input.steer(0, 0)
+		);
+		for (const r of [keyUp, dragUp, stickUp]) {
+			expect(r.pitch).toBeGreaterThan(0);
+			expect(r.noseY).toBeGreaterThan(0);
+		}
 	});
 });
 

@@ -203,8 +203,11 @@ export class Letters {
 		return day(iso, this.#clock);
 	}
 
+	/** Their name; a person read and found to have no profile left (an account deleted) is no longer here. */
 	nameOf(userId: string): string {
-		return this.profiles.get(userId)?.name ?? messages.aTraveller;
+		const profile = this.profiles.get(userId);
+		if (profile === null) return messages.noLongerHere;
+		return profile?.name ?? messages.aTraveller;
 	}
 
 	hueOf(userId: string): number {

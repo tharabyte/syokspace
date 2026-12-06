@@ -10,6 +10,8 @@
 	let {
 		title,
 		closable = true,
+		closeMark = true,
+		eyebrow,
 		onClose,
 		children
 	}: {
@@ -17,6 +19,10 @@
 		title: string;
 		/** A close button and Escape; off for a step that must be finished. */
 		closable?: boolean;
+		/** The close mark in the head; off where the dialog has its own way out (Cancel). Escape still closes. */
+		closeMark?: boolean;
+		/** A line over the title: "Step 1 of 2". */
+		eyebrow?: string;
 		onClose?: () => void;
 		children: Snippet;
 	} = $props();
@@ -37,8 +43,15 @@
 		<Dialog.Positioner class="sk-center">
 			<Dialog.Content class="sk-dialog">
 				<div class="head">
-					<Dialog.Title class="sk-h2">{title}</Dialog.Title>
-					{#if closable}
+					{#if eyebrow}
+						<div class="titles">
+							<span class="sk-eyebrow">{eyebrow}</span>
+							<Dialog.Title class="sk-h2">{title}</Dialog.Title>
+						</div>
+					{:else}
+						<Dialog.Title class="sk-h2">{title}</Dialog.Title>
+					{/if}
+					{#if closable && closeMark}
 						<span class="end">
 							<Dialog.CloseTrigger class="sk-iconbtn" aria-label={messages.close}>
 								<Icon name="close" />
@@ -64,6 +77,11 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--space-3);
+	}
+	.titles {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
 	}
 	/* the close mark lines up with the card's edge, not its padding */
 	.end {

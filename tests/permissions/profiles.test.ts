@@ -66,13 +66,12 @@ describe.skipIf(!KEY)('profiles permissions (needs APPWRITE_API_KEY)', () => {
 		return { id: user.$id, tables: new TablesDB(client), functions: new Functions(client) };
 	}
 
-	async function save(who: Person, body: object, headers?: object): Promise<Saved> {
+	async function save(who: Person, body: object): Promise<Saved> {
 		const execution = await who.functions.createExecution({
 			functionId: FUNCTIONS.profiles,
 			body: JSON.stringify(body),
 			method: ExecutionMethod.POST,
-			async: false,
-			headers
+			async: false
 		});
 		expect(execution.status, execution.errors).toBe('completed');
 		return {
@@ -196,15 +195,21 @@ describe.skipIf(!KEY)('profiles permissions (needs APPWRITE_API_KEY)', () => {
 		expect([401, 403]).toContain(e.code);
 	});
 
-	it('a caller sending another user id in the header still writes only their own row', async () => {
-		const saved = await save(
-			ben,
-			{ name: 'Ben', handle: handle('b'), hue: 40 },
-			{ 'x-appwrite-user-id': cai.id }
+	it('a caller cannot set the user id header the function trusts', async () => {
+		// Appwrite refuses any x-appwrite header from a caller, so the function
+		// never sees a user id the caller chose.
+		const before = await rowOf(cai.id);
+		const e = await refused(
+			ben.functions.createExecution({
+				functionId: FUNCTIONS.profiles,
+				body: JSON.stringify({ name: 'Ben', handle: handle('b'), hue: 40 }),
+				method: ExecutionMethod.POST,
+				async: false,
+				headers: { 'x-appwrite-user-id': cai.id }
+			})
 		);
-		expect(saved.status).toBe(200);
-		expect(saved.body.profile?.$id).toBe(ben.id);
-		expect(await rowOf(ben.id)).toMatchObject({ $id: ben.id, handle: handle('b') });
-		expect(await rowOf(cai.id)).toMatchObject({ handle: handle('c') });
+		expect(e.code).toBe(400);
+		expect(await rowOf(ben.id)).toBeNull();
+		expect(await rowOf(cai.id)).toEqual(before);
 	});
 });

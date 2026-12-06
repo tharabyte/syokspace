@@ -1,41 +1,83 @@
-# Every push and pull request runs the same gates as .claude/skills/build-step.
+# Every push to main or develop, and every pull request into them, runs the
+# gates in .claude/skills/build-step: three jobs side by side. Nothing here
+# reaches Appwrite or needs a secret; the live permission tests are in
+# permissions.yml.
 name: ci
 
 on:
   push:
-    branches: [main, develop, mvp]
+    branches: [main, develop]
   pull_request:
+    branches: [main, develop]
   workflow_dispatch:
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
-  gates:
+  static:
+    name: types, lint and generated files
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - name: tokens are current
+      - name: tokens match the design system copy
         run: npm run tokens && git diff --exit-code src/lib/styles
+      - name: functions hold current copies of the shared rules
+        run: npm run functions:sync && git diff --exit-code appwrite/functions
       - run: npm run check
       - run: npm run lint
-      - name: browsers for component and end-to-end tests
-        run: npx playwright install --with-deps chromium
-      - name: unit and component tests
-        run: npx vitest run
-      - run: npm run build
-      - name: end-to-end
-        run: npx playwright test
-      - uses: actions/upload-artifact@v5
+
+  unit:
+    name: unit and component tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - id: pw
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
+      - run: npx playwright install --with-deps chromium
+      - run: npx vitest run
+
+  e2e:
+    name: build and end-to-end
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - id: pw
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
+      - run: npx playwright install --with-deps chromium
+      # Playwright builds the app and serves the preview itself (playwright.config.ts).
+      - run: npx playwright test
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: playwright-report

@@ -2,7 +2,7 @@
 
 | Layer | Runs | Where | Command |
 |---|---|---|---|
-| Logic and engine maths | Node | `src/**/*.test.ts`, `appwrite/functions/**/*.test.ts` (Vitest project `server`) | `npm run test:unit -- --run` |
+| Logic and engine maths | Node | `src/**/*.test.ts`, `appwrite/functions/**/*.test.ts`, `scripts/*.test.ts` (Vitest project `server`) | `npm run test:unit -- --run` |
 | Components | Chromium | `src/**/*.svelte.test.ts` (Vitest project `client`) | same |
 | Screens and flows | Chromium, built app | `tests/e2e/*.e2e.ts`, `src/**/*.e2e.ts` | `npm run test:e2e` |
 | Permissions | Appwrite, develop project | `tests/permissions/` (Vitest project `permissions`) | `npm run test:permissions`, on request |
@@ -36,4 +36,17 @@ never reaches Appwrite. Only `npm run test:permissions` runs it.
   check the deployed Fn `notes`, so redeploy it after changing it.
 - Fn `profiles` and Fn `notes` must be deployed first; a test calls them as
   each person.
+- The profiles tests also search as a guest, by the start of a handle and by a
+  word of a name, the reads Find makes: they fail if the `name_search` index is
+  not on the project.
+
+## Sample data
+
+`npm run seed:develop` puts sample travellers, notes, replies and links on the
+develop project (docs/data-model.md, "Sample data"); `-- --remove` takes them
+out. It needs the same `APPWRITE_API_KEY` as the permissions suite (users and
+rows read and write), never prints it, and refuses any endpoint or project but
+develop's, and any user or row with a sample id that it did not make.
+Its content and steps are tested without Appwrite in `scripts/seed-develop.test.ts`
+(against the real `static/data` catalogue and an in-memory stand-in for Appwrite).
 

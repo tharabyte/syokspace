@@ -30,6 +30,11 @@ browser
   leaves.
 - **Personal writes** without rules (watching a place) go straight from the
   browser to rows only that person can read and change.
+- **The server key** (`node-appwrite`) is used only where no browser reaches:
+  `src/lib/server/` (share pages), `appwrite/functions/` (each run's own key),
+  `tests/permissions/` and `scripts/seed-develop.ts`. The last two act on the
+  develop project with the key from the gitignored `.env.develop`; the seed
+  writes sample people and notes (D-021) and refuses any other endpoint or project.
 
 ## The sky
 The engine owns a three.js renderer and the universe data from `static/data/`.
@@ -42,6 +47,11 @@ The screens also ask the sky about places, through `SkySession`
 (`state/sky.svelte.ts`), which answers safely before the sky has loaded:
 - `describe(key)` gives a place's name as labels show it, its kind (real or
   generated star or galaxy), constellation and distance from the Sun.
+- `distanceTo(key)` gives the light years from the ship to a place, as it is
+  now (re-read it as `where` changes to follow the ship).
+- `somewhere(candidates?)` flies to a place picked from the keys given (those
+  the sky knows, not where you are or already going) or, with none, an
+  interesting named star or galaxy; null before the sky has loaded.
 - `findPlaces(query)` searches named real stars and galaxies, ignoring case and
   accents: names that start with the query first, then names that contain it,
   brighter (as seen from the Sun) first within each.

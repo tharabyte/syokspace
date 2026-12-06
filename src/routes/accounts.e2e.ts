@@ -217,5 +217,10 @@ test('opening a sign-in link while already signed in goes straight to the sky', 
 	appwrite.state.profile = { $id: 'u1', name: 'Rin Tan', handle: 'rin_tan', hue: 220 };
 	await page.goto('/auth?userId=u1&secret=s1');
 	await expect(page).toHaveURL(`${ORIGIN}/`, { timeout: 60_000 });
-	await expect(page.getByRole('heading', { level: 1 })).not.toHaveText('Sign-in did not finish.');
+	// the sky's welcome is up (its heading appears only once the sky has loaded,
+	// so wait on its button), and the failure never showed
+	await expect(page.getByRole('button', { name: 'Start flying' })).toBeVisible({
+		timeout: 60_000
+	});
+	await expect(page.getByRole('heading', { name: 'Sign-in did not finish.' })).toHaveCount(0);
 });

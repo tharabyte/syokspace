@@ -39,6 +39,7 @@ export default defineConfig({
 					include: [
 						'src/**/*.{test,spec}.{js,ts}',
 						'tests/rules/**/*.test.ts',
+						'scripts/*.test.ts',
 						'appwrite/functions/**/*.test.ts'
 					],
 					exclude: ['src/**/*.svelte.{test,spec}.{js,ts}']

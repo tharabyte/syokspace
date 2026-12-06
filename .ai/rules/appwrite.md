@@ -7,10 +7,12 @@ Look the SDK up (the Appwrite docs tool, Context7); never recall it. Web SDK
 - Only `src/lib/data/` imports `appwrite`. One client (`data/client.ts`), built
   from `PUBLIC_APPWRITE_ENDPOINT` and `PUBLIC_APPWRITE_PROJECT_ID` (`$app/env/public`).
 - Server code (`src/lib/server/`, share pages) uses `node-appwrite` with the API
-  key from `$app/env/private`, imported only under `src/lib/server/`. The two
+  key from `$app/env/private`, imported only under `src/lib/server/`. The
   other places that may import `node-appwrite` never reach the browser:
-  `appwrite/functions/**` (with the per-run key Appwrite hands each function)
-  and `tests/permissions/**` (with a key from the environment). Env vars are
+  `appwrite/functions/**` (with the per-run key Appwrite hands each function),
+  `tests/permissions/**` (with a key from the environment) and
+  `scripts/seed-develop.ts` (sample data, D-021: develop only, it refuses any
+  other endpoint or project, with the server key from `.env.develop`). Env vars are
   declared in `src/env.ts` (`defineEnvVars`); the key is never `public`.
 - Every function in `data/` returns typed rows (`data/types.ts`) and maps
   Appwrite errors to `DataError` with a code the UI can word; raw error text is

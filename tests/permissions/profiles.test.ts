@@ -4,6 +4,7 @@ import {
 	ExecutionMethod,
 	Functions,
 	ID,
+	Query,
 	TablesDB,
 	Users,
 	type Models
@@ -128,6 +129,20 @@ describe.skipIf(!KEY)('profiles permissions (needs APPWRITE_API_KEY)', () => {
 	it('a guest can read a profile', async () => {
 		const row = await guest.getRow({ ...PROFILES, rowId: ana.id });
 		expect(row.$id).toBe(ana.id);
+	});
+
+	// Find (searchProfiles) as a guest: handle by its start, name by a word in any case. Fails
+	// if the full-text index name_search is missing on the project (Appwrite refuses search).
+	it('a guest finds a profile by the start of its handle and by a word of its name', async () => {
+		const word = `Seek${run}`;
+		const saved = await save(ana, { name: `Ana ${word}`, handle: handle('a'), hue: 220 });
+		expect(saved.status).toBe(200);
+		const ids = async (match: string) =>
+			(await guest.listRows({ ...PROFILES, queries: [match, Query.limit(5)] })).rows.map(
+				(r) => r.$id
+			);
+		expect(await ids(Query.startsWith('handle', handle('')))).toContain(ana.id);
+		expect(await ids(Query.search('name', word.toLowerCase()))).toEqual([ana.id]);
 	});
 
 	it('a signed-in person cannot create a profiles row directly', async () => {

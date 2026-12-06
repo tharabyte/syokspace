@@ -89,7 +89,7 @@
 			youNew
 			active="somewhere"
 			where={{ near: messages.between('Vega', 'Altair'), sub: messages.toGo('14 ly') }}
-			flight={{ mode: 'autopilot', reading: messages.toPlace('Altair'), throttle: 1 }}
+			flight={{ mode: 'autopilot', reading: messages.toGo('14 ly'), throttle: 1 }}
 			toast={{ text: messages.autopilotEngaged('Altair'), action: messages.stop }}
 			onToastAction={noop}
 		/>

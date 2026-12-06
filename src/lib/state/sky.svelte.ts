@@ -88,8 +88,14 @@ export class SkySession {
 		this.#engine?.stop();
 	}
 
-	somewhere(): void {
-		this.#engine?.flyToSomewhere();
+	/**
+	 * Take me somewhere: flies to a place picked from `candidates` (those the sky knows, not
+	 * where you are or already going) or, with none, an interesting place. Returns its key, or
+	 * null while the sky has not loaded.
+	 */
+	somewhere(candidates?: string[]): string | null {
+		if (!this.#engine || (this.phase !== 'welcome' && this.phase !== 'flying')) return null;
+		return this.#engine.flyToSomewhere(candidates);
 	}
 
 	resize(): void {
@@ -109,6 +115,11 @@ export class SkySession {
 
 	describe(key: string): PlaceInfo | null {
 		return this.#engine?.describe(key) ?? null;
+	}
+
+	/** Light years from the ship to a place, as it is now; null for an unknown key or before the sky has loaded. */
+	distanceTo(key: string): number | null {
+		return this.#engine?.distanceTo(key) ?? null;
 	}
 
 	findPlaces(query: string, limit?: number): PlaceInfo[] {

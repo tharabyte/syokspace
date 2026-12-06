@@ -281,6 +281,12 @@ describe('indexes', () => {
 		expect(table(id).indexes.some((ix) => ix.columns[0] === col)).toBe(true);
 	});
 
+	// Fails if Find's name search (Query.search on name) has no full-text index: Appwrite refuses it.
+	it('profiles can be searched by name, full text', () => {
+		const fulltext = table(TABLES.profiles).indexes.filter((ix) => ix.type === 'fulltext');
+		expect(fulltext.map((ix) => ix.columns)).toContainEqual(['name']);
+	});
+
 	it.each([
 		[TABLES.profiles, ['handle']],
 		[TABLES.stationMembers, ['stationId', 'userId']],

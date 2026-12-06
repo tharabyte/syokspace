@@ -52,7 +52,7 @@ import {
 } from './coords.ts';
 import { joinUrl, loadGalaxies, loadStars, starName } from './data.ts';
 import { Emitter } from './events.ts';
-import { describePlace, PlaceFinder } from './find.ts';
+import { describePlace, lyBetween, PlaceFinder } from './find.ts';
 import { Flight } from './flight.ts';
 import { buildCloud, galaxyKind, type Galaxy } from './galaxy.ts';
 import {
@@ -82,7 +82,7 @@ import {
 } from './shaders.ts';
 import { GUEST_LIVERY, ShipView, visualSpeed01 } from './ship.ts';
 import { GUEST_SHIP } from './shipModel.ts';
-import { pickSomewhere, type Somewhere } from './somewhere.ts';
+import { pickAmong, pickSomewhere, type Somewhere } from './somewhere.ts';
 import { CellStream } from './stream.ts';
 import { lyFromPc } from './units.ts';
 import { CATALOGUE_CODE, Universe, type GalaxyHere, type ResolvedPlace } from './universe.ts';
@@ -338,13 +338,17 @@ export class SkyEngine implements Engine {
 		this.emitFlight(true);
 	}
 
-	flyToSomewhere(): PlaceKey {
-		if (!this.universe) throw new Error('The sky has not loaded yet.');
+	flyToSomewhere(candidates?: PlaceKey[]): PlaceKey {
+		const u = this.universe;
+		if (!u) throw new Error('The sky has not loaded yet.');
 		const exclude = new Set<string>();
 		if (this.nearest.key && this.nearest.dist < NEAR_PC) exclude.add(this.nearest.key);
 		if (this.flight.autopilot) exclude.add(this.flight.autopilot.key);
-		const pick = pickSomewhere(this.somewherePool, Math.random, exclude);
-		const key = pick?.key ?? MILKY_WAY_KEY;
+		const listed = candidates?.length
+			? pickAmong(candidates, (k) => u.resolve(k) !== null, Math.random, exclude)
+			: null;
+		const key =
+			listed ?? pickSomewhere(this.somewherePool, Math.random, exclude)?.key ?? MILKY_WAY_KEY;
 		this.flyTo(key);
 		return key;
 	}
@@ -359,6 +363,10 @@ export class SkyEngine implements Engine {
 
 	describe(key: PlaceKey): PlaceInfo | null {
 		return this.universe ? describePlace(this.universe, key) : null;
+	}
+
+	distanceTo(key: PlaceKey): number | null {
+		return this.universe ? lyBetween(this.universe, this.flight.pos, key) : null;
 	}
 
 	findPlaces(query: string, limit?: number): PlaceInfo[] {

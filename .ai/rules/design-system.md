@@ -58,9 +58,9 @@ has its link and the sync steps. The repo holds copies, never forks.
 |---|---|
 | `Icon` | Lucide line icon by name, or the filled spark; the only Lucide import |
 | `Brand` | `sk-brand`: the spark and the word, a link home |
-| `Button` | `sk-btn` with `variant` (primary, ghost, glass, quiet, danger), `size`, `block` |
+| `Button` | `sk-btn` with `variant` (primary, ghost, glass, quiet, danger), `size`, `block`; a glass button with `aria-pressed` true shows on (Notes while the feed is open) |
 | `IconButton` | `sk-iconbtn`: one icon, an `aria-label`, `glass`, `on`, `disabled` and a dot for something new |
-| `TopBar` | `sk-top`: `arrive` (brand, and Sign in when `onSignIn` is given) or `fly` (brand, search, Notes, Take me somewhere, sound, you) |
+| `TopBar` | `sk-top`: `arrive` (brand, and Sign in when `onSignIn` is given) or `fly` (brand, search, Notes, Take me somewhere, sound, you); `search` takes the live field, `notesOn` presses Notes |
 | `WhereCard` | `sk-where`: the nearest place and one second line |
 | `FlightPad` | `sk-flight`: throttle gauge (a slider: drag or arrow keys), mode in words, reading, Stop |
 | `Stick` | `sk-stick`: touch thumb stick, reports x and y in -1..1 while held, 0, 0 on release |
@@ -71,13 +71,15 @@ has its link and the sync steps. The repo holds copies, never forks.
 | `Field` | `sk-field`: label, input, hint; an error replaces the hint (`sk-field__error`) and sets `aria-invalid`, which turns the border `danger` |
 | `HuePicker` | `sk-hues`: radio group of the eight `HUES`, one tab stop, arrow keys, Home and End move and pick |
 | `Avatar` | `sk-avatar`: first letter in the person's hue, `size` (sm, md, lg), `me` ring; hidden from screen readers |
-| `Panel` | `sk-panel`: named region with grab, head, body and an optional foot; `size` (auto, tall, full); Close and/or Back (a step inside another panel); takes focus on open, gives it back without scrolling, Escape goes back or closes; `locked` turns Close, Back and Escape off while something must finish |
-| `NoteCard` | `sk-note`: avatar, who, meta, words with their line breaks, photo, `sk-linkref` chips, Reply (with the count) and Link; `mine`, `arrived` |
+| `Panel` | `sk-panel`: named region with grab, head, body and an optional foot; `size` (auto, tall, full); Close and/or Back (a step inside another panel); takes focus on open, gives it back without scrolling, Escape goes back or closes; `locked` turns Close, Back and Escape off while something must finish; with no head and `takeFocus` false it is a bare sheet (phone search results) |
+| `NoteCard` | `sk-note`: avatar, who, meta, words with their line breaks, photo, `sk-linkref` chips, Reply (with the count) and Link; `mine`, `arrived`; `onOpen` makes the words open the note (the feed) |
 | `ReplyItem` | `sk-reply`: one reply in a thread, a tinted block |
 | `LinkChip` | `sk-linkref`: "Links to <b>Altair</b>", not a button (the note being written) |
 | `Row` | `sk-row`: mark (star, link), title, quiet line, end; `selected` ticks it and sets `aria-pressed` |
 | `Tabs` | `sk-seg` as a tab list: one tab stop, arrow keys, Home and End, `aria-controls` its panel |
 | `SearchBox` | `sk-search__box` with a named search input |
+| `SearchField` | `sk-search`: the top bar's combobox, `/` focuses it; arrow keys, Enter, Escape; holds the floating results |
+| `SearchResults` | `sk-results` holding a listbox in groups (Places, People): place rows with a mark, people with their `Avatar`; `sk-results--float` under the field, `sk-results--flat` in a sheet; a `role=status` beside the listbox says what was found (unseen) or shows the `Empty` when nothing is |
 | `Composer` | `sk-composer`: named text area, the rule and what is left (`near` turns it gold), and what goes with the words |
 | `Attach` | `sk-attach`: a picked photo, its size and Take it off; `error` tints it |
 | `Empty` | `sk-empty`: an icon, what is not here, what to do |

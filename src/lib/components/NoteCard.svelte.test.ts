@@ -81,4 +81,14 @@ describe('NoteCard', () => {
 		const quoted = await render(NoteCard, aina());
 		expect(quoted.container.querySelector('.sk-note__actions')).toBeNull();
 	});
+
+	it('opens the note from its words when it can be opened', async () => {
+		const onOpen = vi.fn();
+		const screen = await render(NoteCard, { ...aina(), onOpen });
+		const words = screen.getByRole('button', { name: /Saw this one from a rooftop/ });
+		const text = screen.container.querySelector('.sk-note__text')!;
+		expect(text.querySelectorAll('br')).toHaveLength(1);
+		await words.click();
+		expect(onOpen).toHaveBeenCalledOnce();
+	});
 });

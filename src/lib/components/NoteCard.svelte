@@ -16,7 +16,8 @@
 		arrived = false,
 		onReply,
 		onLink,
-		onOpenLink
+		onOpenLink,
+		onOpen
 	}: {
 		/** The writer's name, or "You". */
 		who: string;
@@ -38,6 +39,8 @@
 		/** Link is shown when given. */
 		onLink?: () => void;
 		onOpenLink?: (index: number) => void;
+		/** Shown away from its place (the feed): the words open the note at its place. */
+		onOpen?: () => void;
 	} = $props();
 
 	const lines = $derived(text.split('\n'));
@@ -52,8 +55,15 @@
 		<span class="sk-note__who">{who}</span>
 		<span class="sk-note__meta">{meta}</span>
 	</div>
-	<p class="sk-note__text">
+	{#snippet words()}
 		{#each lines as line, i (i)}{#if i > 0}<br />{/if}{line}{/each}
+	{/snippet}
+	<p class="sk-note__text">
+		{#if onOpen}
+			<button type="button" class="open" onclick={onOpen}>{@render words()}</button>
+		{:else}
+			{@render words()}
+		{/if}
 	</p>
 	{#if photo}
 		<img class="sk-note__photo" src={photo.src} alt={photo.alt} loading="lazy" />
@@ -85,3 +95,13 @@
 		</div>
 	{/if}
 </article>
+
+<style>
+	/* the words stay words; the whole of them opens the note */
+	.open {
+		display: block;
+		width: 100%;
+		text-align: left;
+		border-radius: var(--radius-sm);
+	}
+</style>

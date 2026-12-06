@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import Brand from '#lib/components/Brand.svelte';
 	import Button from '#lib/components/Button.svelte';
 	import Icon from '#lib/components/Icon.svelte';
@@ -16,6 +17,10 @@
 				variant?: 'fly';
 				/** Something new for you (a reply, a letter): a dot on You. */
 				youNew?: boolean;
+				/** The Notes feed is open: Notes shows pressed. */
+				notesOn?: boolean;
+				/** The live search field (SearchField); without it the field is drawn but inert. */
+				search?: Snippet;
 				onNotes: () => void;
 				onSomewhere: () => void;
 				onSound: () => void;
@@ -37,24 +42,33 @@
 			{/if}
 		{:else}
 			<div class="sk-topbar__grow hit">
-				<div class="sk-search">
-					<label class="sk-search__box">
-						<Icon name="search" size={16} />
-						<!-- search arrives in a later milestone; the field is shown but inert -->
-						<input
-							type="text"
-							role="searchbox"
-							enterkeyhint="search"
-							readonly
-							placeholder={messages.searchPlaceholder}
-							aria-label={messages.search}
-						/>
-						<span class="sk-kbd sk-desktop-only">/</span>
-					</label>
-				</div>
+				{#if props.search}
+					{@render props.search()}
+				{:else}
+					<div class="sk-search">
+						<label class="sk-search__box">
+							<Icon name="search" size={16} />
+							<!-- search arrives in a later milestone; the field is shown but inert -->
+							<input
+								type="text"
+								role="searchbox"
+								enterkeyhint="search"
+								readonly
+								placeholder={messages.searchPlaceholder}
+								aria-label={messages.search}
+							/>
+							<span class="sk-kbd sk-desktop-only">/</span>
+						</label>
+					</div>
+				{/if}
 			</div>
 			<div class="sk-topbar__actions hit">
-				<Button variant="glass" class="sk-tablet-up" onclick={props.onNotes}>
+				<Button
+					variant="glass"
+					class="sk-tablet-up"
+					aria-pressed={props.notesOn ?? false}
+					onclick={props.onNotes}
+				>
 					<Icon name="notes" size={14} />{messages.notes}
 				</Button>
 				<Button

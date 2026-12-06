@@ -44,10 +44,11 @@ function fakeEngine(startResult: 'ready' | 'failed' = 'ready') {
 		steer: vi.fn(),
 		stop: vi.fn(),
 		flyTo: vi.fn(),
-		flyToSomewhere: vi.fn(() => 'star:97649'),
+		flyToSomewhere: vi.fn((candidates?: string[]) => candidates?.[0] ?? 'star:97649'),
 		select: vi.fn(),
 		placeName: vi.fn(() => null),
 		describe: vi.fn((key: string): PlaceInfo | null => PLACES[key] ?? null),
+		distanceTo: vi.fn((key: string): number | null => (key in PLACES ? 12.5 : null)),
 		findPlaces: vi.fn((query: string): PlaceInfo[] =>
 			Object.values(PLACES).filter((p) => query && p.name.toLowerCase().includes(query))
 		),
@@ -120,7 +121,7 @@ describe('SkySession', () => {
 			target: { key: 'star:97649', name: 'Altair', lyToGo: 14 }
 		});
 		expect(sky.where).toEqual({ near: 'Near Vega', sub: '25 ly from the Sun' });
-		expect(sky.flight.reading).toBe('to Altair');
+		expect(sky.flight.reading).toBe('14 ly to go');
 		expect(sky.autopilot).toBe(true);
 	});
 
@@ -219,6 +220,30 @@ describe('SkySession', () => {
 		expect(engine.flyTo).toHaveBeenLastCalledWith('star:97649');
 	});
 
+	// Fails if Find cannot say how far a place is, or "take me somewhere" ignores the list it gives.
+	it('passes distances and take me somewhere, with or without places to pick from', async () => {
+		const { engine } = fakeEngine();
+		const sky = new SkySession(options, () => Promise.resolve(engine));
+		await sky.start();
+		expect(sky.distanceTo('star:91262')).toBe(12.5);
+		expect(engine.distanceTo).toHaveBeenLastCalledWith('star:91262');
+		expect(sky.distanceTo('star:404')).toBeNull();
+		expect(sky.somewhere(['gal:12', 'star:91262'])).toBe('gal:12');
+		expect(engine.flyToSomewhere).toHaveBeenLastCalledWith(['gal:12', 'star:91262']);
+		expect(sky.somewhere()).toBe('star:97649');
+		expect(engine.flyToSomewhere).toHaveBeenLastCalledWith(undefined);
+	});
+
+	// Fails if take me somewhere reaches an engine whose sky has not loaded: it throws there.
+	it('does not ask an engine that is not ready to fly somewhere', async () => {
+		const { engine } = fakeEngine('failed');
+		const sky = new SkySession(options, () => Promise.resolve(engine));
+		await sky.start();
+		expect(() => sky.somewhere(['star:91262'])).not.toThrow();
+		expect(sky.somewhere()).toBeNull();
+		expect(engine.flyToSomewhere).not.toHaveBeenCalled();
+	});
+
 	// Fails if a screen that asks before the sky has loaded gets an error instead of nothing.
 	it('answers safely before the engine exists', () => {
 		const sky = new SkySession(options, () => new Promise<Engine>(() => {}));
@@ -226,6 +251,8 @@ describe('SkySession', () => {
 		expect(sky.findPlaces('vega')).toEqual([]);
 		expect(() => sky.showLinks([{ from: 'star:0', to: 'star:91262' }])).not.toThrow();
 		expect(() => sky.flyTo('star:91262')).not.toThrow();
+		expect(sky.distanceTo('star:91262')).toBeNull();
+		expect(sky.somewhere(['star:91262'])).toBeNull();
 		sky.select('star:91262');
 		expect(sky.selected).toBeNull();
 		expect(sky.nearKey).toBeNull();

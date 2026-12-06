@@ -44,13 +44,13 @@ describe('hudFlight', () => {
 		});
 	});
 
-	it('words autopilot by where it is going', () => {
+	it('words autopilot by the distance to go, since the banner already names the place', () => {
 		const auto = {
 			mode: 'autopilot' as const,
 			speedLyPerSec: 3,
 			target: { key: 'star:97649', name: 'Altair', lyToGo: 14.2 }
 		};
-		expect(hudFlight(auto, 1)).toEqual({ mode: 'autopilot', reading: 'to Altair', throttle: 1 });
+		expect(hudFlight(auto, 1)).toEqual({ mode: 'autopilot', reading: '14 ly to go', throttle: 1 });
 	});
 
 	it('holds still at zero throttle', () => {

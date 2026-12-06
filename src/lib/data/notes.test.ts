@@ -22,6 +22,8 @@ vi.mock('./client.ts', () => ({
 
 const {
 	NOTES_PAGE,
+	NOTE_COUNT_ROWS,
+	countNotesAt,
 	getNote,
 	getNotes,
 	linkNotes,
@@ -33,6 +35,7 @@ const {
 	linksToPlace,
 	listNotes,
 	listNotesBy,
+	listRecentNotes,
 	listReplies,
 	newNoteId,
 	postNote,
@@ -270,6 +273,113 @@ describe('reading many notes at once', () => {
 		fake.listRows.mockRejectedValue(new TypeError('Failed to fetch'));
 		expect((await refusal(replyCounts(['a']))).code).toBe('offline');
 		expect((await refusal(linksFromMany(['a']))).code).toBe('offline');
+	});
+});
+
+describe('notes everywhere', () => {
+	// Fails if the recent list is filtered to a place or a person, or comes oldest first.
+	it('lists every note newest first, a page at a time', async () => {
+		const rows = Array.from({ length: NOTES_PAGE }, (_, i) => noteRow(`n${i}`));
+		fake.listRows.mockResolvedValue({ total: NOTES_PAGE * 2, rows });
+		const page = await listRecentNotes();
+		expect(page).toEqual({ notes: rows, total: NOTES_PAGE * 2, next: `n${NOTES_PAGE - 1}` });
+		expect(fake.listRows).toHaveBeenCalledExactlyOnceWith({
+			...NOTES,
+			queries: [Query.orderDesc('$createdAt'), Query.limit(NOTES_PAGE)]
+		});
+	});
+
+	// Fails if the cursor is dropped, so "more" would repeat the first page.
+	it('pages on from a cursor, and says when it looks like the last page', async () => {
+		fake.listRows.mockResolvedValue({ total: 1, rows: [noteRow('z')] });
+		const page = await listRecentNotes({ cursor: 'n19' });
+		expect(page.next).toBeNull();
+		expect(fake.listRows).toHaveBeenCalledWith({
+			...NOTES,
+			queries: [Query.orderDesc('$createdAt'), Query.cursorAfter('n19'), Query.limit(NOTES_PAGE)]
+		});
+	});
+
+	it('words a failed read as a DataError', async () => {
+		fake.listRows.mockRejectedValue(new AppwriteException('raw', 500, 'general_server_error'));
+		await expect(listRecentNotes()).rejects.toBeInstanceOf(DataError);
+	});
+});
+
+describe('counting notes at places', () => {
+	const at = (place: string) => ({ place });
+
+	// Fails if a place with no notes is missing, a place is counted twice, or more is read than place.
+	it('counts the notes at many places in one query, reading only place, 0 for none', async () => {
+		expect(await countNotesAt([])).toEqual(new Map());
+		expect(fake.listRows).not.toHaveBeenCalled();
+		fake.listRows.mockResolvedValue({
+			total: 3,
+			rows: [at('star:91262'), at('gal:12'), at('star:91262')]
+		});
+		const counts = await countNotesAt(['star:91262', 'gal:12', 'star:0', 'star:91262']);
+		expect(counts).toEqual(
+			new Map([
+				['star:91262', 2],
+				['gal:12', 1],
+				['star:0', 0]
+			])
+		);
+		expect(fake.listRows).toHaveBeenCalledExactlyOnceWith({
+			...NOTES,
+			queries: [
+				Query.equal('place', ['star:91262', 'gal:12', 'star:0']),
+				Query.select(['place']),
+				Query.limit(NOTE_COUNT_ROWS)
+			]
+		});
+	});
+
+	// Fails if a long list is sent as one query Appwrite may refuse.
+	it('splits many places into chunks of 50', async () => {
+		const places = Array.from({ length: 60 }, (_, i) => `star:${i + 1}`);
+		const counts = await countNotesAt(places);
+		expect(fake.listRows.mock.calls.map((c) => (c[0] as { queries: string[] }).queries[0])).toEqual(
+			[Query.equal('place', places.slice(0, 50)), Query.equal('place', places.slice(50))]
+		);
+		expect([...counts.values()].every((n) => n === 0)).toBe(true);
+		expect(counts.size).toBe(60);
+	});
+
+	// Fails if a full read is trusted: some notes would go uncounted.
+	it('counts each place on its own when a chunk fills one read, whatever total says', async () => {
+		const full = Array.from({ length: NOTE_COUNT_ROWS }, () => at('star:91262'));
+		fake.listRows.mockImplementation((p: { queries: string[] }) =>
+			Promise.resolve(
+				p.queries[0] === Query.equal('place', ['star:91262', 'gal:12'])
+					? { total: NOTE_COUNT_ROWS, rows: full }
+					: {
+							total: p.queries[0] === Query.equal('place', 'star:91262') ? NOTE_COUNT_ROWS + 7 : 2,
+							rows: []
+						}
+			)
+		);
+		expect(await countNotesAt(['star:91262', 'gal:12'])).toEqual(
+			new Map([
+				['star:91262', NOTE_COUNT_ROWS + 7],
+				['gal:12', 2]
+			])
+		);
+		expect(fake.listRows.mock.calls.slice(1).map((c) => c[0] as object)).toEqual([
+			{
+				...NOTES,
+				queries: [Query.equal('place', 'star:91262'), Query.select(['place']), Query.limit(1)]
+			},
+			{
+				...NOTES,
+				queries: [Query.equal('place', 'gal:12'), Query.select(['place']), Query.limit(1)]
+			}
+		]);
+	});
+
+	it('words a failed count as a DataError', async () => {
+		fake.listRows.mockRejectedValue(new AppwriteException('raw', 500, 'general_server_error'));
+		await expect(countNotesAt(['star:0'])).rejects.toBeInstanceOf(DataError);
 	});
 });
 

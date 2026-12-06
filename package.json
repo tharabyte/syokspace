@@ -21,7 +21,8 @@
 		"test:e2e": "playwright test",
 		"test:permissions": "vitest run --config vitest.permissions.config.ts",
 		"tokens": "node scripts/tokens.ts",
-		"functions:sync": "node scripts/functions-sync.ts"
+		"functions:sync": "node scripts/functions-sync.ts",
+		"seed:develop": "node scripts/seed-develop.ts"
 	},
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",

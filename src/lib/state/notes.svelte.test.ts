@@ -1001,3 +1001,86 @@ describe('searching your notes', () => {
 		expect(listNotesBy).toHaveBeenCalledTimes(6);
 	});
 });
+
+describe('a note opened from elsewhere (the feed, a traveller)', () => {
+	it('opens its place, picked in the sky, with the note and its replies on top', async () => {
+		const { notes, sky, deps } = session();
+		const away = note('x', { place: 'star:97649', placeName: 'Altair' });
+		notes.openNote(away);
+		expect(notes.place?.key).toBe('star:97649');
+		expect(notes.place?.name).toBe('Altair');
+		expect(sky.select).toHaveBeenCalledWith('star:97649');
+		expect(notes.view?.kind).toBe('thread');
+		expect(notes.stack).toHaveLength(2);
+		await settled();
+		expect(deps.listReplies).toHaveBeenCalledWith('x');
+		notes.back();
+		expect(notes.view?.kind).toBe('place');
+	});
+
+	it('asks a guest to sign in for Reply on a note with no replies to read', () => {
+		const { notes, askSignIn } = session({ me: null });
+		notes.replyAway(note('x'));
+		expect(askSignIn).toHaveBeenCalled();
+		expect(notes.view).toBeNull();
+		notes.replyCounts.set('y', 2);
+		notes.replyAway(note('y'));
+		expect(notes.view?.kind).toBe('thread');
+	});
+
+	it('readies cards for notes it did not load itself: names, reply counts, links', async () => {
+		const { notes, deps } = session({
+			deps: { replyCounts: vi.fn(() => Promise.resolve(new Map([['x', 3]]))) }
+		});
+		await notes.prepare([note('x', { authorId: 'daniel', placeName: 'Altair' })]);
+		expect(deps.getProfiles).toHaveBeenCalledWith(['daniel']);
+		expect(notes.card(notes.known.get('x')!, { away: true })).toMatchObject({
+			who: 'Daniel',
+			meta: '@daniel · on Altair · 2h',
+			replies: 3
+		});
+	});
+});
+
+describe('a note posting holds the panels', () => {
+	function posting() {
+		let finish: (v: { note: NoteRow; link: LinkRow | null }) => void = () => {};
+		const s = session({
+			deps: {
+				postNote: vi.fn(
+					() =>
+						new Promise<{ note: NoteRow; link: LinkRow | null }>((resolve) => (finish = resolve))
+				)
+			}
+		});
+		const draft = s.notes.write({ key: 'star:91262', name: 'Vega' })!;
+		draft.text = 'Clear night.';
+		const sent = s.notes.post(draft);
+		return { ...s, draft, sent, finish: (n: NoteRow) => finish({ note: n, link: null }) };
+	}
+
+	it('refuses a place or a note opened from outside while it posts', async () => {
+		const { notes, draft, sent, finish } = posting();
+		await settled();
+		expect(notes.posting).toBe(true);
+		expect(notes.openPlace('star:97649', 'Altair')).toBeNull();
+		expect(notes.openNote(note('x', { place: 'star:97649', placeName: 'Altair' }))).toBeNull();
+		expect(notes.view).toEqual({ kind: 'write', draft });
+		finish(note('new', { authorId: 'rin' }));
+		await sent;
+		expect(notes.posting).toBe(false);
+		expect(notes.place?.key).toBe('star:91262');
+	});
+
+	it('never brings a sent draft back: writing there again starts fresh', async () => {
+		const { notes, sent, finish, deps } = posting();
+		await settled();
+		finish(note('new', { authorId: 'rin' }));
+		await sent;
+		const again = notes.write({ key: 'star:91262', name: 'Vega' })!;
+		expect(again.text).toBe('');
+		await settled();
+		expect(again.noteId).not.toBe('note-1');
+		expect(deps.newNoteId).toHaveBeenCalledTimes(2);
+	});
+});

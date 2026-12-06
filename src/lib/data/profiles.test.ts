@@ -7,7 +7,8 @@ import { DATABASE_ID, TABLES } from './ids.ts';
 const fake = vi.hoisted(() => ({ listRows: vi.fn() }));
 vi.mock('./client.ts', () => ({ tablesDB: { listRows: fake.listRows } }));
 
-const { getProfiles } = await import('./profiles.ts');
+const { getProfiles, searchProfiles, SEARCH_NAME_MIN, SEARCH_RESULTS_MAX } =
+	await import('./profiles.ts');
 const { IDS_PER_QUERY } = await import('./byIds.ts');
 
 const PROFILES = { databaseId: DATABASE_ID, tableId: TABLES.profiles };
@@ -48,5 +49,82 @@ describe('getProfiles', () => {
 	it('words a failure as a DataError', async () => {
 		fake.listRows.mockRejectedValue(new AppwriteException('raw', 500, 'general_server_error'));
 		await expect(getProfiles(['rin'])).rejects.toBeInstanceOf(DataError);
+	});
+});
+
+describe('searchProfiles', () => {
+	const queriesOf = (call: unknown[]) => (call[0] as { queries: string[] }).queries;
+	/** Answers the handle query with `byHandle` and the name query with `byName`. */
+	function answer(byHandle: string[], byName: string[]) {
+		fake.listRows.mockImplementation((p: { queries: string[] }) => {
+			const ids = p.queries[0].includes('startsWith') ? byHandle : byName;
+			return Promise.resolve({ total: ids.length, rows: ids.map(profile) });
+		});
+	}
+
+	// Fails if a blank box costs a request or brings back everyone.
+	it('asks nothing for a blank query or a lone @', async () => {
+		for (const q of ['', '   ', '@', ' @ ']) expect(await searchProfiles(q)).toEqual([]);
+		expect(fake.listRows).not.toHaveBeenCalled();
+	});
+
+	// Fails if handles are matched with the @ or in capitals (handles are stored lowercase),
+	// or if names are not searched.
+	it('matches handles by prefix, lowercased without the @, and names by word', async () => {
+		answer([], []);
+		await searchProfiles('  @Rin_T ');
+		// Fails if the default is a bare number apart from the named limit.
+		expect(SEARCH_RESULTS_MAX).toBe(5);
+		expect(fake.listRows).toHaveBeenCalledTimes(2);
+		expect(fake.listRows).toHaveBeenCalledWith({
+			...PROFILES,
+			queries: [Query.startsWith('handle', 'rin_t'), Query.limit(SEARCH_RESULTS_MAX)]
+		});
+		expect(fake.listRows).toHaveBeenCalledWith({
+			...PROFILES,
+			queries: [Query.search('name', 'Rin_T'), Query.limit(SEARCH_RESULTS_MAX)]
+		});
+	});
+
+	// Fails if a name match comes before a handle match, or someone shows twice.
+	it('puts handle matches first, then name matches, each person once, at most limit', async () => {
+		answer(['ana', 'anand'], ['mei', 'ana', 'rin']);
+		const found = await searchProfiles('ana', 4);
+		expect(found.map((p) => p.$id)).toEqual(['ana', 'anand', 'mei', 'rin']);
+		expect(fake.listRows.mock.calls.map(queriesOf)).toContainEqual([
+			Query.startsWith('handle', 'ana'),
+			Query.limit(4)
+		]);
+		const fewer = await searchProfiles('ana', 3);
+		expect(fewer.map((p) => p.$id)).toEqual(['ana', 'anand', 'mei']);
+	});
+
+	// Fails if a short query is sent to the name search, which Appwrite refuses under 3 characters.
+	it('searches only handles while the query is shorter than SEARCH_NAME_MIN', async () => {
+		expect(SEARCH_NAME_MIN).toBe(3);
+		answer(['an'], []);
+		expect((await searchProfiles('An')).map((p) => p.$id)).toEqual(['an']);
+		expect(fake.listRows.mock.calls.map(queriesOf)).toEqual([
+			[Query.startsWith('handle', 'an'), Query.limit(5)]
+		]);
+	});
+
+	// Fails if a query no handle could hold (a space, a dot) still costs a handle request.
+	it('searches only names when the query cannot be a handle', async () => {
+		answer([], ['mei']);
+		expect((await searchProfiles('Mei Lin')).map((p) => p.$id)).toEqual(['mei']);
+		expect(fake.listRows.mock.calls.map(queriesOf)).toEqual([
+			[Query.search('name', 'Mei Lin'), Query.limit(5)]
+		]);
+	});
+
+	it('asks nothing for a query too short for names that cannot be a handle', async () => {
+		expect(await searchProfiles('a.')).toEqual([]);
+		expect(fake.listRows).not.toHaveBeenCalled();
+	});
+
+	it('words a failure as a DataError', async () => {
+		fake.listRows.mockRejectedValue(new AppwriteException('raw', 500, 'general_server_error'));
+		await expect(searchProfiles('rin')).rejects.toBeInstanceOf(DataError);
 	});
 });

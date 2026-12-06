@@ -31,6 +31,23 @@ private station's rows (its station row, its member rows and its notes) carry
 and recipient only. Admins are a user label, so
 the schema holds no teams at all.
 
+## Reading for Find
+
+Find reads with what is already allowed (read `any` on profiles and public
+notes); it adds one index.
+
+| Read | Query | Index |
+|---|---|---|
+| People by handle (`searchProfiles`) | `startsWith('handle', q)`, q lowercased, `@` dropped | `handle_unique` |
+| People by name (`searchProfiles`) | `search('name', q)`, from 3 characters | `name_search` (fulltext on `name`) |
+| Recent notes (`listRecentNotes`) | all notes, `orderDesc('$createdAt')`, a page at a time | Appwrite's own on `$createdAt` |
+| Notes at many places (`countNotesAt`) | `equal('place', [50 at most])`, `select(['place'])` | `by_place` |
+
+Handle matches come first, then name matches, each person once. The name
+search matches whole words and the start of a word, in any case ("tan",
+"Rey", "mar" find Mei Lin Tan, Daniel Reyes, Leo Marsh); it does not match
+inside a word. A count of notes at a place counts only notes you may read.
+
 ## Functions
 
 The Free plan allows 1 database, 3 buckets and 5 functions. The rule-bound
@@ -78,7 +95,8 @@ right left and a second attach is refused.
 ## Status
 Schema written in `appwrite/appwrite.config.json` and held to this page and
 `src/lib/limits.ts` by `src/lib/data/schema.test.ts`. Tables and the bucket
-were pushed to the Appwrite project on 2026-12-06 and match the config.
+were pushed to the Appwrite project on 2026-12-06 and match the config; the
+`name_search` index on `profiles` (Find) was pushed to develop the same day.
 
 Fn `profiles` is written (`appwrite/functions/profiles/`, runtime `node-24`,
 TypeScript run as it is with its types stripped, no build step) and listed in
@@ -142,3 +160,35 @@ finds the link row its earlier try wrote (same from note, same author, no note
 yet): that row is reused. After writing a link, Fn `notes` counts the links
 from that note again; one that parallel runs took past 3 (oldest first) is
 deleted and refused (429).
+
+## Sample data (develop only)
+
+Decision D-021: the develop project holds sample travellers so Find, recent
+notes and places have something to show. `npm run seed:develop` writes them
+(`scripts/seed-develop.ts`, content in `scripts/sample-travellers.ts`) with
+the server key from `.env.develop`, and refuses any project but develop
+(`6b14b7ea001781a2325a`) and any endpoint but
+`https://sgp.cloud.appwrite.io/v1`.
+
+- 8 users with ids `sample-<handle>`, the user label `sample`, a name and no
+  email, phone or password, so nobody can sign in as them.
+- Their `profiles` rows (row id = user id, no row permissions, as Fn
+  `profiles` writes them), `$createdAt` 16 to 48 days back ("flying since").
+- 40 notes (`sample-n01` to `sample-n40`) on named stars and galaxies, keys
+  and names from `static/data`, 13 replies (`sample-r01`...) and 10 links
+  (ids fixed by what they join, as Fn `notes` makes them), all `read("any")`
+  only, `$createdAt` spread over the last two weeks (a server key may set it).
+
+Before writing anything it checks that all it would touch is its own, and
+stops, naming what it found, if not: a user with a sample id who lacks the
+`sample` label (a client can pick its own user id), a sample handle someone
+else holds, or a row under a sample id that no sample user wrote (Fn `notes`
+takes any valid note id from the app). Every id is fixed, so running it again
+changes the same rows in place and moves their times to the new run.
+
+`npm run seed:develop -- --remove` takes only users labelled `sample` whose
+id starts with `sample-` and is one the seed makes; it deletes the links,
+replies and notes they wrote and their profiles, then the users. Replies or links other people made to a
+sample note stay (a link to a missing note is skipped by readers).
+`scripts/seed-develop.test.ts` holds the sample to the app's rules (profile
+and note checks, places the sky knows, notes a day, links per note).

@@ -23,6 +23,7 @@
 		onSound,
 		onYou,
 		onToastAction,
+		search,
 		panel
 	}: {
 		/** "Near Vega" and its second line, already in words. */
@@ -47,6 +48,8 @@
 		onSound: () => void;
 		onYou: () => void;
 		onToastAction?: () => void;
+		/** The live search field for the top bar. */
+		search?: Snippet;
 		/** An open panel (You, notes): a sheet over the HUD on phone, beside it from tablet. */
 		panel?: Snippet;
 	} = $props();
@@ -54,7 +57,15 @@
 
 <!-- glass over the sky: only the pieces take pointers, the rest reaches the sky behind -->
 <div class={['sk-app', 'screen', panel && 'sk-app--panel']}>
-	<TopBar {youNew} {onNotes} {onSomewhere} {onSound} {onYou} />
+	<TopBar
+		{youNew}
+		notesOn={active === 'notes'}
+		{search}
+		{onNotes}
+		{onSomewhere}
+		{onSound}
+		{onYou}
+	/>
 	{#if toast}
 		<div class="sk-toastbar">
 			<span class="part hit">

@@ -413,6 +413,11 @@ export class NotesSession {
 		return this.stack.some((v) => v.kind === 'write' && v.draft.posting);
 	}
 
+	/** A note is posting: nothing from outside may take its panel away until it is done. */
+	get posting(): boolean {
+		return this.#posting;
+	}
+
 	// ---------- panels ----------
 
 	/** Follows what is tapped in the sky: a place opens its notes; empty sky closes them. */
@@ -427,8 +432,12 @@ export class NotesSession {
 		this.openPlace(selected.key, selected.name, false);
 	}
 
-	/** Opens a place's notes, alone. `select` also picks it in the sky. */
-	openPlace(key: string, name: string, select = true): PlaceView {
+	/**
+	 * Opens a place's notes, alone. `select` also picks it in the sky. Null,
+	 * and nothing changes, while a note is posting.
+	 */
+	openPlace(key: string, name: string, select = true): PlaceView | null {
+		if (this.#posting) return null;
 		const open = this.place;
 		if (open?.key === key) {
 			this.#setStack([this.stack[0]]);
@@ -801,6 +810,26 @@ export class NotesSession {
 		this.openThread(note);
 	}
 
+	/**
+	 * A note opened from away from its place (the feed, a traveller's page):
+	 * its place opens, picked in the sky, with the note and its replies on top.
+	 */
+	openNote(note: NoteRow): ThreadView | null {
+		if (!this.openPlace(note.place, note.placeName)) return null;
+		return this.openThread(note);
+	}
+
+	/** Reply on a card away from its place: as Reply, with the note opened at its place. */
+	replyAway(note: NoteRow): void {
+		if (!this.me && !this.replyCounts.get(note.$id)) return this.#options.askSignIn();
+		this.openNote(note);
+	}
+
+	/** Readies cards for notes loaded elsewhere (the feed): names, reply counts, links. */
+	prepare(notes: readonly NoteRow[]): Promise<void> {
+		return this.#extras(notes);
+	}
+
 	async #loadThread(thread: ThreadView): Promise<void> {
 		const deps = await this.#data();
 		thread.loading = true;
@@ -1007,6 +1036,8 @@ export class NotesSession {
 	#posted(draft: Draft, { note, link }: { note: NoteRow; link: LinkRow | null }): void {
 		draft.sent = true;
 		draft.posting = false;
+		// its words and its used id must never come back as a draft
+		if (this.#drafts.get(draft.place.key) === draft) this.#drafts.delete(draft.place.key);
 		const used = draft.link;
 		if (used?.kind === 'note') {
 			this.known.set(used.note.$id, used.note);
@@ -1017,7 +1048,7 @@ export class NotesSession {
 		this.known.set(note.$id, note);
 		if (this.mine) this.mine = [note, ...this.mine];
 		const place = this.openPlace(draft.place.key, draft.place.name);
-		this.#arrive(place, note);
+		if (place) this.#arrive(place, note);
 		this.#showLines();
 		this.say(messages.noteLeftOn(draft.place.name));
 	}

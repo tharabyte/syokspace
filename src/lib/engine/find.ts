@@ -52,6 +52,17 @@ export function describePlace(u: Universe, key: PlaceKey): PlaceInfo | null {
 	};
 }
 
+/** Light years from a point (parsecs, as the ship's position) to a place, or null for a key the sky does not know. */
+export function lyBetween(
+	u: Universe,
+	from: { x: number; y: number; z: number },
+	key: PlaceKey
+): number | null {
+	const pos = u.resolve(key)?.pos;
+	if (!pos) return null;
+	return lyFromPc(Math.hypot(pos.x - from.x, pos.y - from.y, pos.z - from.z));
+}
+
 interface Entry {
 	key: PlaceKey;
 	folded: string;

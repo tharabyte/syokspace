@@ -43,7 +43,8 @@ app files it needs are copies in its `src/shared/`.
 
 ## Pushing
 
-The tables and the bucket were pushed on 2026-12-06 and match this config.
+The tables and the bucket were pushed on 2026-12-06 and match this config,
+the `name_search` fulltext index on `profiles` (Find) included.
 Pushing changes the live project, so every push is a step the user approves
 first:
 
@@ -51,6 +52,7 @@ first:
 cd appwrite
 npx appwrite-cli@latest login
 npx appwrite-cli@latest push tables --all
+# without a terminal to answer prompts: push tables --all --force
 npx appwrite-cli@latest push buckets --all
 ```
 
@@ -92,3 +94,11 @@ npm run test:permissions
 ```
 
 Without the key the suite is skipped. Details in `docs/testing.md`.
+
+## Sample data on develop
+
+`npm run seed:develop` (from the project root) writes sample users labelled
+`sample`, their profiles, notes, replies and links into develop with the key
+from `.env.develop`; `npm run seed:develop -- --remove` deletes them. It
+refuses any other endpoint or project, and stops before writing if a sample id
+or handle is held by someone else. What it writes is in `docs/data-model.md`.

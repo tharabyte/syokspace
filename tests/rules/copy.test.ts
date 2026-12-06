@@ -17,7 +17,6 @@ const SAMPLE_ARGS: Record<string, unknown[]> = {
 	near: ['Vega'],
 	between: ['Vega', 'Altair'],
 	toGo: ['14 ly'],
-	toPlace: ['Altair'],
 	autopilotEngaged: ['Altair'],
 	facts: [['25 ly from the Sun', 'Others flying nearby']],
 	linkSentTo: ['rin@example.com'],
@@ -51,7 +50,10 @@ const SAMPLE_ARGS: Record<string, unknown[]> = {
 	noteLeftOn: ['Vega'],
 	linkTo: ["Aina's note"],
 	nothingFound: ['pol'],
-	nextNoteLinksTo: ["Aina's note on Vega"]
+	nextNoteLinksTo: ["Aina's note on Vega"],
+	noNotesNear: [50],
+	foundSummary: [2, true],
+	flyingSince: ['Nov 2026']
 };
 
 function rendered(): (readonly [string, string])[] {

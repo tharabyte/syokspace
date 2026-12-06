@@ -74,4 +74,19 @@ describe('Panel', () => {
 		await screen.getByRole('button', { name: 'Back' }).click();
 		expect(onBack).toHaveBeenCalledTimes(2);
 	});
+
+	it('can be a bare sheet that leaves focus where it is', async () => {
+		const field = document.createElement('input');
+		document.body.append(field);
+		field.focus();
+		const screen = await render(Panel, {
+			label: 'Search results',
+			takeFocus: false,
+			children: body
+		});
+		await expect.element(screen.getByRole('region', { name: 'Search results' })).toBeVisible();
+		expect(document.activeElement).toBe(field);
+		expect(document.querySelector('.sk-panel__head')).toBeNull();
+		field.remove();
+	});
 });

@@ -1,3 +1,4 @@
+import { createRawSnippet } from 'svelte';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import TopBar from './TopBar.svelte';
@@ -22,6 +23,22 @@ describe('TopBar while flying', () => {
 		const search = screen.getByRole('searchbox', { name: 'Search' });
 		await expect.element(search).toHaveAttribute('placeholder', 'Stars, stations, @people');
 		await expect.element(search).toHaveAttribute('readonly');
+	});
+
+	it('takes the live search in place of the inert field', async () => {
+		const search = createRawSnippet(() => ({
+			render: () => '<input role="combobox" aria-label="Search" />'
+		}));
+		const screen = await render(TopBar, { ...handlers(), search });
+		await expect.element(screen.getByRole('combobox', { name: 'Search' })).toBeVisible();
+		await expect.element(screen.getByRole('searchbox')).not.toBeInTheDocument();
+	});
+
+	it('shows Notes pressed while the feed is open', async () => {
+		const screen = await render(TopBar, { ...handlers(), notesOn: true });
+		await expect
+			.element(screen.getByRole('button', { name: 'Notes' }))
+			.toHaveAttribute('aria-pressed', 'true');
 	});
 
 	it('calls back for Notes, Take me somewhere, Sound and You', async () => {

@@ -31,3 +31,19 @@ export function pickSomewhere(
 	}
 	return null;
 }
+
+/**
+ * Picks one of `keys` at random: each place once however often it is listed,
+ * only places `knows` says the sky has, never one in `exclude`. Returns null
+ * when none will do.
+ */
+export function pickAmong(
+	keys: readonly string[],
+	knows: (key: string) => boolean,
+	random: () => number,
+	exclude: ReadonlySet<string>
+): string | null {
+	const open = [...new Set(keys)].filter((k) => !exclude.has(k) && knows(k));
+	if (!open.length) return null;
+	return open[Math.floor(random() * open.length) % open.length];
+}

@@ -39,7 +39,7 @@ export function hudFlight(
 ): { mode: FlightMode; reading: string; throttle: number } {
 	const reading =
 		flight.mode === 'autopilot' && flight.target
-			? messages.toPlace(flight.target.name)
+			? messages.toGo(formatDistance(flight.target.lyToGo))
 			: formatSpeed(flight.speedLyPerSec);
 	return { mode: MODE[flight.mode], reading, throttle };
 }

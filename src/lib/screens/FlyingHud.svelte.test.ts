@@ -88,4 +88,18 @@ describe('FlyingHud', () => {
 			.not.toBeVisible();
 		await expect.element(screen.getByRole('button', { name: 'You', exact: true })).toBeVisible();
 	});
+
+	it('puts the live search in the top bar, and shows the feed open in the dock', async () => {
+		const search = createRawSnippet(() => ({
+			render: () => '<input role="combobox" aria-label="Search" />'
+		}));
+		const screen = await render(FlyingHud, {
+			target: frame(),
+			props: { ...props(), search, active: 'notes' as const }
+		});
+		await expect.element(screen.getByRole('combobox', { name: 'Search' })).toBeVisible();
+		await expect
+			.element(screen.getByRole('navigation').getByRole('button', { name: 'Notes' }))
+			.toHaveAttribute('aria-pressed', 'true');
+	});
 });

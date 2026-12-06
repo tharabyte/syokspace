@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseGalaxies, parseStars } from './data.ts';
-import { describePlace, PlaceFinder } from './find.ts';
+import { describePlace, lyBetween, PlaceFinder } from './find.ts';
 import { generatedStarKey } from './generator.ts';
 import { Universe } from './universe.ts';
 
@@ -120,6 +120,30 @@ describe('describing a place', () => {
 		expect(describePlace(u, 'gal:99')).toBeNull();
 		expect(describePlace(u, 'st:abc')).toBeNull();
 		expect(describePlace(u, 'nonsense')).toBeNull();
+	});
+});
+
+describe('how far a place is', () => {
+	const u = fixture();
+	const PC = 3.26156;
+
+	// Fails if the distance is measured from the Sun instead of from the ship, or left in parsecs.
+	it('gives light years from where you are to a place', () => {
+		expect(lyBetween(u, { x: 0, y: 0, z: 0 }, 'star:91262')).toBeCloseTo(7.68 * PC, 3);
+		expect(lyBetween(u, { x: 7.68, y: 5.13, z: 0 }, 'star:97649')).toBeCloseTo(7.68 * PC, 3);
+		expect(lyBetween(u, { x: 7.68, y: 0, z: 0 }, 'star:91262')).toBeCloseTo(0, 5);
+	});
+
+	// Fails if a galaxy's distance loses precision far from home (positions are doubles).
+	it('measures galaxies too', () => {
+		const from = { x: 300000, y: 400000, z: -570000 + 1 };
+		expect(lyBetween(u, from, 'gal:0')).toBeCloseTo(PC, 3);
+	});
+
+	// Fails if a key the sky does not know gives a number instead of null.
+	it('returns null for a key the sky does not know', () => {
+		expect(lyBetween(u, { x: 0, y: 0, z: 0 }, 'star:12345')).toBeNull();
+		expect(lyBetween(u, { x: 0, y: 0, z: 0 }, 'st:abc')).toBeNull();
 	});
 });
 

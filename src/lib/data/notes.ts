@@ -1,4 +1,11 @@
-import { Channel, ExecutionMethod, ID, Query, type RealtimeResponseEvent } from 'appwrite';
+import {
+	Channel,
+	ExecutionMethod,
+	ID,
+	Query,
+	type Models,
+	type RealtimeResponseEvent
+} from 'appwrite';
 import { LINKS_PER_NOTE } from '../limits.ts';
 import { IDS_PER_QUERY, rowsByIds } from './byIds.ts';
 import { functions, realtime, tablesDB } from './client.ts';
@@ -29,6 +36,8 @@ const LINKED_HERE_NOTES = 100;
  * notes. Generous: a chunk past it is counted note by note instead.
  */
 export const REPLY_COUNT_ROWS = 5000;
+/** Note rows (place only) read at once to count the notes at a chunk of places; past it, place by place. */
+export const NOTE_COUNT_ROWS = 5000;
 
 const NOTES = { databaseId: DATABASE_ID, tableId: TABLES.notes };
 const REPLIES = { databaseId: DATABASE_ID, tableId: TABLES.replies };
@@ -113,6 +122,15 @@ export async function getNotes(ids: readonly string[]): Promise<NoteRow[]> {
 	return read(() => rowsByIds<NoteRow>(TABLES.notes, ids));
 }
 
+/** Every note you may read, wherever it is, newest first, NOTES_PAGE at a time. */
+export async function listRecentNotes(options: { cursor?: string } = {}): Promise<NotePage> {
+	const queries = [Query.orderDesc('$createdAt')];
+	if (options.cursor) queries.push(Query.cursorAfter(options.cursor));
+	queries.push(Query.limit(NOTES_PAGE));
+	const list = await read(() => tablesDB.listRows<NoteRow>({ ...NOTES, queries }));
+	return { notes: list.rows, total: list.total, next: nextCursor(list.rows, NOTES_PAGE) };
+}
+
 /** The replies to a note, oldest first, REPLIES_PAGE at a time. */
 export async function listReplies(
 	noteId: string,
@@ -135,44 +153,62 @@ function chunks(ids: string[]): string[][] {
 }
 
 /**
+ * How many rows of a table hold each value in `column`, 0 for none: one read
+ * per 50 values, of that column only. A chunk with `rowsPerRead` rows or more
+ * is counted value by value from each list's total, since total may be capped.
+ */
+async function countBy(
+	table: { databaseId: string; tableId: string },
+	column: string,
+	values: string[],
+	rowsPerRead: number
+): Promise<Map<string, number>> {
+	const counts = new Map<string, number>();
+	const count = (queries: string[]) =>
+		read(() => tablesDB.listRows<Models.Row>({ ...table, queries }));
+	await Promise.all(
+		chunks(values).map(async (chunk) => {
+			const list = await count([
+				Query.equal(column, chunk),
+				Query.select([column]),
+				Query.limit(rowsPerRead)
+			]);
+			// total may be capped, so only a full read says there may be more.
+			if (list.rows.length >= rowsPerRead) {
+				const totals = await Promise.all(
+					chunk.map((value) =>
+						count([Query.equal(column, value), Query.select([column]), Query.limit(1)])
+					)
+				);
+				chunk.forEach((value, i) => counts.set(value, totals[i].total));
+				return;
+			}
+			for (const value of chunk) counts.set(value, 0);
+			for (const row of list.rows) {
+				const value = (row as Record<string, unknown>)[column] as string;
+				counts.set(value, (counts.get(value) ?? 0) + 1);
+			}
+		})
+	);
+	return new Map([...new Set(values)].map((value) => [value, counts.get(value) ?? 0]));
+}
+
+/**
  * How many replies each note has, 0 for none: one read per 50 notes, of
  * noteId only. A chunk with more replies than one read holds is counted note
  * by note from each list's total.
  */
-export async function replyCounts(noteIds: string[]): Promise<Map<string, number>> {
-	const counts = new Map<string, number>();
-	await Promise.all(
-		chunks(noteIds).map(async (chunk) => {
-			const list = await read(() =>
-				tablesDB.listRows<ReplyRow>({
-					...REPLIES,
-					queries: [
-						Query.equal('noteId', chunk),
-						Query.select(['noteId']),
-						Query.limit(REPLY_COUNT_ROWS)
-					]
-				})
-			);
-			// total may be capped, so only a full read says there may be more.
-			if (list.rows.length >= REPLY_COUNT_ROWS) {
-				const totals = await Promise.all(
-					chunk.map((id) =>
-						read(() =>
-							tablesDB.listRows<ReplyRow>({
-								...REPLIES,
-								queries: [Query.equal('noteId', id), Query.select(['noteId']), Query.limit(1)]
-							})
-						)
-					)
-				);
-				chunk.forEach((id, i) => counts.set(id, totals[i].total));
-				return;
-			}
-			for (const id of chunk) counts.set(id, 0);
-			for (const row of list.rows) counts.set(row.noteId, (counts.get(row.noteId) ?? 0) + 1);
-		})
-	);
-	return new Map([...new Set(noteIds)].map((id) => [id, counts.get(id) ?? 0]));
+export function replyCounts(noteIds: string[]): Promise<Map<string, number>> {
+	return countBy(REPLIES, 'noteId', noteIds, REPLY_COUNT_ROWS);
+}
+
+/**
+ * How many notes you may read at each place, 0 for none, every place asked
+ * present: one read per 50 places, of place only (index by_place). A chunk
+ * with more notes than one read holds is counted place by place.
+ */
+export function countNotesAt(places: string[]): Promise<Map<string, number>> {
+	return countBy(NOTES, 'place', places, NOTE_COUNT_ROWS);
 }
 
 /** The links many notes make, oldest first within each read: one read per 50 notes. */

@@ -65,12 +65,19 @@ export interface Engine {
 	steer(x: number, y: number): void;
 	stop(): void;
 	flyTo(key: PlaceKey): void;
-	/** Picks an interesting place, flies there, and returns its key. Throws before ready. */
-	flyToSomewhere(): PlaceKey;
+	/**
+	 * Picks a place, flies there, and returns its key. Throws before ready. Given a non-empty
+	 * list, picks at random among those the sky knows (each once), never the place you are at
+	 * or the one the autopilot is flying to; with no list, or none of it usable, picks an
+	 * interesting place from the named stars and galaxies.
+	 */
+	flyToSomewhere(candidates?: PlaceKey[]): PlaceKey;
 	select(key: PlaceKey | null): void;
 	placeName(key: PlaceKey): string | null;
 	/** null for a key the sky does not know (or before the sky has loaded) */
 	describe(key: PlaceKey): PlaceInfo | null;
+	/** Light years from the ship, now, to a place; null for a key the sky does not know (or before it has loaded). */
+	distanceTo(key: PlaceKey): number | null;
 	/**
 	 * Named real stars and galaxies whose name holds `query`, ignoring case and accents: names
 	 * starting with it first, then names containing it; brighter (as seen from the Sun) first

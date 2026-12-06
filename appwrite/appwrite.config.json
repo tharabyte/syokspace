@@ -60,6 +60,12 @@
 					"type": "unique",
 					"columns": ["handle"],
 					"orders": ["ASC"]
+				},
+				{
+					"key": "name_search",
+					"type": "fulltext",
+					"columns": ["name"],
+					"orders": ["ASC"]
 				}
 			]
 		},

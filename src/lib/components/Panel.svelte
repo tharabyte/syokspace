@@ -11,6 +11,7 @@
 		label,
 		size = 'auto',
 		locked = false,
+		takeFocus = true,
 		onClose,
 		onBack,
 		head,
@@ -23,12 +24,14 @@
 		size?: 'auto' | 'tall' | 'full';
 		/** Something is going that must finish first (a note posting): Close, Back and Escape wait. */
 		locked?: boolean;
+		/** Takes focus when it opens; off for a sheet that shows what a field elsewhere is typing. */
+		takeFocus?: boolean;
 		/** A Close button at the end of the head. */
 		onClose?: () => void;
 		/** A Back button at the start of the head, for a step inside another panel. */
 		onBack?: () => void;
-		/** What heads it, between Back and Close. */
-		head: Snippet;
+		/** What heads it, between Back and Close; a sheet with none has no head. */
+		head?: Snippet;
 		children: Snippet;
 		/** Actions pinned under the body. */
 		foot?: Snippet;
@@ -48,6 +51,7 @@
 	onMount(() => {
 		const before = document.activeElement;
 		panel.addEventListener('keydown', keydown);
+		if (!takeFocus) return () => panel.removeEventListener('keydown', keydown);
 		panel.focus();
 		return () => {
 			panel.removeEventListener('keydown', keydown);
@@ -65,20 +69,24 @@
 	tabindex="-1"
 >
 	<div class="sk-panel__grab"></div>
-	<div class="sk-panel__head">
-		{#if onBack}
-			<span class="start">
-				<IconButton icon="back" label={messages.back} disabled={locked} onclick={onBack} />
-			</span>
-		{/if}
-		{@render head()}
-		{#if onClose}
-			<span class="end">
-				<IconButton icon="close" label={messages.close} disabled={locked} onclick={onClose} />
-			</span>
-		{/if}
+	{#if head || onBack || onClose}
+		<div class="sk-panel__head">
+			{#if onBack}
+				<span class="start">
+					<IconButton icon="back" label={messages.back} disabled={locked} onclick={onBack} />
+				</span>
+			{/if}
+			{@render head?.()}
+			{#if onClose}
+				<span class="end">
+					<IconButton icon="close" label={messages.close} disabled={locked} onclick={onClose} />
+				</span>
+			{/if}
+		</div>
+	{/if}
+	<div class={['sk-panel__body', !(head || onBack || onClose) && 'headless']}>
+		{@render children()}
 	</div>
-	<div class="sk-panel__body">{@render children()}</div>
 	{#if foot}<div class="sk-panel__foot">{@render foot()}</div>{/if}
 </section>
 
@@ -91,5 +99,9 @@
 	.end {
 		display: inline-flex;
 		margin-right: calc(var(--space-2) * -1);
+	}
+	/* with no head, the body keeps a little room under the grab */
+	.headless {
+		padding-top: var(--space-3);
 	}
 </style>

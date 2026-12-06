@@ -93,7 +93,6 @@ export const messages = {
 	/** Others are near you: said in words, never as a count of people. */
 	othersNearby: 'Others flying nearby',
 	toGo: (distance: string) => `${distance} to go`,
-	toPlace: (place: string) => `to ${place}`,
 	autopilotEngaged: (place: string) => `Autopilot engaged. Heading to ${place}.`,
 	facts: (parts: string[]) => parts.join(' · '),
 
@@ -269,5 +268,31 @@ export const messages = {
 	places: 'Places',
 	noLink: 'No link',
 	done: 'Done',
-	nothingToLinkYet: 'Places you pass and notes you write show up here.'
+	nothingToLinkYet: 'Places you pass and notes you write show up here.',
+
+	// search (4.1)
+	searchResults: 'Search results',
+	people: 'People',
+	nothingByThatName: 'Nothing by that name.',
+	/** What a search found, said to screen readers: places by count, people never counted. */
+	foundSummary: (places: number, people: boolean) => {
+		const found = places > 0 ? [plural(places, 'place', 'places')] : [];
+		if (people) found.push(places > 0 ? 'and people by that name' : 'People by that name');
+		return found.join(', ');
+	},
+
+	// the notes feed (4.2)
+	nearYou: 'Near you',
+	findingNotes: 'Finding notes',
+	yours: 'Yours',
+	/** Near you came up empty among the newest notes; Take me somewhere sits under it. */
+	noNotesNear: (ly: number) => `None of the newest notes are within ${count(ly)} light years.`,
+	/** A More round of Near you found nothing more. */
+	noMoreNear: 'None near you among the newest notes.',
+	signInToSeeYourNotes: 'Sign in to see your notes.',
+	noNotesYet: 'No notes yet.',
+	noNotesYetBody: 'Notes people leave anywhere show up here.',
+
+	// a traveller (5.1)
+	flyingSince: (month: string) => `flying since ${month}`
 } as const;

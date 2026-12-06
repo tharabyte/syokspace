@@ -23,6 +23,13 @@ describe('generated styles', () => {
 		expect(css).not.toMatch(/(?<!-webkit-)backdrop-filter:[^;]+;\s*-webkit-backdrop-filter/);
 	});
 
+	it("keeps room above a panel body's first child, so its focus ring is not cut off", () => {
+		// The body scrolls, so a ring drawn above its first child is clipped at a 0 top padding.
+		const bodies = read('./sk.css').match(/\.sk-panel__body \{[^}]*padding: [^;]+;/g) ?? [];
+		expect(bodies.length).toBeGreaterThan(0);
+		for (const rule of bodies) expect(rule).not.toMatch(/padding: 0[ ;]/);
+	});
+
 	it('keeps no rule that only dresses the design system previews', () => {
 		// a rule whose selector list starts with .sk-stage comes right after a closing brace
 		expect(read('./sk.css')).not.toMatch(/\}\s*\.sk-stage/);

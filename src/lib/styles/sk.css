@@ -92,9 +92,10 @@
 .sk-panel--tall { height: 82%; }
 .sk-panel--full { top: 0; max-height: none; border-radius: 0; border: 0; }
 .sk-panel__grab { align-self: center; width: 40px; height: 4px; border-radius: var(--radius-pill); background: var(--line-strong); margin: var(--space-2) 0 0; flex: none; }
-.sk-panel__head { display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-3) var(--space-4) var(--space-3); flex: none; }
+.sk-panel__head { display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-3) var(--space-4) var(--space-2); flex: none; }
 .sk-panel__titles { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.sk-panel__body { flex: 1; min-height: 0; overflow: auto; padding: 0 var(--space-4) var(--space-4); display: flex; flex-direction: column; gap: var(--space-4); }
+/* the body scrolls, so it keeps room above its first child for the 3px focus ring */
+.sk-panel__body { flex: 1; min-height: 0; overflow: auto; padding: var(--space-1) var(--space-4) var(--space-4); display: flex; flex-direction: column; gap: var(--space-4); }
 .sk-panel__body > * { flex-shrink: 0; }
 .sk-panel__foot { flex: none; padding: var(--space-3) var(--space-4) var(--space-4); border-top: 1px solid var(--line); display: flex; gap: var(--space-2); }
 @container app (min-width: 600px) {
@@ -103,8 +104,8 @@
     border: 1px solid var(--line); border-radius: var(--radius-lg);
   }
   .sk-panel__grab { display: none; }
-  .sk-panel__head { padding: var(--space-5) var(--space-5) var(--space-3); }
-  .sk-panel__body { padding: 0 var(--space-5) var(--space-5); }
+  .sk-panel__head { padding: var(--space-5) var(--space-5) var(--space-2); }
+  .sk-panel__body { padding: var(--space-1) var(--space-5) var(--space-5); }
   .sk-panel__foot { padding: var(--space-3) var(--space-5) var(--space-5); }
 }
 @container app (min-width: 1024px) { .sk-panel, .sk-panel--full { width: 420px; } }

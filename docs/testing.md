@@ -23,8 +23,10 @@ GitHub Actions in `.github/workflows/`:
   the functions' shared copies must be current); unit and component tests;
   build and end-to-end. No secret, no Appwrite.
 - `permissions.yml`: the live permission tests against the develop project.
-  Run by hand, and on a push to `develop` that changes `appwrite/`,
-  `tests/permissions/` or `src/lib/data/`. Reads `APPWRITE_API_KEY` from the
+  Runs on a push to `develop` that changes `appwrite/`,
+  `tests/permissions/`, `src/lib/data/` or the workflow itself. GitHub runs a
+  workflow by hand only when it is on the default branch, and `main` is kept
+  empty, so there is no manual run. Reads `APPWRITE_API_KEY` from the
   `develop` environment's secrets (a develop key with users, rows and files
   read and write, nothing more), and fails at once when it is not set. One run
   at a time.

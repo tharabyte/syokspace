@@ -1,7 +1,8 @@
 # The live permission tests (tests/permissions, docs/testing.md): throwaway
 # people act on the develop Appwrite project and every refusal is Appwrite's
-# own. Run by hand, and on a push to develop that changes the schema, the
-# functions or these tests. Needs the APPWRITE_API_KEY secret on the
+# own. Runs on a push to develop that changes the schema, the functions,
+# the data code, these tests or this file (a run by hand needs this file on
+# the default branch, main, which is kept empty). Needs the APPWRITE_API_KEY secret on the
 # `develop` environment: a develop-project key with users.read, users.write,
 # rows.read, rows.write, files.read and files.write, nothing more.
 name: permissions
@@ -14,6 +15,7 @@ on:
       - appwrite/**
       - tests/permissions/**
       - src/lib/data/**
+      - .github/workflows/permissions.yml
 
 # One run at a time: the tests share one project and its unique handles.
 concurrency:

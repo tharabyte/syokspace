@@ -1,0 +1,73 @@
+<script lang="ts">
+	// A centred card over the blurred sky, with the brand above it. Ark's dialog
+	// traps focus, hides what is behind it from screen readers and closes on Escape.
+	import type { Snippet } from 'svelte';
+	import { Dialog } from '@ark-ui/svelte/dialog';
+	import Icon from '#lib/components/Icon.svelte';
+	import TopBar from '#lib/components/TopBar.svelte';
+	import { messages } from '#lib/i18n/messages.ts';
+
+	let {
+		title,
+		closable = true,
+		onClose,
+		children
+	}: {
+		/** The heading, which also names the dialog. */
+		title: string;
+		/** A close button and Escape; off for a step that must be finished. */
+		closable?: boolean;
+		onClose?: () => void;
+		children: Snippet;
+	} = $props();
+</script>
+
+<!-- open while it is mounted: the screen that shows it decides when -->
+<Dialog.Root
+	open
+	closeOnEscape={closable}
+	closeOnInteractOutside={false}
+	onOpenChange={(details) => {
+		if (!details.open) onClose?.();
+	}}
+>
+	<div class="sk-app frame">
+		<Dialog.Backdrop class="sk-scrim sk-scrim--blur" />
+		<TopBar variant="arrive" />
+		<Dialog.Positioner class="sk-center">
+			<Dialog.Content class="sk-dialog">
+				<div class="head">
+					<Dialog.Title class="sk-h2">{title}</Dialog.Title>
+					{#if closable}
+						<span class="end">
+							<Dialog.CloseTrigger class="sk-iconbtn" aria-label={messages.close}>
+								<Icon name="close" />
+							</Dialog.CloseTrigger>
+						</span>
+					{/if}
+				</div>
+				{@render children()}
+			</Dialog.Content>
+		</Dialog.Positioner>
+	</div>
+</Dialog.Root>
+
+<style>
+	.frame {
+		position: absolute;
+		inset: 0;
+		height: 100%;
+		background: none;
+	}
+	.head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-3);
+	}
+	/* the close mark lines up with the card's edge, not its padding */
+	.end {
+		display: inline-flex;
+		margin-right: calc(var(--space-2) * -1);
+	}
+</style>

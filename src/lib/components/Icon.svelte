@@ -12,6 +12,7 @@
 	import Check from '@lucide/svelte/icons/check';
 	import Search from '@lucide/svelte/icons/search';
 	import CircleAlert from '@lucide/svelte/icons/circle-alert';
+	import X from '@lucide/svelte/icons/x';
 
 	const LINE: Record<Exclude<IconName, 'spark'>, Component<LucideProps>> = {
 		ship: Navigation2,
@@ -22,7 +23,8 @@
 		pen: PenLine,
 		check: Check,
 		search: Search,
-		alert: CircleAlert
+		alert: CircleAlert,
+		close: X
 	};
 
 	let { name, size = 18 }: { name: IconName; size?: number } = $props();

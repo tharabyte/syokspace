@@ -55,3 +55,13 @@ describe('TopBar on arrival', () => {
 		expect(onSignIn).toHaveBeenCalledOnce();
 	});
 });
+
+describe('TopBar with the brand alone', () => {
+	it('has no Sign in when nothing listens for it', async () => {
+		const screen = await render(TopBar, { variant: 'arrive' });
+		await expect
+			.element(screen.getByRole('link', { name: 'syokspace, fly home' }))
+			.toBeInTheDocument();
+		await expect.element(screen.getByRole('button')).not.toBeInTheDocument();
+	});
+});

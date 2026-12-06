@@ -15,7 +15,8 @@
 		/** Real galaxies in the surveys. */
 		galaxies: number;
 		onStart: () => void;
-		onSignIn: () => void;
+		/** Left out once you are signed in: no Sign in then. */
+		onSignIn?: () => void;
 	} = $props();
 </script>
 

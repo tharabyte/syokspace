@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import Dock from '#lib/components/Dock.svelte';
 	import FlightPad from '#lib/components/FlightPad.svelte';
 	import Stick from '#lib/components/Stick.svelte';
@@ -21,7 +22,8 @@
 		onWrite,
 		onSound,
 		onYou,
-		onToastAction
+		onToastAction,
+		panel
 	}: {
 		/** "Near Vega" and its second line, already in words. */
 		where: { near: string; sub?: string };
@@ -41,11 +43,13 @@
 		onSound: () => void;
 		onYou: () => void;
 		onToastAction?: () => void;
+		/** An open panel (You): a sheet over the HUD on phone, beside it from tablet. */
+		panel?: Snippet;
 	} = $props();
 </script>
 
 <!-- glass over the sky: only the pieces take pointers, the rest reaches the sky behind -->
-<div class="sk-app screen">
+<div class={['sk-app', 'screen', panel && 'sk-app--panel']}>
 	<TopBar {youNew} {onNotes} {onSomewhere} {onSound} {onYou} />
 	{#if toast}
 		<div class="sk-toastbar">
@@ -66,6 +70,7 @@
 		/>
 	</div>
 	<span class="part hit"><Dock {active} {onNotes} {onSomewhere} {onWrite} /></span>
+	{#if panel}<span class="part hit">{@render panel()}</span>{/if}
 </div>
 
 <style>

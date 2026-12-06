@@ -36,7 +36,11 @@ export default defineConfig({
 				test: {
 					name: 'server',
 					environment: 'node',
-					include: ['src/**/*.{test,spec}.{js,ts}', 'tests/rules/**/*.test.ts'],
+					include: [
+						'src/**/*.{test,spec}.{js,ts}',
+						'tests/rules/**/*.test.ts',
+						'appwrite/functions/**/*.test.ts'
+					],
 					exclude: ['src/**/*.svelte.{test,spec}.{js,ts}']
 				}
 			}

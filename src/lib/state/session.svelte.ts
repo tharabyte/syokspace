@@ -1,0 +1,110 @@
+// Who is flying: a guest, someone signed in who has not named themselves yet,
+// or someone with a profile. The data functions come in as deps so tests pass
+// stand-ins; the real ones load on first use, in the browser.
+import type { Me } from '#lib/data/account.ts';
+import { DataError, type DataErrorCode } from '#lib/data/errors.ts';
+import type { ProfileRow } from '#lib/data/types.ts';
+import type { ProfileInput } from '#lib/profile.ts';
+
+export type SessionStatus = 'checking' | 'guest' | 'naming' | 'ready';
+
+export type SessionDeps = {
+	currentUser: () => Promise<Me | null>;
+	getProfile: (userId: string) => Promise<ProfileRow | null>;
+	saveProfile: (input: ProfileInput) => Promise<ProfileRow>;
+	signOut: () => Promise<void>;
+	sendSignInLink: (email: string, origin: string) => Promise<void>;
+	/** Navigates away; it only returns (or rejects) when it could not. */
+	startGoogleSignIn: (origin: string) => void | Promise<void>;
+};
+
+const account = () => import('#lib/data/account.ts');
+const profiles = () => import('#lib/data/profiles.ts');
+
+const realDeps: SessionDeps = {
+	currentUser: async () => (await account()).currentUser(),
+	getProfile: async (userId) => (await profiles()).getProfile(userId),
+	saveProfile: async (input) => (await profiles()).saveProfile(input),
+	signOut: async () => (await account()).signOut(),
+	sendSignInLink: async (email, origin) => (await account()).sendSignInLink(email, origin),
+	startGoogleSignIn: async (origin) => (await account()).startGoogleSignIn(origin)
+};
+
+/** The code a screen words; anything that is not a DataError is unknown. */
+const codeOf = (e: unknown): DataErrorCode => (e instanceof DataError ? e.code : 'unknown');
+
+export class Session {
+	status = $state<SessionStatus>('checking');
+	me = $state<Me | null>(null);
+	profile = $state<ProfileRow | null>(null);
+	/** Why the last check could not tell who you are (offline, say); null when it could. */
+	problem = $state<DataErrorCode | null>(null);
+
+	#deps: SessionDeps;
+
+	constructor(deps: SessionDeps = realDeps) {
+		this.#deps = deps;
+	}
+
+	/** Asks Appwrite who this is: a guest, someone to name, or someone ready. */
+	async check(): Promise<void> {
+		this.status = 'checking';
+		try {
+			const me = await this.#deps.currentUser();
+			const profile = me ? await this.#deps.getProfile(me.id) : null;
+			this.me = me;
+			this.profile = profile;
+			this.problem = null;
+			this.status = !me ? 'guest' : profile ? 'ready' : 'naming';
+		} catch (e) {
+			this.me = null;
+			this.profile = null;
+			this.problem = codeOf(e);
+			this.status = 'guest';
+		}
+	}
+
+	/** Saves who is flying. Null when saved; otherwise the code ('taken', 'offline', ...). */
+	async saveProfile(input: ProfileInput): Promise<DataErrorCode | null> {
+		try {
+			this.profile = await this.#deps.saveProfile(input);
+			this.status = 'ready';
+			return null;
+		} catch (e) {
+			return codeOf(e);
+		}
+	}
+
+	/** Ends this device's session. Null when done; you stay signed in when it fails. */
+	async signOut(): Promise<DataErrorCode | null> {
+		try {
+			await this.#deps.signOut();
+		} catch (e) {
+			return codeOf(e);
+		}
+		this.me = null;
+		this.profile = null;
+		this.status = 'guest';
+		return null;
+	}
+
+	/** Emails a sign-in link that comes back to `origin`. Null when sent. */
+	async sendLink(email: string, origin: string): Promise<DataErrorCode | null> {
+		try {
+			await this.#deps.sendSignInLink(email, origin);
+			return null;
+		} catch (e) {
+			return codeOf(e);
+		}
+	}
+
+	/** Leaves for Google, which comes back to `origin`. A code only when it could not leave. */
+	async continueWithGoogle(origin: string): Promise<DataErrorCode | null> {
+		try {
+			await this.#deps.startGoogleSignIn(origin);
+			return null;
+		} catch (e) {
+			return codeOf(e);
+		}
+	}
+}

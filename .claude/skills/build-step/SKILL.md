@@ -30,13 +30,11 @@ only when the user asks, never by an agent.
 7. **Implement** task by task, test first per `.ai/rules/testing.md`, running
    affected tests after each.
 8. **Sync artifacts** (checklist below) in the same change.
-9. **Gates (end of M1):** `npm run check` 0 errors; `npm run lint` clean; Vitest
-544 tests in 39 files (node and Chromium); `npm run build` ok; Playwright 2 tests.
+9. **Gates (end of M2):** `npm run check` 0 errors; `npm run lint` clean; Vitest
+776 tests in 57 files (node and Chromium); `npm run build` ok; Playwright 8 tests.
+`npm run test:permissions` runs on request with a key (`docs/testing.md`).
 
 **Open problems:**
-- 1,653 real stars without a HIP number are drawn but have no place key, so they
-  cannot be picked or labelled (Wolf 359, Ross 248). Needs a stable id from
-  `scripts/data/`.
 - HEIC photos may not decode in Chromium when shrinking (M3).
-- The schema is not pushed to Appwrite; it needs the user's approval (M2).
 - The engine does not yet lower detail on slow frames (deferred to M5, `docs/decisions.md`).
+- Google's consent `prompt` is stuck on `consent` (the console refuses `select_account`); set it through the API once sign-in works.

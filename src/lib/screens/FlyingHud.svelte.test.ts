@@ -1,3 +1,4 @@
+import { createRawSnippet } from 'svelte';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import FlyingHud from './FlyingHud.svelte';
@@ -57,5 +58,18 @@ describe('FlyingHud', () => {
 			.toBeVisible();
 		await screen.getByRole('status').getByRole('button', { name: 'Stop' }).click();
 		expect(onToastAction).toHaveBeenCalledOnce();
+	});
+
+	it('makes room for an open panel: on a phone the sheet covers the HUD', async () => {
+		const panel = createRawSnippet(() => ({
+			render: () => `<section class="sk-panel" aria-label="You"><button>Sign out</button></section>`
+		}));
+		const screen = await render(FlyingHud, { target: frame(), props: { ...props(), panel } });
+		await expect.element(screen.getByRole('region', { name: 'You' })).toBeVisible();
+		await screen.getByRole('button', { name: 'Sign out' }).click();
+		await expect
+			.element(screen.getByRole('slider', { name: 'Throttle', includeHidden: true }))
+			.not.toBeVisible();
+		await expect.element(screen.getByRole('button', { name: 'You', exact: true })).toBeVisible();
 	});
 });

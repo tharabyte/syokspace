@@ -53,10 +53,15 @@ has its link and the sync steps. The repo holds copies, never forks.
 | `Brand` | `sk-brand`: the spark and the word, a link home |
 | `Button` | `sk-btn` with `variant` (primary, ghost, glass, quiet, danger), `size`, `block` |
 | `IconButton` | `sk-iconbtn`: one icon, an `aria-label`, `glass`, `on` and a dot for something new |
-| `TopBar` | `sk-top`: `arrive` (brand, Sign in) or `fly` (brand, search, Notes, Take me somewhere, sound, you) |
+| `TopBar` | `sk-top`: `arrive` (brand, and Sign in when `onSignIn` is given) or `fly` (brand, search, Notes, Take me somewhere, sound, you) |
 | `WhereCard` | `sk-where`: the nearest place and one second line |
 | `FlightPad` | `sk-flight`: throttle gauge (a slider: drag or arrow keys), mode in words, reading, Stop |
 | `Stick` | `sk-stick`: touch thumb stick, reports x and y in -1..1 while held, 0, 0 on release |
 | `Dock` | `sk-dock`: phone bar with Notes, Somewhere, Write |
 | `Loader` | `sk-loader`: orbit, name, one bar, steps done, now and pending; failed line and Try again |
 | `Toast` | `sk-toast`: one line and at most one action |
+| `Dialog` | `sk-dialog` in a centred, blurred-scrim frame with the brand; Ark UI dialog: focus trapped, named by its `sk-h2` heading, Close and Escape when `closable` |
+| `Field` | `sk-field`: label, input, hint; an error replaces the hint (`sk-field__error`) and sets `aria-invalid`, which turns the border `danger` |
+| `HuePicker` | `sk-hues`: radio group of the eight `HUES`, one tab stop, arrow keys, Home and End move and pick |
+| `Avatar` | `sk-avatar`: first letter in the person's hue, `size` (sm, md, lg), `me` ring; hidden from screen readers |
+| `Panel` | `sk-panel`: named region with grab, head and Close, body; takes focus on open, gives it back, closes on Escape |

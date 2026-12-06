@@ -4,7 +4,15 @@ import { AppwriteException } from 'appwrite';
 // word. The raw Appwrite text stays in `cause` and is never shown to people.
 
 export type DataErrorCode =
-	'offline' | 'not-signed-in' | 'not-allowed' | 'not-found' | 'too-many' | 'invalid' | 'unknown';
+	| 'offline'
+	| 'not-signed-in'
+	| 'not-allowed'
+	| 'not-found'
+	| 'too-many'
+	| 'invalid'
+	/** Someone already has it: a handle. */
+	| 'taken'
+	| 'unknown';
 
 export class DataError extends Error {
 	readonly code: DataErrorCode;

@@ -17,3 +17,9 @@ export const PHOTO_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp', 'heic'] as const;
 export const LETTER_MAX_CHARS = 1000;
 /** Members of one station, its founder included. */
 export const STATION_MAX_MEMBERS = 30;
+/** Characters in the name people see next to your notes. */
+export const NAME_MAX_CHARS = 40;
+/** Shortest handle, in characters (a-z, 0-9 and _). */
+export const HANDLE_MIN_CHARS = 3;
+/** Longest handle, in characters (a-z, 0-9 and _). */
+export const HANDLE_MAX_CHARS = 20;

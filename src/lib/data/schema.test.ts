@@ -1,7 +1,14 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { LETTER_MAX_CHARS, NOTE_MAX_CHARS, PHOTO_EXTENSIONS, PHOTO_MAX_BYTES } from '../limits.ts';
-import { BUCKETS, DATABASE_ID, TABLES } from './ids.ts';
+import {
+	HANDLE_MAX_CHARS,
+	LETTER_MAX_CHARS,
+	NAME_MAX_CHARS,
+	NOTE_MAX_CHARS,
+	PHOTO_EXTENSIONS,
+	PHOTO_MAX_BYTES
+} from '../limits.ts';
+import { BUCKETS, DATABASE_ID, FUNCTIONS, TABLES } from './ids.ts';
 import { PLACE_KEY_MAX } from './places.ts';
 
 // appwrite/appwrite.config.json is what `appwrite push` sends. This test holds it
@@ -38,6 +45,20 @@ type Bucket = {
 	antivirus: boolean;
 	compression: string;
 };
+type AppwriteFunction = {
+	$id: string;
+	name: string;
+	runtime: string;
+	execute: string[];
+	events: string[];
+	schedule: string;
+	timeout: number;
+	logging: boolean;
+	entrypoint: string;
+	commands: string;
+	path: string;
+	scopes: string[];
+};
 type Config = {
 	projectId: string;
 	endpoint: string;
@@ -45,7 +66,7 @@ type Config = {
 	tables: Table[];
 	buckets: Bucket[];
 	teams?: unknown[];
-	functions?: unknown[];
+	functions?: AppwriteFunction[];
 };
 
 const config = JSON.parse(
@@ -216,6 +237,11 @@ describe('appwrite.config.json against src/lib/limits.ts', () => {
 				expect(c.size, `${t.$id}.${c.key}`).toBe(PLACE_KEY_MAX);
 	});
 
+	it('profile name and handle sizes are the limits', () => {
+		expect(column(TABLES.profiles, 'name').size).toBe(NAME_MAX_CHARS);
+		expect(column(TABLES.profiles, 'handle').size).toBe(HANDLE_MAX_CHARS);
+	});
+
 	it('replies carry no photo', () => {
 		expect(table(TABLES.replies).columns.filter((c) => /photo/i.test(c.key))).toEqual([]);
 	});
@@ -282,5 +308,44 @@ describe('photos bucket', () => {
 		const b = bucket();
 		expect([b.encryption, b.antivirus, b.fileSecurity]).toEqual([true, true, true]);
 		expect(b.$permissions).toEqual(['create("users")']);
+	});
+});
+
+describe('functions', () => {
+	const functions = config.functions ?? [];
+	const fn = (id: string) => {
+		const f = functions.find((x) => x.$id === id);
+		if (!f) throw new Error(`appwrite.config.json has no function ${id}`);
+		return f;
+	};
+
+	it('are at most 5 (Free plan), each one the doc lists and ids.ts names', () => {
+		expect(functions.length).toBeLessThanOrEqual(5);
+		for (const f of functions) {
+			expect(docFunctions, f.$id).toContain(f.$id);
+			expect(Object.values(FUNCTIONS), f.$id).toContain(f.$id);
+		}
+	});
+
+	it.each(functions)('$$id runs only for signed-in people, on no event and no schedule', (f) => {
+		expect(f.execute).toEqual(['users']);
+		expect(f.events).toEqual([]);
+		expect(f.schedule).toBe('');
+	});
+
+	it.each(functions)('$$id has its code where the config points', (f) => {
+		const dir = new URL(`../../../appwrite/${f.path}/`, import.meta.url);
+		expect(existsSync(new URL(f.entrypoint, dir)), `${f.path}/${f.entrypoint}`).toBe(true);
+		expect(existsSync(new URL('package.json', dir)), `${f.path}/package.json`).toBe(true);
+	});
+
+	it('profiles runs its TypeScript on node-24, short and logged, with only row access', () => {
+		const f = fn(FUNCTIONS.profiles);
+		expect(f.runtime).toBe('node-24');
+		expect(f.entrypoint).toBe('src/main.ts');
+		expect(f.path).toBe('functions/profiles');
+		expect(f.logging).toBe(true);
+		expect(f.timeout).toBeLessThanOrEqual(15);
+		expect(sorted(f.scopes)).toEqual(['rows.read', 'rows.write']);
 	});
 });

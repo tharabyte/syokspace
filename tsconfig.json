@@ -9,6 +9,8 @@
 		"tests",
 		"scripts/*.ts",
 		"vite.config.ts",
+		"vitest.permissions.config.ts",
+		"appwrite/functions/*/src",
 		"eslint.config.js",
 		"prettier.config.js",
 		"playwright.config.ts"

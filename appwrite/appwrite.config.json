@@ -551,5 +551,24 @@
 			"encryption": true,
 			"antivirus": true
 		}
+	],
+	"functions": [
+		{
+			"$id": "profiles",
+			"name": "profiles",
+			"runtime": "node-24",
+			"execute": ["users"],
+			"events": [],
+			"schedule": "",
+			"timeout": 15,
+			"enabled": true,
+			"logging": true,
+			"entrypoint": "src/main.ts",
+			"commands": "npm install --omit=dev",
+			"path": "functions/profiles",
+			"ignore": ["node_modules", "**/*.test.ts"],
+			"scopes": ["rows.read", "rows.write"],
+			"vars": []
+		}
 	]
 }

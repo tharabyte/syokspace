@@ -23,3 +23,13 @@ export const BUCKETS = {
 } as const;
 
 export type BucketId = (typeof BUCKETS)[keyof typeof BUCKETS];
+
+/** Appwrite Functions that make the writes with rules (docs/data-model.md). */
+export const FUNCTIONS = {
+	notes: 'notes',
+	stations: 'stations',
+	letters: 'letters',
+	profiles: 'profiles'
+} as const;
+
+export type FunctionId = (typeof FUNCTIONS)[keyof typeof FUNCTIONS];

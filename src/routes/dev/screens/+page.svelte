@@ -7,8 +7,21 @@
 	import LoadingScreen from '#lib/screens/LoadingScreen.svelte';
 	import WelcomeScreen from '#lib/screens/WelcomeScreen.svelte';
 	import FlyingHud from '#lib/screens/FlyingHud.svelte';
+	import ProfileDialog from '#lib/screens/ProfileDialog.svelte';
+	import SignInDialog from '#lib/screens/SignInDialog.svelte';
+	import YouPanel from '#lib/screens/YouPanel.svelte';
 
-	const NAMES = ['loading', 'failed', 'welcome', 'sky', 'autopilot'] as const;
+	const NAMES = [
+		'loading',
+		'failed',
+		'welcome',
+		'sky',
+		'autopilot',
+		'signin',
+		'sent',
+		'name',
+		'you'
+	] as const;
 	type Name = (typeof NAMES)[number];
 
 	const only = $derived(page.url.searchParams.get('screen'));
@@ -32,6 +45,10 @@
 
 <svelte:head><title>{messages.brand} screens</title></svelte:head>
 
+{#snippet you()}
+	<YouPanel name="Rin" handle="rin" hue={40} onClose={noop} onSignOut={noop} />
+{/snippet}
+
 {#snippet screen(name: Name)}
 	{#if name === 'loading'}
 		<LoadingScreen steps={loadingSteps} step={2} progress={0.58} onRetry={noop} />
@@ -48,6 +65,23 @@
 				sub: messages.facts([messages.fromTheSun('25 ly'), messages.othersNearby])
 			}}
 			flight={{ mode: 'cruising', reading: formatSpeed(0.6), throttle: 0.6 }}
+		/>
+	{:else if name === 'signin' || name === 'sent'}
+		<SignInDialog
+			sentTo={name === 'sent' ? 'rin@example.com' : null}
+			onGoogle={noop}
+			onSend={noop}
+			onDifferentEmail={noop}
+			onClose={noop}
+		/>
+	{:else if name === 'name'}
+		<ProfileDialog name="Rin" hue={220} onSave={noop} />
+	{:else if name === 'you'}
+		<FlyingHud
+			{...hud}
+			where={{ near: messages.near('Vega'), sub: messages.fromTheSun('25 ly') }}
+			flight={{ mode: 'still', reading: formatSpeed(0), throttle: 0 }}
+			panel={you}
 		/>
 	{:else}
 		<FlyingHud

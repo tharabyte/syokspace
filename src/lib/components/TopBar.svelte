@@ -7,9 +7,9 @@
 
 	type Props =
 		| {
-				/** Arriving: the brand and Sign in, nothing else. */
+				/** Arriving: the brand and Sign in, nothing else; the brand alone without onSignIn. */
 				variant: 'arrive';
-				onSignIn: () => void;
+				onSignIn?: () => void;
 		  }
 		| {
 				/** Flying: brand, search, Notes, Take me somewhere, sound and you. */
@@ -30,9 +30,11 @@
 	<div class="sk-topbar">
 		<span class="part hit"><Brand /></span>
 		{#if props.variant === 'arrive'}
-			<div class="sk-topbar__actions hit push">
-				<Button variant="glass" onclick={props.onSignIn}>{messages.signIn}</Button>
-			</div>
+			{#if props.onSignIn}
+				<div class="sk-topbar__actions hit push">
+					<Button variant="glass" onclick={props.onSignIn}>{messages.signIn}</Button>
+				</div>
+			{/if}
 		{:else}
 			<div class="sk-topbar__grow hit">
 				<div class="sk-search">

@@ -22,7 +22,7 @@ Read `CLAUDE.md`, `.ai/rules/index.md` and every rule covering the changed paths
 - User input reaches the DOM only as text: `{@html}` with anything a person wrote is a blocker.
 
 ## Architecture
-- `appwrite` imported outside `src/lib/data/` (or `node-appwrite` outside `src/lib/server/`): blocker.
+- `appwrite` imported outside `src/lib/data/` (or `node-appwrite` outside `src/lib/server/`, `appwrite/functions/**` and `tests/permissions/**`): blocker.
 - Engine: Svelte imported in `src/lib/engine/`, `$state` holding three.js objects or positions,
   `{#each}` over stars, ships or labels, allocation inside the frame loop: blocker.
 - Components importing data, engine or navigation: warn.

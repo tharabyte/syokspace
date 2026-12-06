@@ -4,36 +4,77 @@ The syokspace schema as code, in the Appwrite CLI config format.
 
 | File | Holds |
 |---|---|
-| `appwrite.config.json` | project `6b14b7ea001781a2325a` (Singapore), database `syokspace`, its tables (columns, indexes, row security, table permissions) and the `photos` bucket |
+| `appwrite.config.json` | project `6b14b7ea001781a2325a` (Singapore), database `syokspace`, its tables (columns, indexes, row security, table permissions), the `photos` bucket and the functions |
+| `functions/profiles/` | Fn `profiles`: `src/main.ts` (the runtime entry), `src/handler.ts` (the rules, tested without Appwrite), `src/store.ts` (TablesDB), `src/shared/` (copies of `src/lib/limits.ts` and `src/lib/profile.ts`) |
 
 `docs/data-model.md` says what each table is for, who writes it and who reads
 it. `src/lib/data/schema.test.ts` holds this config to that page and to
 `src/lib/limits.ts` (text sizes, photo size and types, row security, no create
-permission on tables written by functions, no teams, Free plan counts). Change
-the three together.
+permission on tables written by functions, no teams, Free plan counts, every
+function executable only by `users`). Change the three together.
 
 ## Permissions in short
 
 - Every table has row security on. Table-level permissions grant only what
-  holds for every row: `create("users")` on `profiles` and `watches` (people
-  write their own), `read("any")` on `profiles`. Nothing grants update or
-  delete at table level.
-- Tables written by functions (`notes`, `replies`, `links`, `stations`,
-  `station_members`, `letters`, `letter_bodies`, `reports`) have no table
-  permissions at all; the function sets each row's read, update and delete.
+  holds for every row: `create("users")` on `watches` (people write their
+  own) and `read("any")` on `profiles`. Nothing grants update or delete at
+  table level.
+- Tables written by functions (`profiles`, `notes`, `replies`, `links`,
+  `stations`, `station_members`, `letters`, `letter_bodies`, `reports`) grant
+  no create; the function sets each row's read, update and delete.
 - The `photos` bucket lets signed-in people upload (`create("users")`); file
   security is on, so each file's read is set by the function that attaches it.
 
+## Functions
+
+Functions run TypeScript as it is on `node-24` (Node strips the types; no
+build step), so they use only syntax Node can strip, `import type` for types
+and `.ts` extensions in imports. A function deploys only its own folder, so
+app files it needs are copies in its `src/shared/`.
+
+| Function | Runs for | Key scopes | Status |
+|---|---|---|---|
+| `profiles` | `users` | `rows.read`, `rows.write` | written, not yet deployed |
+
 ## Pushing
 
-Nothing here has been pushed. Pushing changes the live project, so it is a
-step the user approves first:
+The tables and the bucket were pushed on 2026-12-06 and match this config.
+Pushing changes the live project, so every push is a step the user approves
+first:
 
 ```sh
 cd appwrite
-appwrite push tables
-appwrite push buckets
+npx appwrite-cli@latest login
+npx appwrite-cli@latest push tables --all
+npx appwrite-cli@latest push buckets --all
 ```
 
 Pushing a config with a column removed can delete that column and its data.
 Run `appwrite pull tables` into a scratch folder first and compare.
+
+### Deploying Fn profiles
+
+Copy the shared files first (the tests fail while a copy is stale), then push
+the one function. Appwrite installs its production dependencies
+(`npm install --omit=dev`) and runs `src/main.ts`.
+
+```sh
+npm run functions:sync
+npx vitest run --project server
+cd appwrite
+npx appwrite-cli@latest push functions --function-id profiles
+```
+
+## Permission tests
+
+`tests/permissions/` checks the rules in `docs/data-model.md` against the
+develop project as throwaway users (the Free plan allows one database, so
+there is no separate test one). Deploy Fn `profiles` first, then, with a
+develop-project key (`users.read`, `users.write`, `rows.read`, `rows.write`)
+in `APPWRITE_API_KEY`:
+
+```sh
+npm run test:permissions
+```
+
+Without the key the suite is skipped. Details in `docs/testing.md`.

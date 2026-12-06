@@ -70,5 +70,15 @@ writer does not own or one already attached.
 
 ## Status
 Schema written in `appwrite/appwrite.config.json` and held to this page and
-`src/lib/limits.ts` by `src/lib/data/schema.test.ts`. Not yet pushed to the
-Appwrite project: pushing needs the user's approval.
+`src/lib/limits.ts` by `src/lib/data/schema.test.ts`. Tables and the bucket
+were pushed to the Appwrite project on 2026-12-06 and match the config.
+
+Fn `profiles` is written (`appwrite/functions/profiles/`, runtime `node-24`,
+TypeScript run as it is with its types stripped, no build step) and listed in
+the config, but not yet deployed: deploying needs the user's approval
+(`appwrite/README.md`). It runs only for signed-in people (`execute: users`),
+takes the caller from `x-appwrite-user-id`, never the body, and its key may
+only read and write rows. A new profile row gets no row permissions: the
+table's `read("any")` lets anyone read it, and nobody can update or delete it
+except through the function. The other three functions come with their
+milestones.

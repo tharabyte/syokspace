@@ -1,0 +1,45 @@
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { SHARED_FILES } from '../../../../scripts/functions-sync.ts';
+
+// Fn `profiles` runs these files as they are on node-24, with no build step.
+// The app's own copies in src/lib/ are the source; `npm run functions:sync`
+// writes the function's copies, and this test fails while they differ.
+
+const root = new URL('../../../../', import.meta.url);
+const read = (path: string) => readFileSync(new URL(path, root), 'utf8');
+
+describe('the shared copies in Fn profiles', () => {
+	it('covers the profile rules and the limits they read', () => {
+		expect(SHARED_FILES.map((f) => f.from)).toEqual(['src/lib/limits.ts', 'src/lib/profile.ts']);
+	});
+
+	it.each(SHARED_FILES)('$to is byte for byte $from (npm run functions:sync)', ({ from, to }) => {
+		expect(read(to)).toBe(read(from));
+	});
+
+	it('pins the same node-appwrite as the repo, so the types checked are the ones deployed', () => {
+		type Pkg = { dependencies?: Record<string, string>; devDependencies?: Record<string, string> };
+		const fn = JSON.parse(read('appwrite/functions/profiles/package.json')) as Pkg;
+		const repo = JSON.parse(read('package.json')) as Pkg;
+		expect(fn.dependencies?.['node-appwrite']).toMatch(/^\d+\.\d+\.\d+$/);
+		expect(repo.devDependencies?.['node-appwrite']).toBe(fn.dependencies?.['node-appwrite']);
+	});
+
+	it('loads in plain Node with only its types stripped, as the runtime runs it', () => {
+		// Fails on syntax Node cannot strip (enum, parameter properties), a type
+		// imported without `import type`, or an import missing its .ts extension.
+		const entry = new URL('appwrite/functions/profiles/src/main.ts', root).href;
+		const out = execFileSync(
+			process.execPath,
+			[
+				'--input-type=module',
+				'-e',
+				`const m = await import(${JSON.stringify(entry)}); console.log(typeof m.default);`
+			],
+			{ encoding: 'utf8' }
+		);
+		expect(out.trim()).toBe('function');
+	});
+});

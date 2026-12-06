@@ -1,0 +1,14 @@
+{
+	"name": "syokspace-fn-profiles",
+	"version": "0.0.1",
+	"private": true,
+	"description": "Fn profiles: creates and changes a person's profile row (docs/data-model.md)",
+	"type": "module",
+	"main": "src/main.ts",
+	"dependencies": {
+		"node-appwrite": "32.5.0"
+	},
+	"engines": {
+		"node": ">=24"
+	}
+}

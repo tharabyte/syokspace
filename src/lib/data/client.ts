@@ -1,4 +1,4 @@
-import { Account, Client, Realtime, Storage, TablesDB } from 'appwrite';
+import { Account, Client, Functions, Realtime, Storage, TablesDB } from 'appwrite';
 import { PUBLIC_APPWRITE_ENDPOINT, PUBLIC_APPWRITE_PROJECT_ID } from '$app/env/public';
 
 // The one Appwrite client in the browser. It knows the endpoint and the
@@ -15,3 +15,4 @@ export const account = new Account(client);
 export const tablesDB = new TablesDB(client);
 export const storage = new Storage(client);
 export const realtime = new Realtime(client);
+export const functions = new Functions(client);

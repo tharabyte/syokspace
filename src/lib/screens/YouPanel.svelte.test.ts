@@ -34,7 +34,14 @@ const props = (over: Record<string, unknown> = {}) => ({
 	updates: { loading: false, error: null, rows: updates },
 	notes: { loading: false, error: null, rows: [] },
 	music: false,
+	stations: { loading: false, error: null, invitations: [], rows: [] },
+	found: { line: 'Beside Vega, the star you are nearest', disabled: false },
 	onTab: vi.fn(),
+	onAccept: vi.fn(),
+	onDecline: vi.fn(),
+	onOpenStation: vi.fn(),
+	onLetters: vi.fn(),
+	onFound: vi.fn(),
 	onOpenUpdate: vi.fn(),
 	onOpenNote: vi.fn(),
 	onMoreNotes: vi.fn(),
@@ -153,5 +160,124 @@ describe('YouPanel', () => {
 		await expect.element(music).toHaveAttribute('aria-checked', 'true');
 		await music.click();
 		expect(p.onMusic).toHaveBeenCalledWith(false);
+	});
+
+	it('marks an invitation and a letter in Updates in their colours', async () => {
+		const screen = await render(
+			YouPanel,
+			props({
+				updates: {
+					loading: false,
+					error: null,
+					rows: [
+						{
+							id: 'invite:roof',
+							kind: 'invite',
+							title: 'Siti invited you to Rooftop watchers',
+							sub: 'Station beside Vega',
+							end: '10m'
+						},
+						{
+							id: 'letter:l1',
+							kind: 'letter',
+							title: 'A letter from Daniel at Rooftop watchers',
+							sub: 'Its day has come. Open it there.',
+							end: '30m'
+						}
+					]
+				}
+			})
+		);
+		const marks = [...document.querySelectorAll('.sk-row__mark')].map((m) => m.className);
+		expect(marks[0]).toContain('sk-row__mark--station');
+		expect(marks[1]).toContain('sk-row__mark--letter');
+		await expect.element(screen.getByText('Its day has come. Open it there.')).toBeVisible();
+	});
+
+	describe('Stations', () => {
+		const stations = {
+			loading: false,
+			error: null,
+			invitations: [
+				{
+					id: 'roof',
+					from: 'Siti',
+					fromHue: 270,
+					name: 'Rooftop watchers',
+					sub: 'Beside Vega',
+					faces: [{ name: 'Aina', hue: 190 }],
+					busy: false
+				}
+			],
+			rows: [
+				{ id: 'night', name: 'Night shift', sub: 'Beside Deneb', keeps: true },
+				{ id: 'haze', name: 'Haze watch', sub: 'Beside Sheliak', keeps: false }
+			]
+		};
+
+		it('shows invitations first, to accept or decline', async () => {
+			const p = props({ tab: 'stations', stations });
+			const screen = await render(YouPanel, p);
+			const invitation = screen.getByRole('group', { name: 'Invitation' });
+			await expect.element(invitation).toHaveClass('sk-station');
+			await expect.element(invitation.getByText('Rooftop watchers')).toBeVisible();
+			await expect.element(invitation.getByText('Siti invited you')).toBeVisible();
+			await invitation.getByRole('button', { name: 'Accept' }).click();
+			expect(p.onAccept).toHaveBeenCalledWith('roof');
+			await invitation.getByRole('button', { name: 'Decline' }).click();
+			expect(p.onDecline).toHaveBeenCalledWith('roof');
+		});
+
+		it('lists your stations, the ones you keep marked, each opening its station', async () => {
+			const p = props({ tab: 'stations', stations });
+			const screen = await render(YouPanel, p);
+			const night = screen.getByRole('button', { name: /Night shift/ });
+			await expect.element(night.getByText('Keeps it')).toHaveClass('sk-role');
+			expect(
+				screen
+					.getByRole('button', { name: /Haze watch/ })
+					.element()
+					.querySelector('.sk-role')
+			).toBeNull();
+			await night.click();
+			expect(p.onOpenStation).toHaveBeenCalledWith('night');
+		});
+
+		it('opens Letters, and founds a station beside the star you are nearest', async () => {
+			const p = props({ tab: 'stations', stations });
+			const screen = await render(YouPanel, p);
+			await screen.getByRole('button', { name: /Letters/ }).click();
+			expect(p.onLetters).toHaveBeenCalledOnce();
+			await expect.element(screen.getByText('Beside Vega, the star you are nearest')).toBeVisible();
+			await screen.getByRole('button', { name: 'Found a station' }).click();
+			expect(p.onFound).toHaveBeenCalledOnce();
+		});
+
+		it('says why a station cannot be founded here, and does not found one', async () => {
+			const p = props({
+				tab: 'stations',
+				stations,
+				found: { line: 'Fly close to a star to found a station beside it.', disabled: true }
+			});
+			const screen = await render(YouPanel, p);
+			const button = screen.getByRole('button', { name: 'Found a station' });
+			await expect.element(button).toHaveAttribute('aria-disabled', 'true');
+			(button.element() as HTMLElement).click();
+			expect(p.onFound).not.toHaveBeenCalled();
+			await expect
+				.element(screen.getByText('Fly close to a star to found a station beside it.'))
+				.toBeVisible();
+		});
+
+		it('says when you have no stations yet', async () => {
+			const screen = await render(
+				YouPanel,
+				props({
+					tab: 'stations',
+					stations: { loading: false, error: null, invitations: [], rows: [] }
+				})
+			);
+			await expect.element(screen.getByText('No stations yet.')).toBeVisible();
+		});
 	});
 });

@@ -16,6 +16,7 @@
 
 	let {
 		placeName,
+		readers,
 		text = $bindable(''),
 		left,
 		photo = null,
@@ -32,6 +33,8 @@
 	}: {
 		/** Where the note goes: "Vega". */
 		placeName: string;
+		/** Who can read it, when not everyone who flies past: "Only the people of Rooftop watchers can read it." */
+		readers?: string | null;
 		text?: string;
 		/** Characters left; below zero when it is too long. */
 		left: number;
@@ -102,7 +105,7 @@
 			</p>
 		{/if}
 	</Composer>
-	<p class="sk-quiet flat">{messages.everyoneCanRead(placeName)}</p>
+	<p class="sk-quiet flat">{readers ?? messages.everyoneCanRead(placeName)}</p>
 	<input bind:this={picker} type="file" {accept} hidden onchange={picked} />
 	{#snippet foot()}
 		<Button onclick={onLink}><Icon name="link" size={16} />{messages.link}</Button>

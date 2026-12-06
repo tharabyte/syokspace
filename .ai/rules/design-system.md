@@ -56,7 +56,7 @@ has its link and the sync steps. The repo holds copies, never forks.
 ## Inventory
 | Component | What it is |
 |---|---|
-| `Icon` | Lucide line icon by name, or the filled spark; the only Lucide import |
+| `Icon` | Lucide line icon by name, or the filled spark; the only Lucide import (stations: `station` hexagon; letters: `letter`, `letterOpen`, `lock`; `plus`, `next`, `down`, `calendar`) |
 | `Brand` | `sk-brand`: the spark and the word, a link home |
 | `Button` | `sk-btn` with `variant` (primary, ghost, glass, quiet, danger), `size`, `block`; a glass button with `aria-pressed` true shows on (Notes while the feed is open) |
 | `IconButton` | `sk-iconbtn`: one icon, an `aria-label`, `glass`, `on`, `disabled` and a dot for something new; `pressed` sets `aria-pressed` and turns it gold (`sk-iconbtn--on`: watching, music on) |
@@ -75,9 +75,14 @@ has its link and the sync steps. The repo holds copies, never forks.
 | `NoteCard` | `sk-note`: avatar, who, meta, words with their line breaks, photo, `sk-linkref` chips, Reply (with the count) and Link; `mine`, `arrived`; `onOpen` makes the words open the note (the feed) |
 | `ReplyItem` | `sk-reply`: one reply in a thread, a tinted block |
 | `LinkChip` | `sk-linkref`: "Links to <b>Altair</b>", not a button (the note being written) |
-| `Row` | `sk-row`: mark (star, link, reply), title, quiet line, end; `selected` ticks it and sets `aria-pressed` |
+| `Row` | `sk-row`: mark (star, link, reply, station, letter) or a `person` `Avatar` in its place, title, quiet line, end; `role` adds an `sk-role` chip (Keeps it), `go` a chevron (opens a panel); `selected` ticks it and sets `aria-pressed` |
 | `Toggle` | `sk-toggle`: a switch (`role="switch"`, `aria-checked`) with its label and a quiet hint, words on the left (Music) |
 | `Tabs` | `sk-seg` as a tab list: one tab stop, arrow keys, Home and End, `aria-controls` its panel |
+| `ChoiceCards` | `sk-picks` / `sk-pick`: a radio group of a few things picked by picture (a station model), three across, the chosen one gold; one tab stop, arrow keys, Home and End move and pick |
+| `Segmented` | `sk-seg` as a radio group; `sk-seg--described` with `sk-seg__sub` when its options carry one quiet line each (Public / Private); one tab stop, arrow keys |
+| `Select` | `sk-select` in an `sk-field`: a button with the choice (its avatar or icon, and its quiet line, the @handle) or a placeholder, opening `sk-results--float` with an `sk-select__search` combobox over a listbox of `sk-row` options; `onQuery` hands the search out (people search) instead of filtering; arrow keys, Enter, Escape, `sk-select__none` when nothing matches |
+| `Faces` | `sk-faces`: a few `Avatar`s (at most five), one image named by its label; never a count |
+| `LetterCard` | `sk-letter`: seal (`lock` sealed, open envelope opened), bold title, the `when` line (none when the title says it), words and photo once opened, and its actions |
 | `SearchBox` | `sk-search__box` with a named search input |
 | `SearchField` | `sk-search`: the top bar's combobox, `/` focuses it; arrow keys, Enter, Escape; holds the floating results |
 | `SearchResults` | `sk-results` holding a listbox in groups (Places, People): place rows with a mark, people with their `Avatar`; `sk-results--float` under the field, `sk-results--flat` in a sheet; a `role=status` beside the listbox says what was found (unseen) or shows the `Empty` when nothing is |

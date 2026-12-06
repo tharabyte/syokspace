@@ -49,6 +49,20 @@ describe('readExecution', () => {
 		expect(codeOf(() => readExecution(run(409, { error: 'handle-taken' })))).toBe('taken');
 	});
 
+	it('words the station and letter refusals by their own names', () => {
+		expect(codeOf(() => readExecution(run(409, { error: 'already-in' })))).toBe('already-in');
+		expect(codeOf(() => readExecution(run(403, { error: 'founder-stays' })))).toBe('founder-stays');
+		expect(codeOf(() => readExecution(run(409, { error: 'opened' })))).toBe('opened');
+		const notYet = errorOf(() =>
+			readExecution(run(403, { error: 'not-yet', nextAt: '2026-12-07T12:00:00.000Z' }))
+		);
+		expect([notYet.code, notYet.nextAt, notYet.outcomeUnknown]).toEqual([
+			'not-yet',
+			'2026-12-07T12:00:00.000Z',
+			false
+		]);
+	});
+
 	it('carries when the next note is allowed on too-many', () => {
 		const e = errorOf(() =>
 			readExecution(run(429, { error: 'too-many', nextAt: '2026-12-07T09:00:00.000Z' }))

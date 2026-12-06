@@ -78,6 +78,8 @@ export type UpdatesOptions = {
 	places: () => string[];
 	storage?: SeenStore;
 	now?: () => number;
+	/** Updates from elsewhere: invitations to stations, letters for you. */
+	more?: () => UpdateItem[];
 };
 
 export class Updates {
@@ -104,9 +106,18 @@ export class Updates {
 		this.#now = options.now ?? Date.now;
 	}
 
+	/** Everything Updates shows, newest first: what it read, with invitations and letters. */
+	get all(): UpdateItem[] {
+		const more = this.#options.more?.() ?? [];
+		if (more.length === 0) return this.items;
+		return [...more, ...this.items]
+			.sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+			.slice(0, UPDATES_SHOWN);
+	}
+
 	/** Something newer than when you last looked: the dot on You. */
 	get fresh(): boolean {
-		return this.items.some((item) => Date.parse(item.at) > this.#seenAt);
+		return this.all.some((item) => Date.parse(item.at) > this.#seenAt);
 	}
 
 	#key(me: string): string {
@@ -118,7 +129,7 @@ export class Updates {
 		const me = this.#options.me();
 		if (!me) return;
 		// what you just saw counts as seen even when this device's clock is behind Appwrite's
-		const newest = this.items.reduce((most, item) => Math.max(most, Date.parse(item.at)), 0);
+		const newest = this.all.reduce((most, item) => Math.max(most, Date.parse(item.at)), 0);
 		this.#seenAt = Math.max(this.#now(), newest);
 		this.#store.set(this.#key(me), String(this.#seenAt));
 	}

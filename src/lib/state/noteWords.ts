@@ -23,8 +23,15 @@ export function ago(iso: string, now: number): string {
 	return messages.timeAgo(Math.floor(days / 365), 'y');
 }
 
-/** The line over a place's name: "Star in Lyra", "Star", "Galaxy". */
-export function placeEyebrow(place: { kind: PlaceKind; constellation: string | null }): string {
+/**
+ * The line over a place's name: "Star in Lyra", "Star", "Galaxy", and for a
+ * station, given the name of the place it sits beside, "Station beside Vega".
+ */
+export function placeEyebrow(
+	place: { kind: PlaceKind; constellation: string | null },
+	beside?: string | null
+): string {
+	if (place.kind === 'station') return beside ? messages.stationBeside(beside) : messages.station;
 	if (place.kind === 'galaxy' || place.kind === 'generated-galaxy') return messages.galaxy;
 	return place.constellation ? messages.starIn(place.constellation) : messages.star;
 }
@@ -63,5 +70,7 @@ export function noteErrorWords(
 	if (error.code === 'too-many' && options.links) return messages.tooManyLinks;
 	if (error.code === 'linked') return messages.alreadyLinked;
 	if (error.code === 'photo-unreadable') return messages.photoUnreadable;
+	if (error.code === 'invalid' && error.problems?.link === 'link-private')
+		return messages.linkPrivate;
 	return dataErrorWords(error.code, refused);
 }

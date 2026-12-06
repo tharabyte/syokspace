@@ -17,12 +17,22 @@ import { names } from './names.ts';
 import { formatPlace, MILKY_WAY_KEY, parsePlace, SUN_KEY, type PlaceKey } from './places.ts';
 import { hash } from './rng.ts';
 import type { Candidate, Somewhere } from './somewhere.ts';
+import {
+	isStationKey,
+	STATION_ARRIVE_PC,
+	STATION_SIZE_PC,
+	stationKey,
+	stationOffset,
+	stationSpin,
+	type StationMark,
+	type StationPlace
+} from './stations.ts';
 
 export interface ResolvedPlace {
 	key: PlaceKey;
-	kind: 'star' | 'galaxy';
+	kind: 'star' | 'galaxy' | 'station';
 	name: string;
-	/** from a catalogue, or generated */
+	/** from a catalogue (stations: from the app), or generated */
 	real: boolean;
 	/** pc from the Sun */
 	pos: Vector3;
@@ -30,7 +40,7 @@ export interface ResolvedPlace {
 	absMag: number;
 	/** stars: B-V colour index */
 	ci: number;
-	/** galaxies: diameter, pc */
+	/** galaxies: diameter, pc; stations: their drawn size */
 	diameter: number;
 }
 
@@ -94,6 +104,9 @@ export class Universe {
 	private readonly galaxyCells = new Map<string, GalaxyCell>();
 	private readonly starCells = new Map<string, StarCell>();
 	private readonly scratch: Galaxy[] = [];
+	private readonly stationMap = new Map<PlaceKey, StationPlace>();
+	/** the stations the sky knows, in the order given */
+	readonly stationList: StationPlace[] = [];
 
 	constructor(stars: StarCatalogue, cat: GalaxyCatalogue) {
 		this.stars = stars;
@@ -171,6 +184,20 @@ export class Universe {
 
 	/** Everything the engine needs to know about a place, or null if the key names nothing. */
 	resolve(key: PlaceKey): ResolvedPlace | null {
+		if (isStationKey(key)) {
+			const s = this.stationMap.get(key);
+			if (!s) return null;
+			return {
+				key,
+				kind: 'station',
+				name: s.name,
+				real: true,
+				pos: s.pos.clone(),
+				absMag: 0,
+				ci: 0,
+				diameter: STATION_SIZE_PC
+			};
+		}
 		const p = parsePlace(key);
 		if (!p) return null;
 		switch (p.kind) {
@@ -249,9 +276,42 @@ export class Universe {
 
 	/** How close the autopilot stops: far enough to see the thing whole. */
 	arriveDistance(info: ResolvedPlace): number {
+		if (info.kind === 'station') return STATION_ARRIVE_PC;
 		if (info.kind === 'galaxy') return Math.max(800, info.diameter / 2) * 2.6;
 		const lum = Math.pow(10, (4.83 - info.absMag) / 2.5);
 		return MathUtils.clamp(0.0035 * Math.pow(Math.max(lum, 0.01), 0.25), 0.0012, 0.08);
+	}
+
+	// ---------- stations ----------
+
+	/**
+	 * The stations the sky shows, replacing the last set. Each sits beside its place (see
+	 * stationOffset); one beside a place the sky does not know, or beside a station, is skipped,
+	 * as is a repeated id.
+	 */
+	setStations(marks: readonly StationMark[]): void {
+		this.stationMap.clear();
+		this.stationList.length = 0;
+		for (const m of marks) {
+			const key = stationKey(m.id);
+			if (this.stationMap.has(key) || isStationKey(m.beside)) continue;
+			const beside = this.resolve(m.beside);
+			if (!beside) continue;
+			const pos = stationOffset(m.id, this.arriveDistance(beside), new Vector3()).add(beside.pos);
+			const s: StationPlace = {
+				key,
+				id: m.id,
+				name: m.name,
+				model: m.model,
+				hue: m.hue,
+				pos,
+				beside: beside.key,
+				besidePos: beside.pos,
+				spin: stationSpin(m.id)
+			};
+			this.stationMap.set(key, s);
+			this.stationList.push(s);
+		}
 	}
 
 	// ---------- galaxies ----------

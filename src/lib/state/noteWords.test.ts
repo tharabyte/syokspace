@@ -36,6 +36,22 @@ describe('placeEyebrow', () => {
 		expect(placeEyebrow({ kind: 'galaxy', constellation: null })).toBe('Galaxy');
 		expect(placeEyebrow({ kind: 'generated-galaxy', constellation: null })).toBe('Galaxy');
 	});
+
+	it('names a station by the place it sits beside, when that is known', () => {
+		expect(placeEyebrow({ kind: 'station', constellation: null }, 'Vega')).toBe(
+			'Station beside Vega'
+		);
+		expect(placeEyebrow({ kind: 'station', constellation: null })).toBe('Station');
+	});
+});
+
+describe('noteErrorWords at a station', () => {
+	it('says a private station keeps its notes to itself', () => {
+		const error = new DataError('invalid', { problems: { link: 'link-private' } });
+		expect(noteErrorWords(error, 'refused')).toBe(
+			'A note at a private station cannot link to anywhere else, or be linked to.'
+		);
+	});
 });
 
 describe('placeLine', () => {

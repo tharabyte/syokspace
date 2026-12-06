@@ -17,6 +17,8 @@ test.describe('on a desktop', () => {
 	test('search finds a star and a person; their page opens a note at its place', async ({
 		page
 	}) => {
+		// two flights at desktop size: about 28 s of the 30 s budget with five browsers drawing at once
+		test.slow();
 		const appwrite = await stubAppwrite(page);
 		const aina = appwrite.state.tables.profiles.find((p) => p.$id === 'aina')!;
 		aina.$createdAt = '2026-11-14T08:00:00.000+00:00';

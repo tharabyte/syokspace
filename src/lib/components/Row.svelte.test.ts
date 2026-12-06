@@ -35,4 +35,31 @@ describe('Row', () => {
 		await expect.element(row).toHaveClass('sk-row--active');
 		expect(row.element().querySelectorAll('svg')).toHaveLength(2);
 	});
+
+	it('marks a station or a letter in their colours', async () => {
+		const screen = await render(Row, {
+			mark: 'station',
+			icon: 'station',
+			title: 'Night shift',
+			sub: 'Beside Deneb',
+			role: 'Keeps it',
+			onclick: () => {}
+		});
+		const row = screen.getByRole('button', { name: /Night shift/ });
+		expect(row.element().querySelector('.sk-row__mark--station')).not.toBeNull();
+		await expect.element(screen.getByText('Keeps it')).toHaveClass('sk-role');
+	});
+
+	it('leads with a person in place of a mark', async () => {
+		const screen = await render(Row, {
+			person: { name: 'Kairi', hue: 90 },
+			title: 'Kairi',
+			sub: '@kairi',
+			end: 'Invited',
+			onclick: () => {}
+		});
+		const row = screen.getByRole('button', { name: /Kairi/ });
+		expect(row.element().querySelector('.sk-avatar')).not.toBeNull();
+		expect(row.element().querySelector('.sk-row__mark')).toBeNull();
+	});
 });

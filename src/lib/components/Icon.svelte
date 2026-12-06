@@ -19,6 +19,14 @@
 	import ImageIcon from '@lucide/svelte/icons/image';
 	import LocateFixed from '@lucide/svelte/icons/locate-fixed';
 	import Bell from '@lucide/svelte/icons/bell';
+	import Hexagon from '@lucide/svelte/icons/hexagon';
+	import Mail from '@lucide/svelte/icons/mail';
+	import MailOpen from '@lucide/svelte/icons/mail-open';
+	import Lock from '@lucide/svelte/icons/lock';
+	import Plus from '@lucide/svelte/icons/plus';
+	import ChevronRight from '@lucide/svelte/icons/chevron-right';
+	import ChevronDown from '@lucide/svelte/icons/chevron-down';
+	import Calendar from '@lucide/svelte/icons/calendar';
 
 	const LINE: Record<Exclude<IconName, 'spark'>, Component<LucideProps>> = {
 		ship: Navigation2,
@@ -36,7 +44,15 @@
 		back: ChevronLeft,
 		image: ImageIcon,
 		place: LocateFixed,
-		bell: Bell
+		bell: Bell,
+		station: Hexagon,
+		letter: Mail,
+		letterOpen: MailOpen,
+		lock: Lock,
+		plus: Plus,
+		next: ChevronRight,
+		down: ChevronDown,
+		calendar: Calendar
 	};
 
 	let { name, size = 18 }: { name: IconName; size?: number } = $props();

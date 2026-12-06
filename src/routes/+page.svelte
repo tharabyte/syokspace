@@ -2,9 +2,17 @@
 	import { onMount, untrack } from 'svelte';
 	import { CATALOGUE } from '#lib/catalogue.ts';
 	import type { Me } from '#lib/data/account.ts';
-	import type { NoteRow, ProfileRow } from '#lib/data/types.ts';
+	import type { LetterRow, NoteRow, ProfileRow, StationRow } from '#lib/data/types.ts';
 	import { messages } from '#lib/i18n/messages.ts';
 	import { suggestHandle, type ProfileInput } from '#lib/profile.ts';
+	import { canWriteAt, stationIdOf, stationPlace } from '#lib/station.ts';
+	import { STATIONS_FOUNDED_MAX } from '#lib/limits.ts';
+	import ConfirmDialog from '#lib/screens/ConfirmDialog.svelte';
+	import FoundStation from '#lib/screens/FoundStation.svelte';
+	import LettersPanel from '#lib/screens/LettersPanel.svelte';
+	import SentLetter from '#lib/screens/SentLetter.svelte';
+	import StationPanel from '#lib/screens/StationPanel.svelte';
+	import WriteLetter from '#lib/screens/WriteLetter.svelte';
 	import FindBar from '#lib/screens/FindBar.svelte';
 	import FindSheet from '#lib/screens/FindSheet.svelte';
 	import FlyingHud from '#lib/screens/FlyingHud.svelte';
@@ -19,7 +27,12 @@
 	import type { YouTab } from '#lib/screens/types.ts';
 	import { FeedView, NEAR_YOU_LY, SomewherePlaces, type FeedTab } from '#lib/state/feed.svelte.ts';
 	import { SearchSession, type Found } from '#lib/state/find.svelte.ts';
-	import { NotesSession } from '#lib/state/notes.svelte.ts';
+	import { NotesSession, type PlaceView } from '#lib/state/notes.svelte.ts';
+	import { banner } from '#lib/state/banner.ts';
+	import { Letters, type LetterDraft } from '#lib/state/letters.svelte.ts';
+	import { placeEyebrow } from '#lib/state/noteWords.ts';
+	import { StationView } from '#lib/state/station.svelte.ts';
+	import { Stations, type FoundDraft } from '#lib/state/stations.svelte.ts';
 	import { Panels } from '#lib/state/panels.svelte.ts';
 	import { Session } from '#lib/state/session.svelte.ts';
 	import { SkySession } from '#lib/state/sky.svelte.ts';
@@ -54,7 +67,27 @@
 		say: (text) => notes.say(text),
 		askSignIn: () => openSignIn()
 	});
-	const updates = new Updates({ me: myId, places: () => watching.places });
+	const stations = new Stations({
+		me: myId,
+		sky: () => sky,
+		say: (text) => notes.say(text),
+		askSignIn: () => openSignIn()
+	});
+	const letters = new Letters({
+		me: myId,
+		say: (text) => notes.say(text),
+		askSignIn: () => openSignIn()
+	});
+	/** A sky place's name, as far as the sky knows it. */
+	const placeName = (key: string) => sky?.describe(key)?.name ?? null;
+	const updates = new Updates({
+		me: myId,
+		places: () => watching.places,
+		more: () => [
+			...stations.updates(placeName),
+			...letters.updates((id) => stations.station(id)?.name ?? null)
+		]
+	});
 	const music = new Music();
 	const travellers = new Travellers({
 		me: myId,
@@ -73,6 +106,8 @@
 	const FIND_ID = 'find-results';
 	/** Below the design system's tablet break (--bp-tablet): search results open in a sheet. */
 	let phone = $state(false);
+	/** At or past the design system's desktop break (--bp-desktop): panels sit beside the sky. */
+	let desktop = $state(false);
 	/** Where the autopilot is heading, when this page sent it. */
 	let heading = $state<string | null>(null);
 
@@ -99,9 +134,16 @@
 			.getPropertyValue('--bp-tablet')
 			.trim();
 		const narrow = matchMedia(`(width < ${tablet})`);
-		const measure = () => (phone = narrow.matches);
+		const wide = matchMedia(
+			`(width >= ${getComputedStyle(document.documentElement).getPropertyValue('--bp-desktop').trim()})`
+		);
+		const measure = () => {
+			phone = narrow.matches;
+			desktop = wide.matches;
+		};
 		measure();
 		narrow.addEventListener('change', measure);
+		wide.addEventListener('change', measure);
 		void session.check();
 		notes.start();
 		const resize = () => engine.resize();
@@ -118,6 +160,7 @@
 			updates.clear();
 			removeEventListener('resize', resize);
 			narrow.removeEventListener('change', measure);
+			wide.removeEventListener('change', measure);
 			search.dispose();
 			notes.dispose();
 			engine.dispose();
@@ -156,9 +199,20 @@
 			if (id) {
 				void watching.load().then(() => updates.load());
 				updates.start();
+				void stations.load();
+				stations.start();
+				void letters.load();
+				letters.start();
 			} else {
 				watching.clear();
 				updates.clear();
+				// a private board is its people's: it closes at once, and any board a guest cannot see once read again
+				const open = openStationId;
+				if (open && stations.station(open)?.visibility !== 'public') notes.close();
+				void stations.clear().then(() => {
+					if (openStationId && !stations.station(openStationId)) notes.close();
+				});
+				letters.clear();
 				mine = null;
 			}
 		});
@@ -177,7 +231,53 @@
 		});
 	});
 	$effect(() => {
-		if (youOpen && updates.items) untrack(() => updates.seen());
+		if (youOpen && updates.all) untrack(() => updates.seen());
+	});
+
+	// a station's board open: its panel's own state (its people, the invite search)
+	const openStationId = $derived(notes.place ? stationIdOf(notes.place.key) : null);
+	let station = $state<StationView | null>(null);
+	$effect(() => {
+		const id = openStationId;
+		if (!id) {
+			station = null;
+			return;
+		}
+		const view = untrack(
+			() =>
+				new StationView(id, {
+					me: myId,
+					station: () => stations.station(id),
+					roleAt: () => stations.roleAt(id),
+					say: (text) => notes.say(text)
+				})
+		);
+		station = view;
+		// its people's names serve its board too, so no member reads as a stranger
+		void view.load().then(() => {
+			for (const [id, profile] of view.profiles)
+				if (profile && !notes.profiles.get(id)) notes.profiles.set(id, profile);
+		});
+		return () => view.dispose();
+	});
+
+	/** Founding a station (6.2), while its dialog is open. */
+	let founding = $state<FoundDraft | null>(null);
+	/** Where Found a station would put it, or why it cannot (6.4). */
+	const foundHere = $derived.by(() => {
+		if (stations.founded >= STATIONS_FOUNDED_MAX)
+			return { line: messages.foundAll, disabled: true };
+		const key = sky?.nearKey ?? null;
+		if (key && stationIdOf(key)) return { line: messages.foundNotAtStation, disabled: true };
+		const info = key ? sky?.describe(key) : null;
+		if (!info || (info.kind !== 'star' && info.kind !== 'generated-star'))
+			return { line: messages.foundNeedsAStar, disabled: true };
+		return {
+			line: messages.foundBeside(info.name),
+			disabled: false,
+			key: info.key,
+			name: info.name
+		};
 	});
 
 	const writing = $derived(notes.view?.kind === 'write' || notes.view?.kind === 'pick');
@@ -194,23 +294,29 @@
 	 * Stop, else the link you carry (not while writing).
 	 */
 	const toast = $derived.by(() => {
-		if (notes.toast) return { text: notes.toast };
-		if (sky?.toast) return { text: sky.toast.text };
-		if (headingName)
+		const line = banner({
+			toast: notes.toast,
+			skyToast: sky?.toast?.text ?? null,
+			heading: headingName,
+			carry: notes.carryText(),
+			writing,
+			desktop,
+			panelOpen: side !== null || notes.view !== null
+		});
+		if (!line) return undefined;
+		if (line.kind === 'text') return { text: line.text };
+		if (line.kind === 'autopilot')
 			return {
-				text: messages.autopilotEngaged(headingName),
+				text: messages.autopilotEngaged(line.name),
 				action: messages.stop,
 				run: () => sky?.stop()
 			};
-		const carry = notes.carryText();
-		if (carry && !writing)
-			return {
-				text: carry,
-				action: messages.drop,
-				variant: 'link' as const,
-				run: () => notes.drop()
-			};
-		return undefined;
+		return {
+			text: line.text,
+			action: messages.drop,
+			variant: 'link' as const,
+			run: () => notes.drop()
+		};
 	});
 
 	/** Flies to a place on the autopilot. */
@@ -258,6 +364,7 @@
 	function openTraveller(profile: ProfileRow): boolean {
 		if (session.status === 'ready' && profile.$id === session.me?.id)
 			return panels.show({ kind: 'you' });
+		if (session.status === 'ready' && !stations.fellows) void stations.loadFellows();
 		const traveller = new TravellerView(profile);
 		const shown = panels.show({ kind: 'traveller', traveller });
 		if (shown) void traveller.load();
@@ -292,6 +399,116 @@
 
 	/** A first handle from the name, or from the address when the account has no name (email links). */
 	const firstHandle = (me: Me) => suggestHandle(me.name) || suggestHandle(me.email.split('@')[0]);
+
+	/** "Beside Vega": the place a station sits beside. */
+	function besideLine(row: StationRow): string {
+		const name = placeName(row.place);
+		return name ? messages.besidePlace(name) : messages.station;
+	}
+
+	/** A station opened from away (You, Letters): its board opens and the ship flies there. */
+	function openStation(row: StationRow): boolean {
+		const key = stationPlace(row.$id);
+		if (!panels.openNotes(() => notes.openPlace(key, row.name) !== null)) return false;
+		go(key);
+		return true;
+	}
+
+	function foundStation() {
+		const here = foundHere;
+		if (here.disabled || !('key' in here) || !here.key) return;
+		founding = stations.newFound({ key: here.key, name: here.name });
+	}
+
+	async function foundIt() {
+		const draft = founding;
+		if (!draft) return;
+		const row = await stations.found(draft);
+		if (!row || founding !== draft) return;
+		founding = null;
+		openStation(row);
+	}
+
+	async function leaveStation(view: StationView) {
+		const row = view.station;
+		view.leaveError = null;
+		const left = await stations.leave(view.id, (words) => (view.leaveError = words));
+		if (!left) return;
+		view.askingLeave = false;
+		if (row) notes.say(messages.leftStation(row.name));
+		if (!stations.station(view.id)) notes.close();
+		else void view.load();
+	}
+
+	/**
+	 * A letter for you as a block, in Letters or at its station: sealed before
+	 * its day, ready once it has come, opened. A letter at a station you can no
+	 * longer reach (left, or private and gone) is `away`: it opens in Letters.
+	 */
+	function letterModel(l: LetterRow, where: 'letters' | 'station' = 'letters') {
+		const state = letters.state(l);
+		const body = letters.bodies.get(l.$id);
+		const row = stations.station(l.stationId);
+		const away = !row || !stations.roleAt(l.stationId);
+		return {
+			id: l.$id,
+			state,
+			seal: state === 'opened' ? ('opened' as const) : ('sealed' as const),
+			title: letters.title(l, where),
+			when:
+				where === 'letters' && away && state === 'ready'
+					? messages.atStationDayCame(messages.aStationYouLeft)
+					: letters.when(l, where),
+			text: body?.text,
+			photo: body?.photoId
+				? { src: letters.photoUrl(body.photoId), alt: messages.photoBy(letters.nameOf(l.fromId)) }
+				: null,
+			station: row?.name ?? messages.aStationYouLeft,
+			away,
+			opening: letters.opening.includes(l.$id),
+			error: letters.openError.get(l.$id) ?? null
+		};
+	}
+
+	/** Letters: the panel, read again. */
+	function openLetters() {
+		if (session.status !== 'ready') return openSignIn();
+		panels.show({ kind: 'letters' });
+		void letters.load();
+	}
+
+	/** Write a letter; Write back and a traveller's page say to whom, and where. */
+	function writeLetter(prefill: { to?: string; at?: string } = {}) {
+		if (session.status !== 'ready') return openSignIn();
+		const draft = letters.newDraft(prefill);
+		if (!panels.show({ kind: 'write-letter', draft })) return;
+		const settle = () => {
+			const shared = draft.to ? stations.sharedWith(draft.to) : [];
+			if (!draft.at && shared.length === 1) draft.at = shared[0];
+		};
+		settle();
+		void stations.loadFellows().then(settle);
+	}
+
+	function pickTo(draft: LetterDraft, userId: string) {
+		draft.to = userId;
+		const shared = stations.sharedWith(userId);
+		if (!draft.at || !shared.includes(draft.at)) draft.at = shared.length === 1 ? shared[0] : null;
+	}
+
+	async function seal(draft: LetterDraft) {
+		const sent = await letters.send(draft, {
+			name: draft.to ? stations.nameOf(draft.to) : messages.aTraveller,
+			station: (draft.at && stations.station(draft.at)?.name) || messages.station
+		});
+		if (sent && side?.kind === 'write-letter' && side.draft === draft)
+			panels.show({ kind: 'letters' });
+	}
+
+	function closeWriteLetter(draft: LetterDraft) {
+		letters.removePhoto(draft);
+		panels.closeSide();
+	}
 
 	function openSignIn() {
 		signIn = { sentTo: null, busy: false, resent: false };
@@ -347,9 +564,12 @@
 		}
 	}
 
-	/** An update opens the note it is about, at its place. */
+	/** An update opens the note it is about, at its place; an invitation Stations; a letter Letters. */
 	function openUpdate(id: string) {
-		openNote(updates.items.find((item) => item.id === id)?.note);
+		const item = updates.all.find((i) => i.id === id);
+		if (item?.kind === 'invite') youTab = 'stations';
+		else if (item?.kind === 'letter') openLetters();
+		else openNote(item?.note);
 	}
 </script>
 
@@ -359,7 +579,200 @@
 </svelte:head>
 
 {#snippet notesPanel()}
-	<NotesPanel {notes} {watching} />
+	<NotesPanel
+		{notes}
+		{watching}
+		station={stationPanel}
+		readers={(key: string) => {
+			const id = stationIdOf(key);
+			const row = id ? stations.station(id) : null;
+			return row?.visibility === 'private' ? messages.onlyItsPeopleRead(row.name) : null;
+		}}
+	/>
+{/snippet}
+
+{#snippet stationPanel(place: PlaceView)}
+	{#if station && station.id === stationIdOf(place.key)}
+		{@const view = station}
+		{@const row = view.station}
+		{@const role = view.role}
+		{@const byId = (id: string) => place.notes.find((n) => n.$id === id) ?? notes.known.get(id)}
+		<StationPanel
+			name={row?.name ?? place.name}
+			eyebrow={placeEyebrow(
+				{ kind: 'station', constellation: null },
+				row ? placeName(row.place) : null
+			)}
+			faces={view.faces}
+			youKeepIt={role === 'founder'}
+			tab={view.tab}
+			letters={letters.atStation(view.id).map((l) => ({
+				...letterModel(l, 'station'),
+				ready: letters.state(l) !== 'sealed',
+				// it opens only beside its station
+				here: sky?.nearKey === place.key
+			}))}
+			board={{
+				loading: place.loading,
+				error: place.error,
+				cards: place.notes.map((n) => notes.card(n, { place }))
+			}}
+			more={!!place.next}
+			loadingMore={place.loadingMore}
+			people={{ loading: view.loading, error: view.error, rows: view.people }}
+			invite={role === 'founder'
+				? {
+						options: view.found.map((p) => ({
+							id: p.$id,
+							title: p.name,
+							sub: messages.handleOf(p.handle),
+							person: { name: p.name, hue: p.hue }
+						})),
+						error: view.inviteError,
+						busy: view.inviting
+					}
+				: null}
+			canWrite={canWriteAt(role)}
+			canLeave={role === 'member'}
+			onTab={(tab: 'notes' | 'people') => (view.tab = tab)}
+			onInviteQuery={(query: string) => (view.query = query)}
+			onInvitePick={(id: string) => {
+				const person = view.found.find((p) => p.$id === id);
+				if (person) void view.invite(person);
+			}}
+			onOpenLetter={(id: string) => void letters.open(id)}
+			onWriteBack={(id: string) => {
+				const l = letters.received.find((r) => r.$id === id);
+				if (l) writeLetter({ to: l.fromId, at: l.stationId });
+			}}
+			onMore={() => notes.moreNotes()}
+			onRetry={() => (view.tab === 'notes' ? notes.retry() : view.load())}
+			onClose={() => notes.close()}
+			onWrite={() => notes.write({ key: place.key, name: row?.name ?? place.name })}
+			onReply={(id: string) => {
+				const note = byId(id);
+				if (note) notes.reply(note);
+			}}
+			onLink={(id: string) => {
+				const note = notes.known.get(id);
+				if (note) notes.link(note);
+			}}
+			onOpenLink={(id: string, i: number) => {
+				const note = notes.known.get(id);
+				if (note) notes.openLink(note, i);
+			}}
+			onOpenPerson={(id: string) => {
+				const profile = view.profiles.get(id);
+				if (profile) openTraveller(profile);
+			}}
+			onLeave={() => (view.askingLeave = true)}
+		/>
+	{/if}
+{/snippet}
+
+{#snippet lettersPanel()}
+	<LettersPanel
+		received={{
+			loading: letters.loading,
+			error: letters.error,
+			letters: letters.received.map((l) => letterModel(l))
+		}}
+		sent={letters.sent.map((l) => ({
+			id: l.$id,
+			title: messages.toName(letters.nameOf(l.toId)),
+			sub: l.openedAt
+				? messages.openedOn(letters.day(l.openedAt))
+				: messages.opensOn(letters.day(l.opensAt))
+		}))}
+		onFlyTo={(id: string) => {
+			const l = letters.received.find((r) => r.$id === id);
+			const row = l ? stations.station(l.stationId) : null;
+			if (row) openStation(row);
+		}}
+		onOpen={(id: string) => void letters.open(id)}
+		onWriteBack={(id: string) => {
+			const l = letters.received.find((r) => r.$id === id);
+			if (l) writeLetter({ to: l.fromId, at: l.stationId });
+		}}
+		onOpenSent={(id: string) => {
+			const view = letters.view(id);
+			if (view) panels.show({ kind: 'letter', view });
+		}}
+		onWrite={() => writeLetter()}
+		onRetry={() => letters.load()}
+		onClose={() => panels.closeSide()}
+	/>
+{/snippet}
+
+{#snippet sentPanel()}
+	{#if side?.kind === 'letter'}
+		{@const view = side.view}
+		{@const l = view.letter}
+		<SentLetter
+			to={letters.nameOf(l.toId)}
+			when={l.openedAt
+				? messages.sealedOpened(letters.day(l.$createdAt), letters.day(l.openedAt))
+				: messages.opensOn(letters.day(l.opensAt))}
+			text={view.body?.text ?? ''}
+			photo={view.body?.photoId
+				? { src: letters.photoUrl(view.body.photoId), alt: messages.photo }
+				: null}
+			opened={!!l.openedAt}
+			bind:editing={view.editing}
+			busy={view.busy}
+			error={view.error}
+			onBack={() => panels.show({ kind: 'letters' })}
+			onEdit={() => (view.editing = view.body?.text ?? '')}
+			onSave={() => void letters.change(view)}
+			onCancelEdit={() => (view.editing = null)}
+			onTakeBack={() => (view.askingTakeBack = true)}
+		/>
+	{/if}
+{/snippet}
+
+{#snippet writeLetterPanel()}
+	{#if side?.kind === 'write-letter'}
+		{@const draft = side.draft}
+		<WriteLetter
+			people={[...(stations.fellows?.keys() ?? [])].map((id) => {
+				const profile = stations.profiles.get(id);
+				const name = profile?.name ?? messages.aTraveller;
+				return {
+					id,
+					title: name,
+					sub: profile ? messages.handleOf(profile.handle) : undefined,
+					person: { name, hue: profile?.hue ?? 0 }
+				};
+			})}
+			stations={(draft.to ? stations.sharedWith(draft.to) : []).flatMap((id) => {
+				const row = stations.station(id);
+				return row ? [{ id, title: row.name, sub: besideLine(row), icon: 'station' as const }] : [];
+			})}
+			to={draft.to}
+			at={draft.at}
+			bind:text={draft.text}
+			left={draft.left}
+			bind:opensOn={draft.opensOn}
+			min={draft.min}
+			max={draft.max}
+			photo={draft.photo
+				? {
+						thumb: draft.photo.url,
+						name: draft.photo.file.name,
+						size: messages.megabytes(draft.photo.file.size),
+						error: letters.photoError(draft)
+					}
+				: null}
+			sending={draft.sending}
+			error={draft.error}
+			onTo={(id: string) => pickTo(draft, id)}
+			onAt={(id: string) => (draft.at = id)}
+			onPickPhoto={(file: File) => void letters.pickPhoto(draft, file)}
+			onRemovePhoto={() => letters.removePhoto(draft)}
+			onSeal={() => void seal(draft)}
+			onClose={() => closeWriteLetter(draft)}
+		/>
+	{/if}
 {/snippet}
 
 {#snippet youPanel()}
@@ -372,7 +785,7 @@
 			updates={{
 				loading: updates.loading,
 				error: updates.error,
-				rows: updates.items.map(({ id, kind, title, sub, end }) => ({ id, kind, title, sub, end }))
+				rows: updates.all.map(({ id, kind, title, sub, end }) => ({ id, kind, title, sub, end }))
 			}}
 			notes={{
 				loading: mine?.loading ?? true,
@@ -382,11 +795,44 @@
 			moreNotes={!!mine?.next}
 			loadingMore={mine?.loadingMore ?? false}
 			music={music.on}
+			stations={{
+				loading: stations.loading,
+				error: stations.error,
+				invitations: stations.invitations.map(({ station: row, from }) => ({
+					id: row.$id,
+					from,
+					fromHue: stations.profiles.get(row.founderId)?.hue ?? 0,
+					name: row.name,
+					sub: besideLine(row),
+					faces: stations.facesOf(row.$id),
+					busy: stations.busy.includes(row.$id)
+				})),
+				rows: stations.yours.map(({ station: row, role }) => ({
+					id: row.$id,
+					name: row.name,
+					sub: besideLine(row),
+					keeps: role === 'founder'
+				}))
+			}}
+			found={foundHere}
+			onAccept={(id: string) => void stations.accept(id)}
+			onDecline={(id: string) => void stations.decline(id)}
+			onOpenStation={(id: string) => {
+				const row = stations.station(id);
+				if (row) openStation(row);
+			}}
+			onLetters={openLetters}
+			onFound={foundStation}
 			onTab={(tab: YouTab) => (youTab = tab)}
 			onOpenUpdate={openUpdate}
 			onOpenNote={(id: string) => openNote(mine?.notes.find((n) => n.$id === id))}
 			onMoreNotes={() => mine?.more()}
-			onRetry={() => (youTab === 'updates' ? updates.load() : mine?.retry())}
+			onRetry={() =>
+				youTab === 'updates'
+					? updates.load()
+					: youTab === 'stations'
+						? stations.load()
+						: mine?.retry()}
 			onMusic={() => music.toggle()}
 			signingOut={leaving.busy}
 			error={leaving.error}
@@ -455,7 +901,12 @@
 			notes={{
 				loading: traveller.loading,
 				error: traveller.error,
-				rows: traveller.notes.map((n) => traveller.row(n, notes.now))
+				rows: traveller.notes.map((n) =>
+					traveller.row(n, notes.now, (id) => {
+						const row = stations.station(id);
+						return row ? placeName(row.place) : null;
+					})
+				)
 			}}
 			more={!!traveller.next}
 			loadingMore={traveller.loadingMore}
@@ -463,6 +914,9 @@
 			onOpen={(id: string) => openNote(traveller.notes.find((n) => n.$id === id))}
 			onMore={() => traveller.more()}
 			onRetry={() => traveller.retry()}
+			onWriteLetter={stations.sharedWith(traveller.profile.$id).length > 0
+				? () => writeLetter({ to: traveller.profile.$id })
+				: undefined}
 			onFollow={travellers.isFlying(traveller.profile.$id)
 				? () => {
 						sky?.follow(traveller.profile.$id);
@@ -533,7 +987,13 @@
 								? feedPanel
 								: side?.kind === 'traveller'
 									? travellerPanel
-									: undefined}
+									: side?.kind === 'letters'
+										? lettersPanel
+										: side?.kind === 'letter'
+											? sentPanel
+											: side?.kind === 'write-letter'
+												? writeLetterPanel
+												: undefined}
 			/>
 		{/if}
 
@@ -546,6 +1006,53 @@
 					taken={naming.taken}
 					error={naming.error}
 					onSave={saveProfile}
+				/>
+			</div>
+		{:else if skyUp && founding}
+			{@const draft = founding}
+			<div class="cover over">
+				<FoundStation
+					beside={draft.place.name}
+					bind:name={draft.name}
+					model={draft.model}
+					visibility={draft.visibility}
+					left={Math.max(0, STATIONS_FOUNDED_MAX - stations.founded)}
+					busy={draft.busy}
+					error={draft.error}
+					onModel={(model: string) => (draft.model = model as typeof draft.model)}
+					onVisibility={(v: string) => (draft.visibility = v as typeof draft.visibility)}
+					onFound={foundIt}
+					onClose={() => (founding = null)}
+				/>
+			</div>
+		{:else if skyUp && station?.askingLeave}
+			{@const view = station}
+			<div class="cover over">
+				<ConfirmDialog
+					title={messages.leaveTitle(view.station?.name ?? messages.station)}
+					body={messages.leaveBody}
+					confirm={messages.leave}
+					cancel={messages.stay}
+					busy={stations.busy.includes(view.id)}
+					error={view.leaveError}
+					onConfirm={() => void leaveStation(view)}
+					onCancel={() => (view.askingLeave = false)}
+				/>
+			</div>
+		{:else if skyUp && side?.kind === 'letter' && side.view.askingTakeBack}
+			{@const view = side.view}
+			<div class="cover over">
+				<ConfirmDialog
+					title={messages.takeBackTitle}
+					body={messages.takeBackBody(letters.nameOf(view.letter.toId))}
+					confirm={messages.takeItBack}
+					cancel={messages.keepIt}
+					busy={view.busy}
+					error={view.error}
+					onConfirm={async () => {
+						if (await letters.takeBack(view)) panels.show({ kind: 'letters' });
+					}}
+					onCancel={() => (view.askingTakeBack = false)}
 				/>
 			</div>
 		{:else if skyUp && signIn}

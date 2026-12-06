@@ -6,14 +6,15 @@ import { ago } from './noteWords.ts';
 
 export type UpdateItem = {
 	id: string;
-	kind: 'reply' | 'link' | 'note';
+	/** A reply, link or note opens its note; an invitation opens Stations; a letter opens Letters. */
+	kind: 'reply' | 'link' | 'note' | 'invite' | 'letter';
 	title: string;
 	sub: string;
 	end: string;
-	/** When it was written (ISO). */
+	/** When it was written (ISO), or when a letter's day came. */
 	at: string;
 	/** The note it opens: yours for a reply, the linking note, the new note. */
-	note: NoteRow;
+	note?: NoteRow;
 };
 
 export type UpdatesRead = {

@@ -6,12 +6,14 @@ const NO_SHIP = [0, 0, -1e9, -1e9] as const;
 
 let root: HTMLElement;
 let layer: LabelLayer;
+let picked: string[];
 
 beforeEach(() => {
 	root = document.createElement('div');
 	root.style.cssText = 'position: relative; width: 1200px; height: 800px';
 	document.body.appendChild(root);
-	layer = new LabelLayer(root);
+	picked = [];
+	layer = new LabelLayer(root, (key) => picked.push(key));
 });
 
 afterEach(() => {
@@ -139,5 +141,88 @@ describe('star labels', () => {
 		expect(root.children.length).toBeGreaterThan(0);
 		layer.dispose();
 		expect(root.children).toHaveLength(0);
+	});
+});
+
+describe('station labels', () => {
+	const visible = () =>
+		Array.from(root.children).filter(
+			(el) => (el as HTMLElement).style.display !== 'none'
+		) as HTMLElement[];
+
+	// Fails if a station label loses the star label's structure (dot, then name) or its class.
+	it('draws a station as a star label with the station class', () => {
+		layer.begin();
+		layer.offer('star:a', 'Vega', 100, 100, 0.5, false);
+		layer.offer('st:a1', 'Harbour', 400, 100, 0.6, false, true);
+		layer.commit(...NO_SHIP);
+		const [star, station] = visible();
+		expect(station.className).toBe('sk-starlabel sk-starlabel--station');
+		expect(station.firstElementChild?.className).toBe('sk-starlabel__dot');
+		expect(station.textContent).toBe('Harbour');
+		expect(star.classList.contains('sk-starlabel--station')).toBe(false);
+	});
+
+	// Fails if tapping a station label does not pick the station, or a star label takes taps
+	// meant for the sky under it.
+	it('picks the station when its label is tapped; star labels let taps through', () => {
+		layer.begin();
+		layer.offer('star:a', 'Vega', 100, 100, 0.5, false);
+		layer.offer('st:a1', 'Harbour', 400, 100, 0.6, false, true);
+		layer.commit(...NO_SHIP);
+		const [star, station] = visible();
+		station.click();
+		expect(picked).toEqual(['st:a1']);
+		expect(station.style.pointerEvents).toBe('auto');
+		expect(station.getAttribute('role')).toBe('button');
+		expect(star.style.pointerEvents).toBe('');
+		expect(star.hasAttribute('role')).toBe(false);
+	});
+
+	// Fails if a keyboard press on a focused station label does nothing.
+	it('picks the station with Enter', () => {
+		layer.begin();
+		layer.offer('st:a1', 'Harbour', 400, 100, 0.6, false, true);
+		layer.commit(...NO_SHIP);
+		const [station] = visible();
+		expect(station.tabIndex).toBe(0);
+		station.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+		expect(picked).toEqual(['st:a1']);
+	});
+
+	// Fails if a pooled element handed from a station to a star keeps the station's class or
+	// stays tappable, or if a reordered pool picks another station than the one pressed.
+	it('hands elements between stars and stations cleanly', () => {
+		layer.begin();
+		layer.offer('st:a1', 'Harbour', 100, 100, 0.1, false, true);
+		layer.offer('st:a2', 'Haven', 400, 100, 0.2, false, true);
+		layer.commit(...NO_SHIP);
+		const first = visible()[0];
+		first.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+		layer.begin();
+		layer.offer('star:a', 'Vega', 100, 100, 0.05, false);
+		layer.offer('st:a2', 'Haven', 400, 100, 0.2, false, true);
+		layer.commit(...NO_SHIP);
+		expect(first.textContent).toBe('Vega');
+		expect(first.classList.contains('sk-starlabel--station')).toBe(false);
+		expect(first.style.pointerEvents).toBe('');
+		expect(first.hasAttribute('tabindex')).toBe(false);
+		// the station that was under the finger when it pressed, not what the element shows now
+		first.click();
+		expect(picked).toEqual(['st:a1']);
+		first.click();
+		expect(picked).toEqual(['st:a1']);
+		visible()[1].click();
+		expect(picked).toEqual(['st:a1', 'st:a2']);
+	});
+
+	// Fails if a selected station loses either the selected or the station look.
+	it('can be selected and a station at once', () => {
+		layer.begin();
+		layer.offer('st:a1', 'Harbour', 100, 100, -99, true, true);
+		layer.commit(...NO_SHIP);
+		const [station] = visible();
+		expect(station.classList.contains('sk-starlabel--selected')).toBe(true);
+		expect(station.classList.contains('sk-starlabel--station')).toBe(true);
 	});
 });

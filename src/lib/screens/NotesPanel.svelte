@@ -1,14 +1,23 @@
 <script lang="ts">
-	// The notes panel on top: a place's notes, a note and its replies, Write,
+	// The notes panel on top: a place's notes (or a station's panel, given by
+	// the page, for a station's board), a note and its replies, Write,
 	// Link to a note, or Link this note to. It reads the notes state and turns
 	// it into the screens' props; the screens themselves only show. A place's
 	// notes stay mounted, hidden, under the steps over them, so Back finds them
 	// scrolled where they were and focus goes back to the button that opened
 	// the step.
+	import type { Snippet } from 'svelte';
 	import type { NoteRow } from '#lib/data/types.ts';
 	import { messages } from '#lib/i18n/messages.ts';
-	import type { LinkChoice, NotesSession, PlaceInfo, PlaceTab } from '#lib/state/notes.svelte.ts';
+	import type {
+		LinkChoice,
+		NotesSession,
+		PlaceInfo,
+		PlaceTab,
+		PlaceView
+	} from '#lib/state/notes.svelte.ts';
 	import { ago } from '#lib/state/noteWords.ts';
+	import { stationIdOf } from '#lib/station.ts';
 	import type { Watching } from '#lib/state/watching.svelte.ts';
 	import LinkNote from './LinkNote.svelte';
 	import LinkPick from './LinkPick.svelte';
@@ -17,7 +26,19 @@
 	import WriteNote from './WriteNote.svelte';
 	import type { RowModel } from './types.ts';
 
-	let { notes, watching }: { notes: NotesSession; watching?: Watching } = $props();
+	let {
+		notes,
+		watching,
+		station,
+		readers
+	}: {
+		notes: NotesSession;
+		watching?: Watching;
+		/** Shows a station's panel in place of a place's notes, for a station's board. */
+		station?: Snippet<[PlaceView]>;
+		/** Who can read a note written at a place, when not everyone who flies past. */
+		readers?: (key: string) => string | null;
+	} = $props();
 
 	const view = $derived(notes.view);
 	const under = $derived(notes.place);
@@ -48,43 +69,47 @@
 		{#key under}
 			{@const place = under}
 			{@const head = notes.placeHead(place)}
-			<PlaceNotes
-				name={place.name}
-				eyebrow={head.eyebrow}
-				line={head.line}
-				tab={place.tab}
-				recent={{
-					loading: place.loading,
-					error: place.error,
-					cards: place.notes.map((n) => notes.card(n, { place }))
-				}}
-				linked={{
-					loading: place.linked === null && !place.linkedError,
-					error: place.linkedError,
-					cards: (place.linked ?? []).map(({ note }) => notes.card(note, { away: true, place }))
-				}}
-				more={!!place.next}
-				loadingMore={place.loadingMore}
-				onTab={(tab: PlaceTab) => notes.setTab(tab)}
-				watched={watching?.has(place.key) ?? false}
-				onWatch={watching ? () => void watching.toggle(place.key) : undefined}
-				onMore={() => notes.moreNotes()}
-				onRetry={() => notes.retry()}
-				onClose={() => notes.close()}
-				onWrite={() => notes.write({ key: place.key, name: place.name })}
-				onReply={(id: string) => {
-					const note = byId(place.notes, id) ?? notes.known.get(id);
-					if (note) notes.reply(note);
-				}}
-				onLink={(id: string) => {
-					const note = notes.known.get(id);
-					if (note) notes.link(note);
-				}}
-				onOpenLink={(id: string, i: number) => {
-					const note = notes.known.get(id);
-					if (note) notes.openLink(note, i);
-				}}
-			/>
+			{#if station && stationIdOf(place.key)}
+				{@render station(place)}
+			{:else}
+				<PlaceNotes
+					name={place.name}
+					eyebrow={head.eyebrow}
+					line={head.line}
+					tab={place.tab}
+					recent={{
+						loading: place.loading,
+						error: place.error,
+						cards: place.notes.map((n) => notes.card(n, { place }))
+					}}
+					linked={{
+						loading: place.linked === null && !place.linkedError,
+						error: place.linkedError,
+						cards: (place.linked ?? []).map(({ note }) => notes.card(note, { away: true, place }))
+					}}
+					more={!!place.next}
+					loadingMore={place.loadingMore}
+					onTab={(tab: PlaceTab) => notes.setTab(tab)}
+					watched={watching?.has(place.key) ?? false}
+					onWatch={watching ? () => void watching.toggle(place.key) : undefined}
+					onMore={() => notes.moreNotes()}
+					onRetry={() => notes.retry()}
+					onClose={() => notes.close()}
+					onWrite={() => notes.write({ key: place.key, name: place.name })}
+					onReply={(id: string) => {
+						const note = byId(place.notes, id) ?? notes.known.get(id);
+						if (note) notes.reply(note);
+					}}
+					onLink={(id: string) => {
+						const note = notes.known.get(id);
+						if (note) notes.link(note);
+					}}
+					onOpenLink={(id: string, i: number) => {
+						const note = notes.known.get(id);
+						if (note) notes.openLink(note, i);
+					}}
+				/>
+			{/if}
 		{/key}
 	</div>
 {/if}
@@ -126,6 +151,7 @@
 		{@const draft = view.draft}
 		<WriteNote
 			placeName={draft.place.name}
+			readers={readers?.(draft.place.key)}
 			bind:text={draft.text}
 			left={draft.left}
 			photo={draft.photo

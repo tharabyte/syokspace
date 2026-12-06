@@ -7,11 +7,20 @@
 //   note   { noteId, place, placeName, text, photoId?, link?: { toNoteId } | { toPlace } }
 //   reply  { noteId, text }
 //   link   { fromNoteId, toNoteId } | { fromNoteId, toPlace }
-// Answers: 200 with what was written; 400 invalid with problems; 401; 403
-// not-allowed (a photo or a note that is not yours, a photo already on a
-// note, a note id someone else wrote under); 404 not-found; 405; 409 linked;
-// 429 too-many (with nextAt for notes a day); 500 unknown, the cause only in
-// the log.
+// Answers: 200 with what was written; 400 invalid with problems (link:
+// 'link-private' for a link touching a private station); 401; 403 not-allowed
+// (a photo or a note that is not yours, a photo already on a note, a note id
+// someone else wrote under, a station you are not a member of); 404 not-found
+// (a note, photo or station); 405; 409 linked; 429 too-many (with nextAt for
+// notes a day); 500 unknown, the cause only in the log.
+//
+// Places are sky places or stations (`st:<id>`). Writing at a station (a
+// note, a reply to a note there, a link from a note there or to its place)
+// needs its founder or a member; invited people only read it. At a public
+// station rows are read by anyone; at a private one each member and the
+// founder get a read, and Fn stations keeps those current as people come and
+// go. A private station's notes are never linked, from or to, so their words
+// never show elsewhere.
 //
 // A note is written last, under the id the app made once per draft, so a run
 // cut short leaves no half-written note and the same request sent again
@@ -22,6 +31,7 @@ import { createHash } from 'node:crypto';
 import { LINKS_PER_NOTE, NOTES_PER_DAY, PLACE_KEY_MAX } from './shared/limits.ts';
 import { checkNote, checkReply, isAppwriteId } from './shared/note.ts';
 import { parsePlace } from './shared/places.ts';
+import { canWriteAt, stationIdOf } from './shared/station.ts';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Notes read when counting a day again after writing: far more than parallel runs can add. */
@@ -32,6 +42,9 @@ const RECOUNT_READ = 100;
  * may read it. Nothing grants update or delete, so only this function can.
  */
 export const PUBLIC_READ = 'read("any")';
+
+/** A read for one person, as Appwrite writes it. */
+export const readFor = (userId: string) => `read("user:${userId}")`;
 
 /** The right a signed-in person's own upload carries, and nobody else's does. */
 export const ownerDelete = (userId: string) => `delete("user:${userId}")`;
@@ -89,6 +102,12 @@ export type NotesStore = {
 	/** Writes a link under this id; null when a link with this id is already there. */
 	createLink(id: string, data: LinkData, permissions: string[]): Promise<StoredRow | null>;
 	deleteLink(id: string): Promise<void>;
+	/** Replaces the reads of a note or a reply; one already gone counts as done. */
+	setReads(table: 'notes' | 'replies', id: string, permissions: string[]): Promise<void>;
+	/** The station with this id, or null. */
+	getStation(id: string): Promise<StoredRow | null>;
+	/** Every member row of a station: its founder, members and invited people. */
+	membersOf(stationId: string): Promise<StoredRow[]>;
 	/** The photo with this id in the photos bucket, or null. */
 	getPhoto(id: string): Promise<StoredFile | null>;
 	/** Replaces the photo's name and permissions with these. */
@@ -112,6 +131,101 @@ const NOT_FOUND: Answer = { status: 404, body: { error: 'not-found' } };
 const NOT_ALLOWED: Answer = { status: 403, body: { error: 'not-allowed' } };
 const LINKED: Answer = { status: 409, body: { error: 'linked' } };
 const LINKS_FULL: Answer = { status: 429, body: { error: 'too-many' } };
+const LINK_PRIVATE: Answer = invalid({ link: 'link-private' });
+
+/** Who may read rows written at a place, and whether the place is a private station. */
+type Board = { reads: string[]; private: boolean };
+const SKY: Board = { reads: [PUBLIC_READ], private: false };
+
+/**
+ * The board at a place, for someone about to write there: a sky place is open
+ * to all; a station needs its founder or a member (403), and must be there
+ * (404). At a private station the reads are its founder's and members'.
+ */
+async function boardFor(store: NotesStore, place: string, userId: string): Promise<Board | Answer> {
+	const stationId = stationIdOf(place);
+	if (stationId === null) return SKY;
+	const station = await store.getStation(stationId);
+	if (!station) return NOT_FOUND;
+	const rows = await store.membersOf(stationId);
+	const me = rows.find((r) => r.userId === userId);
+	if (!canWriteAt(typeof me?.role === 'string' ? me.role : null)) return NOT_ALLOWED;
+	if (station.visibility !== 'private') return SKY;
+	return { reads: await memberReads(store, stationId), private: true };
+}
+
+const isAnswer = (value: Board | Answer): value is Answer => 'status' in value;
+
+/** Passes `keepReads` makes at most. */
+const RECHECK_PASSES = 3;
+
+const sameReads = (a: readonly string[], b: readonly string[]) =>
+	a.length === b.length && [...a].sort().every((x, i) => x === [...b].sort()[i]);
+
+/** The reads of a private station's board now: its founder's and members'. */
+async function memberReads(store: NotesStore, stationId: string): Promise<string[]> {
+	const rows = await store.membersOf(stationId);
+	const people = rows.filter((r) => canWriteAt(r.role as string)).map((r) => r.userId as string);
+	return [...new Set(people)].sort().map(readFor);
+}
+
+/**
+ * After writing a row at a private station: reads the people in it again and,
+ * while they changed since the reads were worked out (someone left or joined
+ * meanwhile, and Fn stations may already have passed this row), puts the
+ * row's reads, and its photo's, in line. Bounded; a later change of who is in
+ * pages through the board again anyway.
+ */
+async function keepReads(
+	store: NotesStore,
+	place: string,
+	table: 'notes' | 'replies',
+	id: string,
+	written: string[],
+	photo: { id: string; name: string } | null
+) {
+	const stationId = stationIdOf(place);
+	if (stationId === null) return;
+	let reads = written;
+	for (let pass = 0; pass < RECHECK_PASSES; pass++) {
+		const now = await memberReads(store, stationId);
+		if (sameReads(now, reads)) return;
+		await store.setReads(table, id, now);
+		if (photo) await store.updatePhoto(photo.id, { name: photo.name, permissions: now });
+		reads = now;
+	}
+}
+
+/** Whether the station a place names is private; null when it names a station that is not there. */
+async function privateStation(store: NotesStore, place: unknown): Promise<boolean | null> {
+	const stationId = typeof place === 'string' ? stationIdOf(place) : null;
+	if (stationId === null) return false;
+	const station = await store.getStation(stationId);
+	return station ? station.visibility === 'private' : null;
+}
+
+/**
+ * Checks a link's far end for someone linking from a board: a note there must
+ * exist and not be at a private station; a station's place must exist, be
+ * public, and have the caller as founder or member. Null when it may be linked.
+ */
+async function checkTarget(
+	store: NotesStore,
+	target: Target,
+	userId: string
+): Promise<Answer | null> {
+	if (target.toNoteId !== null) {
+		const to = await store.getNote(target.toNoteId);
+		if (!to) return NOT_FOUND;
+		const priv = await privateStation(store, to.place);
+		return priv === false ? null : LINK_PRIVATE;
+	}
+	const priv = await privateStation(store, target.toPlace);
+	if (priv === null) return NOT_FOUND;
+	if (priv) return LINK_PRIVATE;
+	const board = await boardFor(store, target.toPlace, userId);
+	return isAnswer(board) ? board : null;
+}
 
 const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
 
@@ -140,9 +254,13 @@ function parseBody(text: string): Record<string, unknown> {
 	}
 }
 
-/** Only sky places take notes and links in M3: a station key, or anything else, does not parse. */
-function isSkyPlace(value: unknown): value is string {
-	return typeof value === 'string' && value.length <= PLACE_KEY_MAX && parsePlace(value) !== null;
+/** A sky place or a station's key; anything else does not parse. */
+function isPlace(value: unknown): value is string {
+	return (
+		typeof value === 'string' &&
+		value.length <= PLACE_KEY_MAX &&
+		(parsePlace(value) !== null || stationIdOf(value) !== null)
+	);
 }
 
 /** One of a note id or a sky place, never both; null when it is neither. */
@@ -153,7 +271,7 @@ function parseTarget(value: unknown): Target | null {
 	const hasPlace = toPlace !== undefined && toPlace !== null;
 	if (hasNote === hasPlace) return null;
 	if (hasNote) return isAppwriteId(toNoteId) ? { toNoteId, toPlace: null } : null;
-	return isSkyPlace(toPlace) ? { toNoteId: null, toPlace } : null;
+	return isPlace(toPlace) ? { toNoteId: null, toPlace } : null;
 }
 
 const absent = (value: unknown) => value === undefined || value === null;
@@ -212,7 +330,7 @@ async function leaveNote(
 	const problems: Problems = {};
 	const noteId = body.noteId;
 	if (!isAppwriteId(noteId)) problems.noteId = 'note';
-	if (!isSkyPlace(body.place)) problems.place = 'place';
+	if (!isPlace(body.place)) problems.place = 'place';
 	const checked = checkNote(body);
 	if (!checked.ok) Object.assign(problems, checked.problems);
 	const photoId = absent(body.photoId) ? null : body.photoId;
@@ -235,24 +353,32 @@ async function leaveNote(
 	if (recent.length >= NOTES_PER_DAY) return notesFull(recent);
 
 	// Check everything before the first write, so a refusal writes nothing.
+	const board = await boardFor(store, body.place as string, userId);
+	if (isAnswer(board)) return board;
+	if (target && board.private) return LINK_PRIVATE;
 	let photo: StoredFile | null = null;
 	let photoToChange = false;
 	const marked = attachedPhotoName(noteId, userId);
 	if (typeof photoId === 'string') {
 		photo = await store.getPhoto(photoId);
 		if (!photo) return NOT_FOUND;
-		// A signed-in person's upload carries delete for them alone; making it
-		// public replaces every right with PUBLIC_READ, so a photo on a note has
-		// none. One made public for this same draft by a run cut short is taken
-		// as it is.
-		photoToChange = photo.$permissions.includes(ownerDelete(userId));
+		// A signed-in person's upload carries delete for them alone; attaching
+		// it replaces every right with the note's reads, so a photo on a note
+		// has no write right left. One attached for this same draft by a run
+		// cut short is taken, its reads made the note's (that run may have
+		// been at another place).
+		const yours = photo.$permissions.includes(ownerDelete(userId));
 		const madeForThisDraft =
 			photo.name === marked &&
-			photo.$permissions.length === 1 &&
-			photo.$permissions[0] === PUBLIC_READ;
-		if (!photoToChange && !madeForThisDraft) return NOT_ALLOWED;
+			photo.$permissions.length > 0 &&
+			photo.$permissions.every((p) => p.startsWith('read('));
+		if (!yours && !madeForThisDraft) return NOT_ALLOWED;
+		photoToChange = yours || !sameReads(photo.$permissions, board.reads);
 	}
-	if (target?.toNoteId && !(await store.getNote(target.toNoteId))) return NOT_FOUND;
+	if (target) {
+		const refused = await checkTarget(store, target, userId);
+		if (refused) return refused;
+	}
 
 	// Write the link, then the photo, then the note. On a failure before the
 	// note is there, take back what this run wrote.
@@ -278,7 +404,7 @@ async function leaveNote(
 
 		if (photo && photoToChange) {
 			const { $id, name, $permissions } = photo;
-			await store.updatePhoto($id, { name: marked, permissions: [PUBLIC_READ] });
+			await store.updatePhoto($id, { name: marked, permissions: board.reads });
 			undos.push({
 				what: `restore photo ${$id}`,
 				step: () => store.updatePhoto($id, { name, permissions: $permissions })
@@ -294,7 +420,7 @@ async function leaveNote(
 				text: checked.value.text,
 				photoId: photo ? photo.$id : null
 			},
-			[PUBLIC_READ]
+			board.reads
 		);
 		if (!note) {
 			// A parallel run of the same draft wrote it first: that note needs the
@@ -323,6 +449,15 @@ async function leaveNote(
 		await undoAll(undos, logError);
 		return notesFull(day.filter((r) => r.$id !== noteId));
 	}
+	if (board.private)
+		await keepReads(
+			store,
+			body.place as string,
+			'notes',
+			noteId,
+			board.reads,
+			photo ? { id: photo.$id, name: marked } : null
+		);
 	return written(store, note, target);
 }
 
@@ -338,11 +473,16 @@ async function reply(
 	if (!checked.ok || typeof body.noteId !== 'string' || Object.keys(problems).length > 0)
 		return invalid(problems);
 
-	if (!(await store.getNote(body.noteId))) return NOT_FOUND;
+	const replyTo = await store.getNote(body.noteId);
+	if (!replyTo) return NOT_FOUND;
+	const board = await boardFor(store, replyTo.place as string, userId);
+	if (isAnswer(board)) return board;
 	const row = await store.createReply(
 		{ noteId: body.noteId, authorId: userId, text: checked.value.text },
-		[PUBLIC_READ]
+		board.reads
 	);
+	if (board.private)
+		await keepReads(store, replyTo.place as string, 'replies', row.$id, board.reads, null);
 	return { status: 200, body: { reply: row } };
 }
 
@@ -362,7 +502,11 @@ async function linkNotes(
 	const from = await store.getNote(fromNoteId);
 	if (!from) return NOT_FOUND;
 	if (from.authorId !== userId) return NOT_ALLOWED;
-	if (target.toNoteId !== null && !(await store.getNote(target.toNoteId))) return NOT_FOUND;
+	const board = await boardFor(store, from.place as string, userId);
+	if (isAnswer(board)) return board;
+	if (board.private) return LINK_PRIVATE;
+	const refused = await checkTarget(store, target, userId);
+	if (refused) return refused;
 
 	const existing = await store.linksFrom(fromNoteId);
 	if (existing.some((row) => sameTarget(row, target))) return LINKED;

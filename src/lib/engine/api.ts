@@ -3,14 +3,16 @@
 import { SkyEngine } from './SkyEngine.ts';
 import type { PlaceKey } from './places.ts';
 import type { ShipMark } from './ships.ts';
+import type { StationMark } from './stations.ts';
 
 export type { PlaceKey } from './places.ts';
 export type { ShipMark } from './ships.ts';
+export type { StationMark, StationModelName } from './stations.ts';
 export { formatDistance } from './units.ts';
 
 export type FlightMode = 'still' | 'cruise' | 'autopilot';
 
-export type PlaceKind = 'star' | 'galaxy' | 'generated-star' | 'generated-galaxy';
+export type PlaceKind = 'star' | 'galaxy' | 'generated-star' | 'generated-galaxy' | 'station';
 
 /** What the sky knows about a place, for the screens. */
 export interface PlaceInfo {
@@ -36,7 +38,10 @@ export interface EngineEvents {
 	failed: { message: string };
 	/** at most 4 per second, and only when something changed */
 	where: {
-		/** the star you are beside (within about 0.8 ly), if any */
+		/**
+		 * the star you are beside (within about 0.8 ly), if any; a station instead when you are
+		 * within that reach of it and nearer it than any star
+		 */
 		near: string | null;
 		nearKey: PlaceKey | null;
 		lyFromSun: number;
@@ -89,7 +94,8 @@ export interface Engine {
 	/**
 	 * Named real stars and galaxies whose name holds `query`, ignoring case and accents: names
 	 * starting with it first, then names containing it; brighter (as seen from the Sun) first
-	 * within each. At most `limit` (default 8); [] for a blank query or before the sky has loaded.
+	 * within each. Then stations given to showStations, the same way, in the order given. At most
+	 * `limit` (default 8); [] for a blank query or before the sky has loaded.
 	 */
 	findPlaces(query: string, limit?: number): PlaceInfo[];
 	/**
@@ -104,6 +110,14 @@ export interface Engine {
 	 * follows that ship.
 	 */
 	showShips(ships: ShipMark[]): void;
+	/**
+	 * The stations a person may see, replacing the last set; [] clears. Given before the sky has
+	 * loaded, they are placed once it has. Each sits beside its star or galaxy at an offset that
+	 * depends only on its id, drawn as its model when near and labelled within reach; tapping
+	 * either selects it. A station whose `beside` the sky does not know is skipped. Its key,
+	 * `st:<id>`, then works in every command that takes a PlaceKey.
+	 */
+	showStations(stations: StationMark[]): void;
 	/**
 	 * Follows a ship given to showShips: the autopilot chases it, then you ride along. Steering,
 	 * the throttle, stop() and flyTo() let go, as does null, or the ship going.

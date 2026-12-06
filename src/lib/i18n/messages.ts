@@ -2,11 +2,16 @@
 import {
 	HANDLE_MAX_CHARS,
 	HANDLE_MIN_CHARS,
+	LETTER_MAX_CHARS,
+	LETTER_OPENS_MAX_DAYS,
+	LETTERS_PER_DAY,
 	LINKS_PER_NOTE,
 	NAME_MAX_CHARS,
 	NOTE_MAX_CHARS,
 	NOTES_PER_DAY,
-	PHOTO_MAX_BYTES
+	PHOTO_MAX_BYTES,
+	STATION_NAME_MAX_CHARS,
+	STATIONS_FOUNDED_MAX
 } from '#lib/limits.ts';
 
 const HUE_NAMES: Record<number, string> = {
@@ -18,6 +23,14 @@ const HUE_NAMES: Record<number, string> = {
 	190: 'Sky',
 	150: 'Green',
 	90: 'Lime'
+};
+
+const MODEL_NAMES: Record<string, string> = {
+	'ancient-colony-ship': 'Ancient colony ship',
+	'gangut-space-hub': 'Gangut hub',
+	'giant-round-spacestation': 'Round station',
+	'rotor-nexus': 'Rotor nexus',
+	'station-a12': 'Station A12'
 };
 
 const mb = (bytes: number) => `${Math.max(0.1, Math.round((bytes / 1024 / 1024) * 10) / 10)} MB`;
@@ -318,5 +331,159 @@ export const messages = {
 	noNotesYetBody: 'Notes people leave anywhere show up here.',
 
 	// a traveller (5.1)
-	flyingSince: (month: string) => `flying since ${month}`
+	flyingSince: (month: string) => `flying since ${month}`,
+	writeALetter: 'Write a letter',
+
+	// stations (6.1 to 6.4)
+	station: 'Station',
+	stationBeside: (place: string) => `Station beside ${place}`,
+	besidePlace: (place: string) => `Beside ${place}`,
+	stations: 'Stations',
+	yourStations: 'Your stations',
+	keepsIt: 'Keeps it',
+	youKeepIt: 'You keep it',
+	invited: 'Invited',
+	invitation: 'Invitation',
+	/** The inviter's name is shown in bold where it sits in this sentence. */
+	invitedYou: (who: string) => `${who} invited you`,
+	accept: 'Accept',
+	decline: 'Decline',
+	findingStations: 'Finding your stations',
+	stationsNotLoaded: 'Your stations did not load.',
+	noStationsYet: 'No stations yet.',
+	noStationsYetBody: 'Found one beside a star, or accept an invitation when it comes.',
+	lettersSub: 'Left for you, and by you',
+	foundAStation: 'Found a station',
+	foundBeside: (star: string) => `Beside ${star}, the star you are nearest`,
+	foundNeedsAStar: 'Fly close to a star to found a station beside it.',
+	foundNotAtStation: 'You are beside a station. Fly close to a star to found one.',
+	foundAll: `You have founded ${STATIONS_FOUNDED_MAX} stations, the most one person can.`,
+	foundItWillSit: (star: string) => `It will sit beside ${star}, the star you are nearest.`,
+	stationNameHint: `Up to ${STATION_NAME_MAX_CHARS} characters`,
+	model: 'Model',
+	/** A station model by name, as its card shows it. */
+	modelName: (model: string) => MODEL_NAMES[model] ?? model,
+	whoCanFindIt: 'Who can find it',
+	public: 'Public',
+	publicSub: 'Anyone can read its board',
+	private: 'Private',
+	privateSub: 'Only members find it',
+	foundLeft: (left: number) =>
+		left >= STATIONS_FOUNDED_MAX
+			? `You can found ${STATIONS_FOUNDED_MAX} stations.`
+			: `You can found ${plural(left, 'more station', 'more stations')}.`,
+	foundIt: 'Found it',
+	founding: 'Founding',
+	cancel: 'Cancel',
+	stationNameEmpty: 'Your station needs a name. Write one first.',
+	stationNameTooLong: (length: number) =>
+		`That name is ${characters(length)}. Station names can be up to ${STATION_NAME_MAX_CHARS}.`,
+	stationNameTooLongAny: `That name is too long. Station names can be up to ${STATION_NAME_MAX_CHARS} characters.`,
+	stationNotFounded: 'The station was not founded. Check it and try again.',
+	stationMaybeFounded:
+		'We could not tell if your station was founded. Try again; it will not be founded twice.',
+	stationFull: 'This station is full. Nobody more can be invited.',
+	alreadyIn: 'They are in this station already, or invited.',
+	founderStays: 'You keep this station, so you cannot leave it yet.',
+	stationNotAllowed: 'Only the people of this station can do that.',
+	stationNotFound: 'That station is not here any more.',
+	stationNotChanged: 'That did not go through. Try again.',
+	whatToShow: 'What to show',
+	invite: 'Invite',
+	nameOrHandle: 'Name or @handle',
+	searchPeople: 'Search people',
+	nobodyByThatName: 'Nobody by that name.',
+	invitedName: (name: string) => `${name} is invited.`,
+	peopleIn: (station: string) => `People in ${station}`,
+	peopleNotLoaded: 'Its people did not load.',
+	findingPeople: 'Finding its people',
+	writeInStation: 'Write in this station',
+	nobodyWroteHere: 'Nobody has written here yet.',
+	nobodyWroteHereBody: 'Write the first note on its board.',
+	onlyItsPeopleRead: (station: string) => `Only the people of ${station} can read it.`,
+	leaveStation: 'Leave station',
+	leaveTitle: (station: string) => `Leave ${station}?`,
+	leaveBody: 'You will not see its board any more. Your notes stay on it.',
+	leave: 'Leave',
+	stay: 'Stay',
+	leftStation: (station: string) => `You left ${station}.`,
+	linkPrivate: 'A note at a private station cannot link to anywhere else, or be linked to.',
+
+	// updates about stations and letters (5.2)
+	stationBesidePlace: (station: string, place: string) => `${station}, beside ${place}`,
+	aLetterFrom: (who: string) => `A letter from ${who}`,
+	atStationDayCame: (station: string) => `At ${station} · its day has come`,
+	atStationOpens: (station: string, day: string) => `At ${station} · opens ${day}`,
+
+	// letters (7.1 to 7.4)
+	letters: 'Letters',
+	lettersHead: 'Only the person they are for can open them.',
+	fromName: (name: string) => `From ${name}`,
+	toName: (name: string) => `To ${name}`,
+	opensOn: (day: string) => `Opens ${day}`,
+	itsDayHasCome: 'Its day has come',
+	openedOn: (day: string) => `Opened ${day}`,
+	flyTo: (place: string) => `Fly to ${place}`,
+	today: 'today',
+	sealedOpened: (sealed: string, opened: string) => `Sealed ${sealed} · opened ${opened}`,
+	sealedOpens: (sealed: string, opens: string) => `Sealed ${sealed} · opens ${opens}`,
+	sealedDayCame: (sealed: string) => `Sealed ${sealed} · its day has come`,
+	fromOpens: (who: string, day: string) => `From ${who} · opens ${day}`,
+	aLetterForYou: 'A letter for you',
+	aStationYouLeft: 'a station you left',
+	opensWhenYouArrive: 'Opens when you arrive',
+	notInStationAnyMore: 'They are not in that station any more.',
+	writeBack: 'Write back',
+	sent: 'Sent',
+	received: 'For you',
+	noLettersYet: 'No letters yet.',
+	noLettersYetBody: 'Letters left for you at a station show here, sealed until their day.',
+	lettersNotLoaded: 'Letters did not load.',
+	findingLetters: 'Finding letters',
+	aLetterForYouFrom: (name: string) => `A letter for you from ${name}`,
+	openIt: 'Open it',
+	opening: 'Opening',
+	letterNotOpened: 'The letter did not open. Try again.',
+	notYet: (day: string) => `This letter opens ${day}. Come back then.`,
+	letterOpened: 'It has been opened, so it stays as it was sent.',
+	letterNotFound: 'That letter is not here any more.',
+	letterNotAllowed: 'Letters go between people of the same station.',
+	changeTheWords: 'Change the words',
+	saveWords: 'Save the words',
+	wordsChanged: 'Words changed.',
+	letterNotChanged: 'The words did not change. Try again.',
+	takeItBack: 'Take it back',
+	takeBackTitle: 'Take this letter back?',
+	takeBackBody: (name: string) => `${name} will never see it. Its words and photo go with it.`,
+	keepIt: 'Keep it',
+	letterTakenBack: 'Letter taken back.',
+	letterTo: (name: string) => `A letter to ${name}`,
+	to: 'To',
+	at: 'At',
+	letter: 'Letter',
+	opensOnLabel: 'Opens on',
+	pickSomeone: 'Pick someone',
+	pickWhoFor: 'Pick who the letter is for.',
+	pickWhere: 'Pick the station to leave it at.',
+	pickAStation: 'Pick a station',
+	searchStations: 'Search stations',
+	noStationByThatName: 'No station by that name.',
+	sealedHint: 'Sealed until then. Only they can open it, and only there.',
+	sealAndLeave: 'Seal and leave it',
+	sealing: 'Sealing',
+	nobodyToWriteTo:
+		'Letters go to people you share a station with. Found one or accept an invitation first.',
+	letterTextEmpty: 'Your letter is empty. Write something first.',
+	letterTooLong: (length: number) =>
+		`That letter is ${characters(length)}. Letters can be up to ${count(LETTER_MAX_CHARS)}.`,
+	letterTooLongAny: `That letter is too long. Letters can be up to ${count(LETTER_MAX_CHARS)} characters.`,
+	opensInvalid: 'Pick the day it opens.',
+	opensPast: 'Pick a day from tomorrow on.',
+	opensTooFar: `A letter can open at most ${count(LETTER_OPENS_MAX_DAYS / 365)} years ahead. Pick an earlier day.`,
+	toSelf: 'You cannot write a letter to yourself. Pick someone else.',
+	lettersADay: (time: string) =>
+		`You can send ${LETTERS_PER_DAY} letters a day. The next one can go at ${time}.`,
+	letterNotSent: 'The letter did not go. Check it and try again.',
+	letterMaybeSent: 'We could not tell if your letter went. Seal it again; it will not go twice.',
+	letterLeftFor: (name: string, station: string) => `Letter left for ${name} at ${station}.`
 } as const;

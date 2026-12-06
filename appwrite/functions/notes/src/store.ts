@@ -1,5 +1,6 @@
-// The notes, replies and links tables in TablesDB and the photos bucket in
-// Storage, behind the small store handler.ts asks for. A missing row or file
+// The notes, replies and links tables in TablesDB (and the stations and their
+// members, read only) and the photos bucket in Storage, behind the small store
+// handler.ts asks for. A missing row or file
 // is null, and so is a note or link whose id is taken (409); anything else is
 // thrown as it came.
 import { AppwriteException, ID, Query } from 'node-appwrite';
@@ -10,12 +11,20 @@ import type { NotesStore, StoredFile, StoredRow } from './handler.ts';
 export const NOTES = { databaseId: 'syokspace', tableId: 'notes' } as const;
 export const REPLIES = { databaseId: 'syokspace', tableId: 'replies' } as const;
 export const LINKS = { databaseId: 'syokspace', tableId: 'links' } as const;
+export const STATIONS = { databaseId: 'syokspace', tableId: 'stations' } as const;
+export const STATION_MEMBERS = { databaseId: 'syokspace', tableId: 'station_members' } as const;
 export const PHOTOS = { bucketId: 'photos' } as const;
+
+/** Member rows read at once: more than STATION_MAX_MEMBERS, so every row comes back. */
+const MEMBERS_READ = 100;
 
 /** More than LINKS_PER_NOTE, so a note somehow past the limit still shows as full. */
 const LINKS_READ = 25;
 
-export type NotesTables = Pick<TablesDB, 'listRows' | 'getRow' | 'createRow' | 'deleteRow'>;
+export type NotesTables = Pick<
+	TablesDB,
+	'listRows' | 'getRow' | 'createRow' | 'updateRow' | 'deleteRow'
+>;
 export type NotesFiles = Pick<Storage, 'getFile' | 'updateFile'>;
 
 const isMissing = (e: unknown) => e instanceof AppwriteException && e.code === 404;
@@ -86,6 +95,26 @@ export function notesStore(tables: NotesTables, files: NotesFiles): NotesStore {
 		createLink: (id, data, permissions) => createUnder(tables, LINKS, id, data, permissions),
 		async deleteLink(id) {
 			await tables.deleteRow({ ...LINKS, rowId: id });
+		},
+		async setReads(table, id, permissions) {
+			try {
+				await tables.updateRow({
+					...(table === 'notes' ? NOTES : REPLIES),
+					rowId: id,
+					permissions
+				});
+			} catch (e) {
+				if (!isMissing(e)) throw e;
+			}
+		},
+		getStation: (id) => orNull(tables.getRow({ ...STATIONS, rowId: id }) as Promise<StoredRow>),
+		async membersOf(stationId) {
+			const list = await tables.listRows({
+				...STATION_MEMBERS,
+				queries: [Query.equal('stationId', stationId), Query.limit(MEMBERS_READ)],
+				total: false
+			});
+			return list.rows;
 		},
 		async getPhoto(id) {
 			const file = await orNull(files.getFile({ ...PHOTOS, fileId: id }));

@@ -86,6 +86,15 @@ import { GUEST_SHIP } from './shipModel.ts';
 import { FOLLOW_KEY, Follow, NEARBY_PC, Ships, type ShipMark } from './ships.ts';
 import { ShipTags } from './shipTags.ts';
 import { pickAmong, pickSomewhere, type Somewhere } from './somewhere.ts';
+import {
+	besideStation,
+	nearestStation,
+	NEAR_PC,
+	STATION_SIZE_PC,
+	type StationMark,
+	type StationPlace
+} from './stations.ts';
+import { StationView } from './stationView.ts';
 import { CellStream } from './stream.ts';
 import { lyFromPc } from './units.ts';
 import { CATALOGUE_CODE, Universe, type GalaxyHere, type ResolvedPlace } from './universe.ts';
@@ -96,8 +105,6 @@ const EXPOSURE = 6.9;
 const SKY_HOME = 1500;
 /** The real catalogue is complete to about here, pc. */
 const REAL_STARS = 600;
-/** Beside a star: within this, pc (about 0.8 ly). */
-const NEAR_PC = 0.25;
 /** Events that follow motion are sent at most this often, ms. */
 const EVENT_MS = 250;
 /** How often the slow-changing surroundings are worked out, ms. */
@@ -170,6 +177,12 @@ export class SkyEngine implements Engine {
 	private labels: LabelLayer | null = null;
 	private links: LinkLayer | null = null;
 	private shipTags: ShipTags | null = null;
+	private stationView: StationView | null = null;
+	private stationPass: RenderPass | null = null;
+	/** the stations last asked for, kept so stations given before the sky loaded are placed once it has */
+	private stationMarks: StationMark[] = [];
+	/** the nearest station, worked out with the surroundings */
+	private readonly nearStation = { index: -1, dist: Infinity };
 	private readonly detail = new Detail();
 	/** the pixel ratio at full detail: the device's, at most 2 */
 	private fullPixelRatio = 1;
@@ -357,6 +370,8 @@ export class SkyEngine implements Engine {
 		if (!u) throw new Error('The sky has not loaded yet.');
 		const exclude = new Set<string>();
 		if (this.nearest.key && this.nearest.dist < NEAR_PC) exclude.add(this.nearest.key);
+		const st = this.stationBeside();
+		if (st) exclude.add(st.key);
 		if (this.flight.autopilot) exclude.add(this.flight.autopilot.key);
 		const listed = candidates?.length
 			? pickAmong(candidates, (k) => u.resolve(k) !== null, Math.random, exclude)
@@ -396,6 +411,32 @@ export class SkyEngine implements Engine {
 
 	showShips(ships: ShipMark[]): void {
 		this.ships.set(ships);
+	}
+
+	showStations(stations: StationMark[]): void {
+		this.stationMarks = stations.map((s) => ({ ...s }));
+		this.placeStations();
+	}
+
+	/** Places the stations asked for in the sky, once it has loaded. */
+	private placeStations() {
+		const u = this.universe;
+		if (!u) return;
+		u.setStations(this.stationMarks);
+		this.nearStation.index = -1;
+		this.nearStation.dist = Infinity;
+		this.stationView?.set(u.stationList);
+		// lines to stations given before the stations were
+		this.links?.set(this.linkLines, this.placePosition);
+	}
+
+	/** The station you are beside (see besideStation), if any. */
+	private stationBeside(): StationPlace | null {
+		const u = this.universe;
+		const ns = this.nearStation;
+		if (!u || ns.index < 0 || ns.index >= u.stationList.length) return null;
+		const starDist = this.hasNearest ? this.nearest.dist : Infinity;
+		return besideStation(ns.dist, starDist) ? u.stationList[ns.index] : null;
 	}
 
 	follow(id: string | null): void {
@@ -450,6 +491,7 @@ export class SkyEngine implements Engine {
 		this.input?.dispose();
 		this.labels?.dispose();
 		this.shipTags?.dispose();
+		this.stationView?.dispose();
 		this.links?.dispose();
 		this.links = null;
 		this.linkLines = [];
@@ -495,6 +537,7 @@ export class SkyEngine implements Engine {
 		r.toneMapping = NoToneMapping;
 		this.pixelRatio.value = r.getPixelRatio();
 		this.ship = new ShipView(r, this.reducedMotion);
+		this.stationView = new StationView(this.modelBase, this.ship.scene.environment);
 
 		const rte = { uCamHigh: this.camHigh, uCamLow: this.camLow };
 
@@ -620,12 +663,18 @@ export class SkyEngine implements Engine {
 		this.links = new LinkLayer(palette.link, this.pixelRatio);
 		this.scene.add(this.links.points);
 		this.links.set(this.linkLines, this.placePosition);
+		this.placeStations();
 
 		this.composer = new EffectComposer(r, {
 			frameBufferType: HalfFloatType,
 			multisampling: Math.min(4, r.capabilities.maxSamples)
 		});
 		this.composer.addPass(new RenderPass(this.scene, this.camera));
+		// stations over the universe, in their own depth range; drawn only when one is near
+		this.stationPass = new RenderPass(this.stationView.scene, this.stationView.camera);
+		this.stationPass.clearPass.setClearFlags(false, true, false);
+		this.stationPass.enabled = false;
+		this.composer.addPass(this.stationPass);
 		this.shipPass = new RenderPass(this.ship.scene, this.ship.camera);
 		// keep the universe, clear depth only
 		this.shipPass.clearPass.setClearFlags(false, true, false);
@@ -640,7 +689,7 @@ export class SkyEngine implements Engine {
 		const tone = new ToneMappingEffect({ mode: ToneMappingMode.NEUTRAL });
 		this.composer.addPass(new EffectPass(this.camera, bloom, tone));
 
-		this.labels = new LabelLayer(this.labelRoot);
+		this.labels = new LabelLayer(this.labelRoot, (key) => this.pickPlace(key));
 		this.shipTags = new ShipTags(this.labelRoot, (id) => this.follow(id));
 		this.input = new Input(this.canvas, this.ship.look, {
 			tap: (x, y) => this.tap(x, y),
@@ -863,6 +912,8 @@ export class SkyEngine implements Engine {
 		}
 
 		if (this.shipPass) this.shipPass.enabled = ship.ready;
+		if (this.stationPass && this.stationView)
+			this.stationPass.enabled = this.stationView.update(p, this.camera.quaternion, now / 1000);
 		composer.render(dt);
 		this.updateLabels(u);
 
@@ -890,6 +941,7 @@ export class SkyEngine implements Engine {
 		this.camera.fov = fov;
 		this.camera.updateProjectionMatrix();
 		this.ship?.resize(this.camera.aspect, fov);
+		this.stationView?.resize(this.camera.aspect, fov);
 		this.proj.value = this.size.h / (2 * Math.tan(MathUtils.degToRad(fov) / 2));
 	}
 
@@ -969,6 +1021,7 @@ export class SkyEngine implements Engine {
 			nb.ci = c.ci[i];
 		}
 		if (!this.hasNearest) nb.key = null;
+		nearestStation(u.stationList, p.x, p.y, p.z, this.nearStation);
 
 		// speed follows the neighbourhood: the nearest star inside a galaxy, the nearest galaxy outside
 		let scale: number;
@@ -1221,9 +1274,16 @@ export class SkyEngine implements Engine {
 	// ---------- picking ----------
 
 	private tap(clientX: number, clientY: number) {
-		const key = this.pick(clientX, clientY);
+		this.pickPlace(this.pick(clientX, clientY));
+	}
+
+	/** Selects a place picked in the sky (a tap, or a station's label) and says so. */
+	private pickPlace(key: PlaceKey | null) {
 		this.selected = key ? (this.universe?.resolve(key) ?? null) : null;
-		this.events.emit('select', { key, name: this.selected?.name ?? null });
+		this.events.emit('select', {
+			key: this.selected?.key ?? null,
+			name: this.selected?.name ?? null
+		});
 	}
 
 	/** The star or galaxy nearest the pointer; brighter things win ties. */
@@ -1326,7 +1386,25 @@ export class SkyEngine implements Engine {
 				}
 		const mw = u.milkyWay;
 		const sc = galaxy(mw.center.x, mw.center.y, mw.center.z, mw.radius * 2, mw.absK);
-		if (sc < bestScore) best = MILKY_WAY_KEY;
+		if (sc < bestScore) {
+			bestScore = sc;
+			best = MILKY_WAY_KEY;
+		}
+
+		// stations within reach: under the pointer (or its model) they win over the sky behind
+		const st = u.stationList;
+		for (let j = 0; j < st.length; j++) {
+			const q = st[j].pos;
+			if (!projectToScreen(vp, eye, q.x, q.y, q.z, w, h, sp) || sp.d >= NEAR_PC) continue;
+			const r = Math.max(R, (STATION_SIZE_PC / sp.d) * this.proj.value * 0.5);
+			const d = Math.hypot(sp.x - px, sp.y - py);
+			if (d > r) continue;
+			const score = d - 1000;
+			if (score < bestScore) {
+				bestScore = score;
+				best = st[j].key;
+			}
+		}
 		return best;
 	}
 
@@ -1358,10 +1436,27 @@ export class SkyEngine implements Engine {
 
 		L.begin();
 		const t = this.flight.autopilot ? this.target : null;
-		if (t && onScreen(t.pos.x, t.pos.y, t.pos.z)) L.offer(t.key, t.name, sp.x, sp.y, -99, true);
+		if (t && onScreen(t.pos.x, t.pos.y, t.pos.z))
+			L.offer(t.key, t.name, sp.x, sp.y, -99, true, t.kind === 'station');
 		const sel = this.selected;
 		if (sel && onScreen(sel.pos.x, sel.pos.y, sel.pos.z))
-			L.offer(sel.key, sel.name, sp.x, sp.y, -99, true);
+			L.offer(sel.key, sel.name, sp.x, sp.y, -99, true, sel.kind === 'station');
+
+		// stations within reach, brighter as you come closer (just showing at the edge of reach)
+		const st = u.stationList;
+		for (let j = 0; j < st.length; j++) {
+			const q = st[j].pos;
+			if (onScreen(q.x, q.y, q.z) && sp.d < NEAR_PC)
+				L.offer(
+					st[j].key,
+					st[j].name,
+					sp.x,
+					sp.y,
+					1.8 + 5 * Math.log10(sp.d / NEAR_PC),
+					false,
+					true
+				);
+		}
 
 		for (let k = 0; k < this.genLabelCount; k++) {
 			const x = this.genLabelPos[k * 3];
@@ -1434,8 +1529,10 @@ export class SkyEngine implements Engine {
 		const near = this.hasNearest && nb.dist < NEAR_PC;
 		const lyFromSun = lyFromPc(this.flight.pos.length());
 		const was = this.sentWhere;
-		const nearKey = near ? nb.key : null;
-		const nearName = near ? nb.name : null;
+		// beside a station, it is named rather than its star
+		const station = this.stationBeside();
+		const nearKey = station ? station.key : near ? nb.key : null;
+		const nearName = station ? station.name : near ? nb.name : null;
 		const othersNear = this.ships.anyWithin(this.flight.pos, NEARBY_PC, Date.now());
 		if (
 			!force &&

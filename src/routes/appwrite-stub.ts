@@ -3,7 +3,8 @@ import type { Page } from '@playwright/test';
 // A pretend Appwrite at the network for the end-to-end tests: the app's own
 // data modules and the real SDK run; every request to Appwrite's cloud is
 // answered here from tables in memory, or refused. Live updates get a socket
-// that never says anything. Nothing reaches the real project.
+// that never says anything. Nothing reaches the real project. Stations and
+// letters start empty: a test puts in the rows it needs.
 
 const ENDPOINT = 'https://sgp.cloud.appwrite.io/v1';
 const ORIGIN = 'http://localhost:4173';
@@ -115,7 +116,11 @@ function tables(): Record<string, Row[]> {
 				{ $id: 'l2', fromNoteId: 'n-far', toNoteId: 'n-aina', toPlace: null, authorId: 'daniel' },
 				60
 			)
-		]
+		],
+		stations: [],
+		station_members: [],
+		letters: [],
+		letter_bodies: []
 	};
 }
 
@@ -318,6 +323,106 @@ export async function stubAppwrite(page: Page, options: { signedIn?: boolean } =
 				});
 				state.tables.links.push(link);
 				return ran(200, { link });
+			}
+		}
+
+		const now = new Date().toISOString();
+		const memberId = (stationId: string, userId: string) => `${stationId}-${userId}`;
+		const members = () => state.tables.station_members;
+		if (method === 'POST' && path === '/functions/stations/executions') {
+			if (!state.signedIn) return ran(401, { error: 'not-signed-in' });
+			const input = JSON.parse((body as { body: string }).body) as Record<string, string>;
+			const mine = members().find((m) => m.stationId === input.stationId && m.userId === 'u1');
+			if (input.action === 'found') {
+				const station = row({
+					$id: input.stationId,
+					name: input.name,
+					place: input.place,
+					model: input.model,
+					hue: 40,
+					visibility: input.visibility,
+					founderId: 'u1',
+					$createdAt: now
+				});
+				const member = row({
+					$id: memberId(input.stationId, 'u1'),
+					stationId: input.stationId,
+					userId: 'u1',
+					role: 'founder',
+					joinedAt: now,
+					$createdAt: now
+				});
+				state.tables.stations.unshift(station);
+				members().unshift(member);
+				return ran(200, { station, member });
+			}
+			if (input.action === 'invite') {
+				if (mine?.role !== 'founder') return ran(403, { error: 'not-allowed' });
+				const member = row({
+					$id: memberId(input.stationId, input.userId),
+					stationId: input.stationId,
+					userId: input.userId,
+					role: 'invited',
+					joinedAt: null,
+					$createdAt: now
+				});
+				members().push(member);
+				return ran(200, { member });
+			}
+			if (!mine) return ran(404, { error: 'not-found' });
+			if (input.action === 'accept') {
+				Object.assign(mine, { role: 'member', joinedAt: now });
+				return ran(200, { member: mine });
+			}
+			if (input.action === 'decline' || input.action === 'leave') {
+				if (mine.role === 'founder') return ran(409, { error: 'founder-stays' });
+				state.tables.station_members = members().filter((m) => m !== mine);
+				return ran(200, {});
+			}
+		}
+
+		if (method === 'POST' && path === '/functions/letters/executions') {
+			if (!state.signedIn) return ran(401, { error: 'not-signed-in' });
+			const input = JSON.parse((body as { body: string }).body) as Record<string, string>;
+			const letter = state.tables.letters.find((l) => l.$id === input.letterId);
+			const words = state.tables.letter_bodies.find((b) => b.$id === input.letterId);
+			if (input.action === 'send') {
+				const sent = row({
+					$id: input.letterId,
+					stationId: input.stationId,
+					fromId: 'u1',
+					toId: input.toId,
+					opensAt: input.opensAt,
+					openedAt: null,
+					$createdAt: now
+				});
+				const text = row({
+					$id: input.letterId,
+					letterId: input.letterId,
+					text: input.text,
+					photoId: input.photoId ?? null,
+					$createdAt: now
+				});
+				state.tables.letters.unshift(sent);
+				state.tables.letter_bodies.unshift(text);
+				return ran(200, { letter: sent, body: text });
+			}
+			if (!letter || !words) return ran(404, { error: 'not-found' });
+			if (input.action === 'open') {
+				if (Date.parse(letter.opensAt as string) > Date.now())
+					return ran(409, { error: 'not-yet', nextAt: letter.opensAt });
+				letter.openedAt ??= now;
+				return ran(200, { letter, body: words });
+			}
+			if (letter.openedAt) return ran(409, { error: 'opened' });
+			if (input.action === 'change') {
+				words.text = input.text;
+				return ran(200, { body: words });
+			}
+			if (input.action === 'takeBack') {
+				state.tables.letters = state.tables.letters.filter((l) => l !== letter);
+				state.tables.letter_bodies = state.tables.letter_bodies.filter((b) => b !== words);
+				return ran(200, {});
 			}
 		}
 

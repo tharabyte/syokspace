@@ -36,6 +36,14 @@ never reaches Appwrite. Only `npm run test:permissions` runs it.
   check the deployed Fn `notes`, so redeploy it after changing it.
 - Fn `profiles` and Fn `notes` must be deployed first; a test calls them as
   each person.
+- The station and letter tests (`stations.test.ts`, `letters.test.ts`, setup
+  in `m6.ts`) call Fn `stations` and Fn `letters` as each person when they are
+  deployed. When the project has no such function they run the same handler
+  and store in-process with the develop key and the person's user id, and say
+  so in the output: the rows and permissions are real and every read is made
+  by the person's own session, but the function's runtime is not exercised.
+  A letter set to open 15 s ahead is opened by asking again every 2 s until
+  the function lets it.
 - The profiles tests also search as a guest, by the start of a handle and by a
   word of a name, the reads Find makes: they fail if the `name_search` index is
   not on the project.

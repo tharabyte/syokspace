@@ -3,6 +3,7 @@
 import type { NotePage } from '#lib/data/notes.ts';
 import type { NoteRow, ProfileRow } from '#lib/data/types.ts';
 import { messages } from '#lib/i18n/messages.ts';
+import { stationIdOf } from '#lib/station.ts';
 import { ago, noteErrorWords } from './noteWords.ts';
 
 export type TravellerDeps = {
@@ -86,11 +87,26 @@ export class TravellerView {
 	}
 
 	/** A note as a row: where, the words quoted on one line, how long ago. */
-	row(note: NoteRow, now: number): { id: string; title: string; sub: string; end: string } {
+	/**
+	 * A note as a row: its place and its words, or for a note at a station the
+	 * station and the star it sits beside (`besideOf` names it, by station id).
+	 */
+	row(
+		note: NoteRow,
+		now: number,
+		besideOf: (stationId: string) => string | null = () => null
+	): { id: string; mark: 'star' | 'station'; title: string; sub: string; end: string } {
+		const stationId = stationIdOf(note.place);
+		const beside = stationId ? besideOf(stationId) : null;
 		return {
 			id: note.$id,
+			mark: stationId ? 'station' : 'star',
 			title: note.placeName,
-			sub: messages.quoted(note.text.replace(/\s+/g, ' ')),
+			sub: stationId
+				? beside
+					? messages.stationBeside(beside)
+					: messages.station
+				: messages.quoted(note.text.replace(/\s+/g, ' ')),
 			end: ago(note.$createdAt, now)
 		};
 	}

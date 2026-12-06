@@ -21,7 +21,11 @@ describe('limits match docs/data-model.md', () => {
 		['Photo size', `${limits.PHOTO_MAX_BYTES / 1024 / 1024} MB`],
 		['Photo long side after shrinking', `${limits.PHOTO_MAX_SIDE_PX} px`],
 		['Letter length', `${limits.LETTER_MAX_CHARS} characters`],
-		['Station members', `${limits.STATION_MAX_MEMBERS}`]
+		['Letters a day', `${limits.LETTERS_PER_DAY}`],
+		['Letter opens at most', `${limits.LETTER_OPENS_MAX_DAYS} days ahead`],
+		['Station members', `${limits.STATION_MAX_MEMBERS}`],
+		['Stations one person founds', `${limits.STATIONS_FOUNDED_MAX}`],
+		['Station name', `${limits.STATION_NAME_MAX_CHARS} characters`]
 	])('%s', (label, value) => {
 		expect(row(label)).toBe(value);
 	});

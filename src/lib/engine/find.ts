@@ -118,6 +118,24 @@ export class PlaceFinder {
 			}
 		starts.length = 0;
 		contains.length = 0;
+		this.findStations(q, max, out);
 		return out;
+	}
+
+	/** Stations whose name holds `q` (folded), after the sky's places: starting with it first. */
+	private findStations(q: string, max: number, out: PlaceInfo[]) {
+		const list = this.u.stationList;
+		if (out.length >= max || !list.length) return;
+		const later: PlaceInfo[] = [];
+		for (const s of list) {
+			const at = foldName(s.name).indexOf(q);
+			if (at < 0) continue;
+			const info = describePlace(this.u, s.key);
+			if (!info) continue;
+			if (at === 0) out.push(info);
+			else later.push(info);
+			if (out.length >= max) return;
+		}
+		for (let j = 0; j < later.length && out.length < max; j++) out.push(later[j]);
 	}
 }

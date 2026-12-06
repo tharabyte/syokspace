@@ -6,7 +6,9 @@ The syokspace schema as code, in the Appwrite CLI config format.
 |---|---|
 | `appwrite.config.json` | project `6b14b7ea001781a2325a` (Singapore), database `syokspace`, its tables (columns, indexes, row security, table permissions), the `photos` bucket and the functions |
 | `functions/profiles/` | Fn `profiles`: `src/main.ts` (the runtime entry), `src/handler.ts` (the rules, tested without Appwrite), `src/store.ts` (TablesDB), `src/shared/` (copies of `src/lib/limits.ts` and `src/lib/profile.ts`) |
-| `functions/notes/` | Fn `notes`: the same layout; `src/store.ts` reaches TablesDB and Storage, `src/shared/` holds copies of `src/lib/limits.ts`, `src/lib/note.ts` and `src/lib/engine/places.ts` |
+| `functions/notes/` | Fn `notes`: the same layout; `src/store.ts` reaches TablesDB and Storage, `src/shared/` holds copies of `src/lib/limits.ts`, `src/lib/note.ts`, `src/lib/station.ts` and `src/lib/engine/places.ts` |
+| `functions/stations/` | Fn `stations`: the same layout; `src/shared/` holds copies of `src/lib/limits.ts`, `src/lib/note.ts`, `src/lib/station.ts` and `src/lib/engine/places.ts` |
+| `functions/letters/` | Fn `letters`: the same layout; `src/shared/` holds copies of `src/lib/limits.ts`, `src/lib/note.ts` and `src/lib/letter.ts` |
 
 `docs/data-model.md` says what each table is for, who writes it and who reads
 it. `src/lib/data/schema.test.ts` holds this config to that page and to
@@ -38,8 +40,16 @@ app files it needs are copies in its `src/shared/`.
 
 | Function | Runs for | Key scopes | Status |
 |---|---|---|---|
-| `profiles` | `users` | `rows.read`, `rows.write` | written, not yet deployed |
-| `notes` | `users` | `rows.read`, `rows.write`, `files.read`, `files.write` | written, not yet deployed |
+| `profiles` | `users` | `rows.read`, `rows.write` | deployed to develop |
+| `notes` | `users` | `rows.read`, `rows.write`, `files.read`, `files.write` | deployed to develop (M6, stations included) |
+| `stations` | `users` | `rows.read`, `rows.write`, `files.read`, `files.write`; 60 s | written; develop refuses a third function (below) |
+| `letters` | `users` | `rows.read`, `rows.write`, `files.read`, `files.write` | written; develop refuses a third function (below) |
+
+On 2026-12-06 `push functions --function-id stations` (and `letters`) was
+refused: "The maximum number of functions allowed for the selected plan has
+reached", with only `profiles` and `notes` on develop. The Free plan's counts
+appear to be shared across the organization's projects, so a slot has to be
+freed elsewhere, or the plan changed, before they deploy.
 
 ## Pushing
 
@@ -69,17 +79,24 @@ each function. Appwrite installs its production dependencies
 npm run functions:sync
 npx vitest run --project server
 cd appwrite
-npx appwrite-cli@latest push functions --function-id profiles
-npx appwrite-cli@latest push functions --function-id notes
+npx appwrite-cli@latest push functions --function-id profiles --force
+npx appwrite-cli@latest push functions --function-id notes --force
+npx appwrite-cli@latest push functions --function-id stations --force
+npx appwrite-cli@latest push functions --function-id letters --force
 ```
+
+The `station_members` change of M6 (role `invited`, `joinedAt` optional) was
+pushed to develop on 2026-12-06 with `push tables --all --force`. The CLI
+needs `"default": null` on a column it changes, or Appwrite refuses the update.
 
 Fn notes needs no table or index change: its queries (notes by place or by
 author, newest first, and links by note or place) use the indexes already
 pushed. It writes a note under the id the app sends and each link under an id
 fixed by what it joins, so retries and duplicates collide in Appwrite itself;
 the write order is in `docs/data-model.md`. Redeploy it after any change to
-its folder, `src/lib/limits.ts`, `src/lib/note.ts` or
-`src/lib/engine/places.ts`.
+its folder, `src/lib/limits.ts`, `src/lib/note.ts`, `src/lib/station.ts` or
+`src/lib/engine/places.ts`; Fn stations after the same files, Fn letters after
+`limits.ts`, `note.ts` or `src/lib/letter.ts`.
 
 ## Permission tests
 

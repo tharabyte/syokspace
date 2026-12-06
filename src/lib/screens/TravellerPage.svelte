@@ -1,7 +1,7 @@
 <script lang="ts">
 	// 5.1 A traveller: who they are, since when they fly, Follow ship while
-	// they fly, and their notes, newest first. A note opens at its place.
-	// Write a letter (M6) comes later; profiles have no bio.
+	// they fly, Write a letter when you share a station, and their notes,
+	// newest first. A note opens at its place. Profiles have no bio.
 	import Avatar from '#lib/components/Avatar.svelte';
 	import Button from '#lib/components/Button.svelte';
 	import Empty from '#lib/components/Empty.svelte';
@@ -22,13 +22,16 @@
 		onOpen,
 		onMore,
 		onRetry,
-		onFollow
+		onFollow,
+		onWriteLetter
 	}: {
 		name: string;
 		hue: number;
 		/** "@aina · flying since Nov 2026". */
 		line: string;
-		notes: Loading & { rows: { id: string; title: string; sub: string; end: string }[] };
+		notes: Loading & {
+			rows: { id: string; mark?: 'star' | 'station'; title: string; sub: string; end: string }[];
+		};
 		more?: boolean;
 		loadingMore?: boolean;
 		onClose: () => void;
@@ -37,6 +40,8 @@
 		onRetry: () => void;
 		/** Given only while their ship is in the sky. */
 		onFollow?: () => void;
+		/** Given only when you share a station with them. */
+		onWriteLetter?: () => void;
 	} = $props();
 </script>
 
@@ -48,17 +53,30 @@
 			<span class="sk-quiet">{line}</span>
 		</div>
 	{/snippet}
-	{#if onFollow}
-		<Button variant="primary" block onclick={onFollow}>
-			<Icon name="ship" size={16} />{messages.followShip}
-		</Button>
+	{#if onFollow || onWriteLetter}
+		<div class="actions">
+			{#if onFollow}
+				<span class="grow">
+					<Button variant="primary" block onclick={onFollow}>
+						<Icon name="ship" size={16} />{messages.followShip}
+					</Button>
+				</span>
+			{/if}
+			{#if onWriteLetter}
+				<span class="grow">
+					<Button block onclick={onWriteLetter}>
+						<Icon name="letter" size={16} />{messages.writeALetter}
+					</Button>
+				</span>
+			{/if}
+		</div>
 	{/if}
 	<section class="list" aria-label={messages.notesBy(name)} aria-busy={notes.loading}>
 		<span class="sk-eyebrow" aria-hidden="true">{messages.notesBy(name)}</span>
 		{#each notes.rows as row (row.id)}
 			<Row
-				mark="star"
-				icon="place"
+				mark={row.mark ?? 'star'}
+				icon={row.mark === 'station' ? 'station' : 'place'}
 				title={row.title}
 				sub={row.sub}
 				end={row.end}
@@ -96,5 +114,13 @@
 	}
 	.flat {
 		margin: 0;
+	}
+	.actions {
+		display: flex;
+		gap: var(--space-2);
+		flex-wrap: wrap;
+	}
+	.grow {
+		flex: 1;
 	}
 </style>

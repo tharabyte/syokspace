@@ -1,6 +1,6 @@
 // The one sky session: owns the engine and keeps what the screens show in runes state.
 // The engine is plain TypeScript; only reports cross into reactivity, never three.js objects.
-import type { Engine, EngineOptions, PlaceInfo, ShipMark } from '#lib/engine/api.ts';
+import type { Engine, EngineOptions, PlaceInfo, ShipMark, StationMark } from '#lib/engine/api.ts';
 import { hudFlight, hudWhere, type FlightReport, type WhereReport } from './hud.ts';
 
 export type Phase = 'loading' | 'failed' | 'welcome' | 'flying';
@@ -42,6 +42,8 @@ export class SkySession {
 	#load: LoadEngine;
 	/** the last ships given, kept for an engine that is still loading */
 	#ships: ShipMark[] = [];
+	/** the last stations given, kept for an engine that is still loading */
+	#stations: StationMark[] = [];
 
 	constructor(options: EngineOptions, load: LoadEngine = loadEngine) {
 		this.#options = options;
@@ -56,6 +58,7 @@ export class SkySession {
 		const engine = await this.#load(this.#options);
 		this.#engine = engine;
 		engine.showShips(this.#ships);
+		engine.showStations(this.#stations);
 		this.#off = [
 			engine.on('progress', (e) => {
 				this.step = e.step;
@@ -146,6 +149,12 @@ export class SkySession {
 	showShips(ships: ShipMark[]): void {
 		this.#ships = ships;
 		this.#engine?.showShips(ships);
+	}
+
+	/** The stations a person may see, replacing the last set; [] clears (see Engine.showStations). */
+	showStations(stations: StationMark[]): void {
+		this.#stations = stations;
+		this.#engine?.showStations(stations);
 	}
 
 	/** Follows a traveller's ship; null lets go. */

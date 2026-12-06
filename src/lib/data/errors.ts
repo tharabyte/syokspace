@@ -18,13 +18,21 @@ export type DataErrorCode =
 	| 'taken'
 	/** That link is already there, one way or the other. */
 	| 'linked'
+	/** That person is already in the station, or already invited. */
+	| 'already-in'
+	/** The founder cannot leave their station (closing and handing over come later). */
+	| 'founder-stays'
+	/** The letter is open: it can no longer be changed or taken back. */
+	| 'opened'
+	/** The letter's day has not come; `nextAt` says when it opens. */
+	| 'not-yet'
 	/** The browser cannot open this photo (heic in Chromium, a broken file). */
 	| 'photo-unreadable'
 	| 'unknown';
 
 export type DataErrorOptions = {
 	cause?: unknown;
-	/** With 'too-many' from notes a day: when the next note is allowed (ISO time). */
+	/** With 'too-many' (notes or letters a day): when the next is allowed; with 'not-yet': when the letter opens (ISO time). */
 	nextAt?: string;
 	/** With 'invalid' from a function: each field it refused and why, e.g. { text: 'text-empty' }. */
 	problems?: Readonly<Record<string, string>>;

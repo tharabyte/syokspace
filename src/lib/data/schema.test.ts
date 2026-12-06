@@ -7,7 +7,8 @@ import {
 	NOTE_MAX_CHARS,
 	PHOTO_EXTENSIONS,
 	PHOTO_MAX_BYTES,
-	PLACE_NAME_MAX_CHARS
+	PLACE_NAME_MAX_CHARS,
+	STATION_NAME_MAX_CHARS
 } from '../limits.ts';
 import { BUCKETS, DATABASE_ID, FUNCTIONS, TABLES } from './ids.ts';
 import { PLACE_KEY_MAX } from './places.ts';
@@ -248,6 +249,19 @@ describe('appwrite.config.json against src/lib/limits.ts', () => {
 		expect(column(TABLES.profiles, 'handle').size).toBe(HANDLE_MAX_CHARS);
 	});
 
+	it('a station member is a founder, a member or invited, and has no joinedAt until they accept', () => {
+		expect(column(TABLES.stationMembers, 'role').elements).toEqual([
+			'founder',
+			'member',
+			'invited'
+		]);
+		expect(column(TABLES.stationMembers, 'joinedAt').required).toBe(false);
+	});
+
+	it('a station name holds STATION_NAME_MAX_CHARS', () => {
+		expect(column(TABLES.stations, 'name').size).toBe(STATION_NAME_MAX_CHARS);
+	});
+
 	it('replies carry no photo', () => {
 		expect(table(TABLES.replies).columns.filter((c) => /photo/i.test(c.key))).toEqual([]);
 	});
@@ -367,6 +381,33 @@ describe('functions', () => {
 		expect(f.logging).toBe(true);
 		expect(f.timeout).toBeLessThanOrEqual(15);
 		expect(sorted(f.scopes)).toEqual(['files.read', 'files.write', 'rows.read', 'rows.write']);
+	});
+
+	it('stations runs its TypeScript on node-24, logged, with time to rewrite reads of rows and photos', () => {
+		const f = fn(FUNCTIONS.stations);
+		expect(f.runtime).toBe('node-24');
+		expect(f.entrypoint).toBe('src/main.ts');
+		expect(f.path).toBe('functions/stations');
+		expect(f.logging).toBe(true);
+		// D-034: a private station's notes are rewritten a page at a time.
+		expect(f.timeout).toBe(60);
+		expect(sorted(f.scopes)).toEqual(['files.read', 'files.write', 'rows.read', 'rows.write']);
+	});
+
+	it('letters runs its TypeScript on node-24, short and logged, reading and writing rows and photos only', () => {
+		const f = fn(FUNCTIONS.letters);
+		expect(f.runtime).toBe('node-24');
+		expect(f.entrypoint).toBe('src/main.ts');
+		expect(f.path).toBe('functions/letters');
+		expect(f.logging).toBe(true);
+		expect(f.timeout).toBeLessThanOrEqual(15);
+		expect(sorted(f.scopes)).toEqual(['files.read', 'files.write', 'rows.read', 'rows.write']);
+	});
+
+	it('are notes, stations, letters and profiles, one spare on the Free plan', () => {
+		expect(sorted(functions.map((f) => f.$id))).toEqual(
+			sorted([FUNCTIONS.notes, FUNCTIONS.stations, FUNCTIONS.letters, FUNCTIONS.profiles])
+		);
 	});
 
 	it('profiles runs its TypeScript on node-24, short and logged, with only row access', () => {

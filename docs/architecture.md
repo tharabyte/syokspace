@@ -46,7 +46,7 @@ Screens read engine events into runes state; nothing in the engine reads Svelte.
 The screens also ask the sky about places, through `SkySession`
 (`state/sky.svelte.ts`), which answers safely before the sky has loaded:
 - `describe(key)` gives a place's name as labels show it, its kind (real or
-  generated star or galaxy), constellation and distance from the Sun.
+  generated star or galaxy, or station), constellation and distance from the Sun.
 - `distanceTo(key)` gives the light years from the ship to a place, as it is
   now (re-read it as `where` changes to follow the ship).
 - `somewhere(candidates?)` flies to a place picked from the keys given (those
@@ -54,7 +54,7 @@ The screens also ask the sky about places, through `SkySession`
   interesting named star or galaxy; null before the sky has loaded.
 - `findPlaces(query)` searches named real stars and galaxies, ignoring case and
   accents: names that start with the query first, then names that contain it,
-  brighter (as seen from the Sun) first within each.
+  brighter (as seen from the Sun) first within each; then stations the same way.
 - `showLinks(lines)` draws dotted lines between places in the `--link` colour.
   The engine works each line out on the CPU every frame, in double precision
   relative to the camera, cut where it passes behind you and at the screen
@@ -64,6 +64,68 @@ The screens also ask the sky about places, through `SkySession`
 
 The session also keeps the selected place, the place you are beside and the
 places passed this visit (newest first, at most 20).
+
+### Stations in the sky
+`showStations(list)` gives the sky the stations a person may see (`StationMark`:
+id, name, `beside` key, model, hue), replacing the last set; `[]` clears, and a
+list given while the sky loads is placed once it has. The session keeps the
+last list, like ships. A station whose `beside` the sky does not know (or that
+is itself a station) is skipped. Its key `st:<id>` then works in every command
+that takes a place key: `flyTo` (the autopilot stops beside it and sends
+`arrive`), `select`, `placeName`, `describe` (kind `station`, no
+constellation), `distanceTo`, `showLinks`, `somewhere`, and `findPlaces`, which
+lists matching stations after the stars and galaxies. The engine knows `st:`
+keys only by the list it was given; `data/places.ts` checks their form.
+- **Where it sits** (`engine/stations.ts`): beside its place, at an offset that
+  depends only on the id (FNV-1a of the id seeds the generator): a direction
+  spread evenly over the sphere and a distance of 2 to 3 times the distance the
+  autopilot stops from that place. So it is the same for everyone, never inside
+  the star or where you stop at it, and stations at one star sit apart.
+  Arriving at the star from any side leaves you nearer the star than the
+  station.
+- **Reach**: `NEAR_PC` (0.25 pc, about 0.8 ly) is shared with stars. Within it a
+  station is labelled (`sk-starlabel sk-starlabel--station`, the dot and the
+  name; it takes taps and Enter, star labels let taps through) and `where`
+  names it instead of the star when it is also nearer than any star. The
+  autopilot stops `STATION_ARRIVE_PC` (0.0004 pc) from it.
+- **Models** (`engine/stationView.ts`, `engine/stationModel.ts`): each model is
+  loaded from `/models/stations/<model>.glb` the first time a station using it
+  comes within `STATION_DRAW_PC` (0.08 pc), then shared by every station that
+  uses it (one cached promise per URL; each station clones the materials to
+  lean them lightly towards its hue). Stations are drawn in a scene of their
+  own between the universe and your ship, in units of a station's size
+  (`STATION_SIZE_PC`, 0.00012 pc) with the camera at the eye, so depth is
+  precise anywhere; the pass is off when none is near. A station turns slowly
+  and is lit from its star. Tapping the model selects it as a place.
+
+### Stations and letters on screen
+`state/stations.svelte.ts` (`Stations`) reads every station a person may see
+and their own member rows, pushes the stations to the sky with `showStations`
+on each read (after found, accept, decline, leave, and a second after a
+station or member row changes), and holds the invitations (with a few faces of
+the people already in) and the stations you are in. `state/station.svelte.ts`
+(`StationView`) is one open station: its people, the founder's invite search
+(profile search, without the people already in) and Leave. A station's key
+`st:<id>` opens like any place: `NotesPanel` shows the page's `StationPanel`
+for it in place of a place's notes, so its board is the notes at `st:<id>`
+through the same notes flow (Write, replies, links), and Write in this station
+shows only when `canWriteAt(role)`. Found a station needs the place you are
+nearest to be a star and not a station; it opens the new station's panel.
+`state/letters.svelte.ts` (`Letters`) reads the letters for you and from you,
+words them sealed (before their day), ready (on or after it, opened only at
+their station) or opened, opens one there, and sends, changes or takes one
+back; a draft keeps its letter id and photo across tries, like a note. Both
+add their updates (an invitation, a letter whose day came or that waits) to
+You's Updates through `Updates`' `more`, so they light the You dot.
+Only the newest read applies (a read sequence: a guest read answering after
+the signed-in one, or a live reread started before an answer, changes nothing),
+and nothing that answers after sign-out is kept (an era). `Letters` keeps a
+clock that reads the time each minute while signed in, so a letter turns ready
+on screen on its day, and a draft's first day moves with it. A letter opens
+only beside its station (`where.nearKey` is the station); one whose station
+you can no longer reach opens in Letters. Below desktop the autopilot line is
+left out while a panel is open (`state/banner.ts`), so it never covers a
+panel's head or fields. On sign-out a private station's board closes.
 
 ## Live updates
 Realtime subscriptions on notes, replies and letters for the places and

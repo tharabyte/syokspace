@@ -80,6 +80,31 @@
 		}}
 		notes={{ loading: false, error: null, rows: [] }}
 		music={true}
+		stations={{
+			loading: false,
+			error: null,
+			invitations: [
+				{
+					id: 'roof',
+					from: 'Siti',
+					fromHue: 270,
+					name: 'Rooftop watchers',
+					sub: 'Beside Vega',
+					faces: [
+						{ name: 'Siti', hue: 270 },
+						{ name: 'Mei', hue: 150 }
+					],
+					busy: false
+				}
+			],
+			rows: [{ id: 'night', name: 'Night shift', sub: 'Beside Deneb', keeps: true }]
+		}}
+		found={{ line: messages.foundBeside('Vega'), disabled: false }}
+		onAccept={noop}
+		onDecline={noop}
+		onOpenStation={noop}
+		onLetters={noop}
+		onFound={noop}
 		onTab={noop}
 		onOpenUpdate={noop}
 		onOpenNote={noop}

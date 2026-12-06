@@ -7,6 +7,8 @@ import {
 	NOTES,
 	PHOTOS,
 	REPLIES,
+	STATIONS,
+	STATION_MEMBERS,
 	notesStore,
 	type NotesFiles,
 	type NotesTables
@@ -27,6 +29,7 @@ function fakes(fail?: AppwriteException) {
 		listRows: (p: object) => answer('listRows', p, { total: 1, rows: [row] }),
 		getRow: (p: object) => answer('getRow', p, row),
 		createRow: (p: object) => answer('createRow', p, row),
+		updateRow: (p: object) => answer('updateRow', p, row),
 		deleteRow: (p: object) => answer('deleteRow', p, {})
 	} as unknown as NotesTables;
 	const files = {
@@ -41,6 +44,8 @@ describe('the notes store on TablesDB and Storage', () => {
 		expect(NOTES).toEqual({ databaseId: DATABASE_ID, tableId: TABLES.notes });
 		expect(REPLIES).toEqual({ databaseId: DATABASE_ID, tableId: TABLES.replies });
 		expect(LINKS).toEqual({ databaseId: DATABASE_ID, tableId: TABLES.links });
+		expect(STATIONS).toEqual({ databaseId: DATABASE_ID, tableId: TABLES.stations });
+		expect(STATION_MEMBERS).toEqual({ databaseId: DATABASE_ID, tableId: TABLES.stationMembers });
 		expect(PHOTOS).toEqual({ bucketId: BUCKETS.photos });
 	});
 
@@ -169,6 +174,40 @@ describe('the notes store on TablesDB and Storage', () => {
 				params: { ...PHOTOS, fileId: 'pic-1', name: 'note-x.jpg', permissions: [PUBLIC_READ] }
 			}
 		]);
+	});
+
+	it('reads a station by id, null for a missing one, and all of a station’s member rows', async () => {
+		const { store, calls } = fakes();
+		expect(await store.getStation('st-1')).toEqual(row);
+		expect(await store.membersOf('st-1')).toEqual([row]);
+		expect(calls).toEqual([
+			{ op: 'getRow', params: { ...STATIONS, rowId: 'st-1' } },
+			{
+				op: 'listRows',
+				params: {
+					...STATION_MEMBERS,
+					queries: [Query.equal('stationId', 'st-1'), Query.limit(100)],
+					total: false
+				}
+			}
+		]);
+		expect(await fakes(aw(404, 'row_not_found')).store.getStation('st-1')).toBeNull();
+	});
+
+	it('replaces the reads of a note or a reply, taking one already gone as done', async () => {
+		const { store, calls } = fakes();
+		await store.setReads('notes', 'note-a', [PUBLIC_READ]);
+		await store.setReads('replies', 'r-1', [PUBLIC_READ]);
+		expect(calls).toEqual([
+			{ op: 'updateRow', params: { ...NOTES, rowId: 'note-a', permissions: [PUBLIC_READ] } },
+			{ op: 'updateRow', params: { ...REPLIES, rowId: 'r-1', permissions: [PUBLIC_READ] } }
+		]);
+		await expect(
+			fakes(aw(404, 'row_not_found')).store.setReads('notes', 'note-a', [])
+		).resolves.toBeUndefined();
+		await expect(
+			fakes(aw(500, 'general_server_error')).store.setReads('notes', 'note-a', [])
+		).rejects.toThrow();
 	});
 
 	it('passes any other failure through', async () => {

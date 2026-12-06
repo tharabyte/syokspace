@@ -1,6 +1,8 @@
 // Star labels: DOM elements in one layer, positioned by the engine, styled by the design
 // system's sk-starlabel classes. Each frame the engine offers candidates; the brightest that do
 // not overlap are shown. Elements are pooled and only touched when something changed.
+// Station labels are the same, with sk-starlabel--station, and take taps (star labels let them
+// through to the sky).
 
 const CAPACITY = 512;
 /** most labels on screen at once */
@@ -15,6 +17,9 @@ interface Slot {
 	key: string;
 	name: string;
 	strong: boolean;
+	station: boolean;
+	/** the station under it when pressed: labels are reordered each frame, so a tap keeps it */
+	pressed: string;
 	tx: number;
 	ty: number;
 }
@@ -26,13 +31,18 @@ export class LabelLayer {
 	private readonly ys = new Float32Array(CAPACITY);
 	private readonly scores = new Float32Array(CAPACITY);
 	private readonly strong = new Uint8Array(CAPACITY);
+	private readonly station = new Uint8Array(CAPACITY);
 	/** candidate indices, kept sorted: strong first, then brightest */
 	private readonly order = new Int32Array(CAPACITY);
 	private n = 0;
 	private readonly placed = new Int32Array(MAX_SHOWN);
 	private readonly pool: Slot[] = [];
 
-	constructor(private readonly root: HTMLElement) {}
+	constructor(
+		private readonly root: HTMLElement,
+		/** a station label was tapped */
+		private readonly onPick: (key: string) => void = () => {}
+	) {}
 
 	begin(): void {
 		this.n = 0;
@@ -40,9 +50,17 @@ export class LabelLayer {
 
 	/**
 	 * Offers a label at screen point (x, y). Lower `score` is brighter; only strong labels
-	 * (selected, flying to) or scores under the threshold are kept.
+	 * (selected, flying to) or scores under the threshold are kept. A `station` label takes taps.
 	 */
-	offer(key: string, name: string, x: number, y: number, score: number, strong: boolean): void {
+	offer(
+		key: string,
+		name: string,
+		x: number,
+		y: number,
+		score: number,
+		strong: boolean,
+		station = false
+	): void {
 		if (!strong && !(score < 1.9)) return;
 		if (this.n >= CAPACITY) return;
 		for (let k = 0; k < this.n; k++) if (this.keys[this.order[k]] === key) return;
@@ -53,6 +71,7 @@ export class LabelLayer {
 		this.ys[i] = y;
 		this.scores[i] = score;
 		this.strong[i] = strong ? 1 : 0;
+		this.station[i] = station ? 1 : 0;
 		// insertion into the sorted order
 		let k = i;
 		while (k > 0 && this.before(i, this.order[k - 1])) {
@@ -109,6 +128,21 @@ export class LabelLayer {
 				slot.el.classList.toggle('sk-starlabel--selected', strong);
 				slot.tx = Number.NaN;
 			}
+			const station = this.station[i] === 1;
+			if (slot.station !== station) {
+				slot.station = station;
+				const el = slot.el;
+				el.classList.toggle('sk-starlabel--station', station);
+				// the class lets pointers through to the sky; a station label takes them
+				el.style.pointerEvents = station ? 'auto' : '';
+				if (station) {
+					el.setAttribute('role', 'button');
+					el.tabIndex = 0;
+				} else {
+					el.removeAttribute('role');
+					el.removeAttribute('tabindex');
+				}
+			}
 			const tx = Math.round(this.xs[i]);
 			const ty = Math.round(this.ys[i]);
 			if (tx !== slot.tx || ty !== slot.ty) {
@@ -131,7 +165,34 @@ export class LabelLayer {
 		const text = document.createTextNode('');
 		el.append(dot, text);
 		this.root.appendChild(el);
-		return { el, text, key: '', name: '', strong: false, tx: Number.NaN, ty: Number.NaN };
+		const slot: Slot = {
+			el,
+			text,
+			key: '',
+			name: '',
+			strong: false,
+			station: false,
+			pressed: '',
+			tx: Number.NaN,
+			ty: Number.NaN
+		};
+		const pick = () => {
+			// a keyboard press has no pointerdown: it takes the station shown now
+			const key = slot.pressed || (slot.station ? slot.key : '');
+			slot.pressed = '';
+			if (key) this.onPick(key);
+		};
+		el.addEventListener('pointerdown', () => (slot.pressed = slot.station ? slot.key : ''));
+		el.addEventListener('click', (e) => {
+			e.stopPropagation();
+			pick();
+		});
+		el.addEventListener('keydown', (e) => {
+			if (e.key !== 'Enter' && e.key !== ' ') return;
+			e.preventDefault();
+			pick();
+		});
+		return slot;
 	}
 
 	dispose(): void {

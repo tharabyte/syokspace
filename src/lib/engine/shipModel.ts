@@ -121,39 +121,46 @@ interface Template {
 const templates = new Map<string, Promise<Template>>();
 let loader: GLTFLoader | null = null;
 
+/** The one glTF loader, with the meshopt decoder every bundled model needs. */
+export function gltfLoader(): GLTFLoader {
+	loader ??= new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+	return loader;
+}
+
 function loadTemplate(kind: ShipKind, modelBase: string): Promise<Template> {
 	const url = `${modelBase.replace(/\/+$/, '')}/ships/${kind}.glb`;
 	let p = templates.get(url);
 	if (p) return p;
-	loader ??= new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-	p = loader.loadAsync(url).then((gltf) => {
-		const spec = SHIPS[kind];
-		const m = gltf.scene;
-		m.traverse((o) => {
-			if (!(o instanceof Mesh)) return;
-			const mats = (Array.isArray(o.material) ? o.material : [o.material]) as Material[];
-			for (const mat of mats) {
-				if (!(mat instanceof MeshStandardMaterial)) continue;
-				if (mat.map) mat.map.anisotropy = 8;
-				mat.envMapIntensity = 1;
-				// remember which parts glow (lit panels, engine rings): only those take the livery
-				mat.userData.glows = !!mat.emissiveMap || mat.emissive.getHex() !== 0;
-			}
+	p = gltfLoader()
+		.loadAsync(url)
+		.then((gltf) => {
+			const spec = SHIPS[kind];
+			const m = gltf.scene;
+			m.traverse((o) => {
+				if (!(o instanceof Mesh)) return;
+				const mats = (Array.isArray(o.material) ? o.material : [o.material]) as Material[];
+				for (const mat of mats) {
+					if (!(mat instanceof MeshStandardMaterial)) continue;
+					if (mat.map) mat.map.anisotropy = 8;
+					mat.envMapIntensity = 1;
+					// remember which parts glow (lit panels, engine rings): only those take the livery
+					mat.userData.glows = !!mat.emissiveMap || mat.emissive.getHex() !== 0;
+				}
+			});
+			// turn first, then measure, so width, height and length are the ship's own
+			const turn = new Group();
+			turn.add(m);
+			turn.rotation.y = spec.yaw;
+			turn.updateMatrixWorld(true);
+			const box = new Box3().setFromObject(turn);
+			const size = box.getSize(new Vector3());
+			const scale = spec.length / size.z;
+			turn.scale.setScalar(scale);
+			turn.position.copy(box.getCenter(new Vector3())).multiplyScalar(-scale);
+			const root = new Group();
+			root.add(turn);
+			return { root, size: size.multiplyScalar(scale) };
 		});
-		// turn first, then measure, so width, height and length are the ship's own
-		const turn = new Group();
-		turn.add(m);
-		turn.rotation.y = spec.yaw;
-		turn.updateMatrixWorld(true);
-		const box = new Box3().setFromObject(turn);
-		const size = box.getSize(new Vector3());
-		const scale = spec.length / size.z;
-		turn.scale.setScalar(scale);
-		turn.position.copy(box.getCenter(new Vector3())).multiplyScalar(-scale);
-		const root = new Group();
-		root.add(turn);
-		return { root, size: size.multiplyScalar(scale) };
-	});
 	templates.set(url, p);
 	return p;
 }

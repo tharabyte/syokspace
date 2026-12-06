@@ -1,4 +1,5 @@
 import type { Models } from 'appwrite';
+import type { StationModel, StationRole, StationVisibility } from '../station.ts';
 
 // One row type per table in appwrite/appwrite.config.json (docs/data-model.md).
 // Optional columns are `| null`, as Appwrite returns them. Times are ISO strings.
@@ -37,24 +38,25 @@ export type LinkRow = Models.Row & {
 	authorId: string;
 };
 
-export type StationVisibility = 'public' | 'private';
+export type { StationModel, StationRole, StationVisibility };
 
+/** Its notes are at the place `st:<$id>`; its hue is its founder's at founding. */
 export type StationRow = Models.Row & {
 	name: string;
+	/** The sky place it sits at, never another station. */
 	place: string;
-	model: string;
+	model: StationModel;
 	hue: number;
 	visibility: StationVisibility;
 	founderId: string;
 };
 
-export type StationRole = 'founder' | 'member';
-
+/** Row id fixed by station and person. Invited rows have no joinedAt until accepted. */
 export type StationMemberRow = Models.Row & {
 	stationId: string;
 	userId: string;
 	role: StationRole;
-	joinedAt: string;
+	joinedAt: string | null;
 };
 
 /** The envelope: who, where and when it opens. The words are in LetterBodyRow. */
@@ -66,6 +68,7 @@ export type LetterRow = Models.Row & {
 	openedAt: string | null;
 };
 
+/** Row id is its letter's. Readable by the recipient only once they open the letter. */
 export type LetterBodyRow = Models.Row & {
 	letterId: string;
 	text: string;

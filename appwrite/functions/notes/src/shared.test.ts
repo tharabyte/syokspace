@@ -12,10 +12,11 @@ const read = (path: string) => readFileSync(new URL(path, root), 'utf8');
 const SHARED = sharedFilesOf('notes');
 
 describe('the shared copies in Fn notes', () => {
-	it('covers the note rules, the limits they read and the sky place parser', () => {
+	it('covers the note and station rules, the limits they read and the sky place parser', () => {
 		expect(SHARED.map((f) => f.from)).toEqual([
 			'src/lib/limits.ts',
 			'src/lib/note.ts',
+			'src/lib/station.ts',
 			'src/lib/engine/places.ts'
 		]);
 	});

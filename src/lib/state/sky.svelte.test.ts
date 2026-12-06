@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { Engine, EngineEvents, EngineOptions, PlaceInfo } from '#lib/engine/api.ts';
+import type {
+	Engine,
+	EngineEvents,
+	EngineOptions,
+	PlaceInfo,
+	StationMark
+} from '#lib/engine/api.ts';
 import { PASSED_MAX, SkySession } from './sky.svelte.ts';
 
 const PLACES: Record<string, PlaceInfo> = {
@@ -54,6 +60,7 @@ function fakeEngine(startResult: 'ready' | 'failed' = 'ready') {
 		),
 		showLinks: vi.fn(),
 		showShips: vi.fn(),
+		showStations: vi.fn(),
 		follow: vi.fn(),
 		shipState: vi.fn(() => ({
 			p: [1, 2, 3] as [number, number, number],
@@ -66,6 +73,14 @@ function fakeEngine(startResult: 'ready' | 'failed' = 'ready') {
 }
 
 const options = {} as EngineOptions;
+
+const station: StationMark = {
+	id: '66f1c0ffee',
+	name: 'Harbour',
+	beside: 'star:91262',
+	model: 'rotor-nexus',
+	hue: 200
+};
 
 describe('SkySession', () => {
 	it('shows progress, then welcomes you when the engine is ready', async () => {
@@ -310,6 +325,35 @@ describe('SkySession', () => {
 		resolve(engine);
 		await started;
 		expect(engine.showShips).toHaveBeenCalledWith([expect.objectContaining({ id: 'aina' })]);
+	});
+
+	// Fails if stations are not handed to the sky, or a new list does not replace the last.
+	it('passes stations through to the engine', async () => {
+		const { engine } = fakeEngine();
+		const sky = new SkySession(options, () => Promise.resolve(engine));
+		await sky.start();
+		sky.showStations([station]);
+		expect(engine.showStations).toHaveBeenLastCalledWith([station]);
+		sky.showStations([]);
+		expect(engine.showStations).toHaveBeenLastCalledWith([]);
+	});
+
+	// Fails if the stations given while the sky loads are lost: the list can arrive first.
+	it('keeps stations given before the engine exists, and hands them over when it does', async () => {
+		const { engine } = fakeEngine();
+		let resolve: (e: Engine) => void = () => {};
+		const sky = new SkySession(options, () => new Promise<Engine>((r) => (resolve = r)));
+		const started = sky.start();
+		sky.showStations([station]);
+		resolve(engine);
+		await started;
+		expect(engine.showStations).toHaveBeenCalledWith([station]);
+		// and again for a fresh engine after trying again
+		const second = fakeEngine();
+		const again = new SkySession(options, () => Promise.resolve(second.engine));
+		again.showStations([station]);
+		await again.start();
+		expect(second.engine.showStations).toHaveBeenCalledWith([station]);
 	});
 
 	// Fails if the throttle still shows the old setting after following hands the controls back.

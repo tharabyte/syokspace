@@ -30,15 +30,19 @@ function fakeStore(
 		notes?: StoredRow[];
 		links?: StoredRow[];
 		photos?: StoredFile[];
+		stations?: StoredRow[];
+		members?: StoredRow[];
 		failOn?: string;
 		/** Runs inside a create, before the row is written, as a parallel run would. */
-		race?: { on: 'createNote' | 'createLink'; run: () => void };
+		race?: { on: 'createNote' | 'createLink' | 'createReply'; run: () => void };
 	} = {}
 ) {
 	const notes = new Map((seed.notes ?? []).map((r) => [r.$id, { ...r }]));
 	const replies = new Map<string, StoredRow>();
 	const links = new Map((seed.links ?? []).map((r) => [r.$id, { ...r }]));
 	const photos = new Map((seed.photos ?? []).map((f) => [f.$id, { ...f }]));
+	const stations = new Map((seed.stations ?? []).map((r) => [r.$id, { ...r }]));
+	const members = seed.members ?? [];
 	const writes: Write[] = [];
 	let n = 0;
 	const calls = new Map<string, number>();
@@ -52,11 +56,12 @@ function fakeStore(
 	const raceOn = (op: string) => {
 		if (seed.race?.on === op) seed.race.run();
 	};
-	const row = (id: string, data: object): StoredRow => ({
-		$id: id,
-		$createdAt: NOW.toISOString(),
-		...data
-	});
+	/** The reads each written note or reply has now, by id. */
+	const reads = new Map<string, string[]>();
+	const row = (id: string, data: object, permissions: string[] = []): StoredRow => {
+		reads.set(id, [...permissions]);
+		return { $id: id, $createdAt: NOW.toISOString(), ...data };
+	};
 	const copy = <T>(value: T | undefined) => Promise.resolve(value ? { ...value } : null);
 
 	const store: NotesStore = {
@@ -75,7 +80,7 @@ function fakeStore(
 			fail('createNote');
 			raceOn('createNote');
 			if (notes.has(id)) return Promise.resolve(null);
-			notes.set(id, row(id, data));
+			notes.set(id, row(id, data, permissions));
 			return copy(notes.get(id));
 		},
 		deleteNote: (id) => {
@@ -85,9 +90,10 @@ function fakeStore(
 			return Promise.resolve();
 		},
 		createReply: (data, permissions) => {
+			raceOn('createReply');
 			const id = `reply-${++n}`;
 			writes.push({ op: 'create', table: 'replies', id, data, permissions });
-			const written = row(id, data);
+			const written = row(id, data, permissions);
 			replies.set(id, written);
 			return Promise.resolve({ ...written });
 		},
@@ -103,7 +109,7 @@ function fakeStore(
 			fail('createLink');
 			raceOn('createLink');
 			if (links.has(id)) return Promise.resolve(null);
-			links.set(id, row(id, data));
+			links.set(id, row(id, data, permissions));
 			return copy(links.get(id));
 		},
 		deleteLink: (id) => {
@@ -111,6 +117,14 @@ function fakeStore(
 			links.delete(id);
 			return Promise.resolve();
 		},
+		setReads: (table, id, permissions) => {
+			writes.push({ op: 'reads', table, id, permissions });
+			reads.set(id, [...permissions]);
+			return Promise.resolve();
+		},
+		getStation: (id) => copy(stations.get(id)),
+		membersOf: (stationId) =>
+			Promise.resolve(members.filter((m) => m.stationId === stationId).map((m) => ({ ...m }))),
 		getPhoto: (id) => copy(photos.get(id)),
 		updatePhoto: (id, { name, permissions }) => {
 			writes.push({ op: 'update', table: 'photos', id, data: { name }, permissions });
@@ -119,7 +133,7 @@ function fakeStore(
 			return Promise.resolve();
 		}
 	};
-	return { store, notes, replies, links, photos, writes };
+	return { store, notes, replies, links, photos, writes, reads };
 }
 
 const RIN = 'user-rin';
@@ -311,8 +325,8 @@ describe('Fn notes: leave a note', () => {
 		}
 	);
 
-	it.each(['st:6b14b7ea0017', 'moon:1', '', 'star:-1', 42, null, `star:gl1${'1'.repeat(70)}`])(
-		'refuses the place %j: only sky places take notes in M3',
+	it.each(['st:_x', 'st:', 'moon:1', '', 'star:-1', 42, null, `star:gl1${'1'.repeat(70)}`])(
+		'refuses the place %j: neither a sky place nor a station',
 		async (place) => {
 			const { store, writes } = fakeStore();
 			expect(await call({ ...vega, place }, store)).toEqual({
@@ -347,7 +361,7 @@ describe('Fn notes: leave a note', () => {
 			{ photoId: 'has space' },
 			{ photoId: 7 },
 			{ link: { toNoteId: '_x' } },
-			{ link: { toPlace: 'st:abc' } },
+			{ link: { toPlace: 'st:_abc' } },
 			{ link: { toNoteId: 'note-a', toPlace: 'star:0' } },
 			{ link: {} },
 			{ link: 'note-a' },
@@ -745,7 +759,7 @@ describe('Fn notes: link', () => {
 
 	it('refuses a malformed request, naming the problems', async () => {
 		const { store, writes } = fakeStore(seed());
-		expect(await call({ action: 'link', fromNoteId: '', toPlace: 'st:abc' }, store)).toEqual({
+		expect(await call({ action: 'link', fromNoteId: '', toPlace: 'st:_abc' }, store)).toEqual({
 			status: 400,
 			body: { error: 'invalid', problems: { fromNoteId: 'note', link: 'link' } }
 		});
@@ -840,5 +854,205 @@ describe('Fn notes: link', () => {
 			body: { error: 'too-many' }
 		});
 		expect([...links.keys()].sort()).toEqual([...almost, racer].map((l) => l.$id).sort());
+	});
+});
+
+describe('Fn notes: at a station', () => {
+	const ANA_READ = 'read("user:user-ana")';
+	const RIN_READ = 'read("user:user-rin")';
+	const station = (id: string, visibility: 'public' | 'private', founderId = ANA): StoredRow => ({
+		$id: id,
+		$createdAt: ago(100),
+		name: 'Harbour',
+		place: 'star:91262',
+		model: 'rotor-nexus',
+		hue: 220,
+		visibility,
+		founderId
+	});
+	const member = (stationId: string, userId: string, role: string): StoredRow => ({
+		$id: `m-${stationId}-${userId}`,
+		$createdAt: ago(50),
+		stationId,
+		userId,
+		role,
+		joinedAt: role === 'invited' ? null : ago(50)
+	});
+	/** pub and priv, each founded by ana, rin a member, cai invited. */
+	const seeded = (extra: Parameters<typeof fakeStore>[0] = {}) =>
+		fakeStore({
+			stations: [station('pub', 'public'), station('priv', 'private')],
+			members: ['pub', 'priv'].flatMap((s) => [
+				member(s, ANA, 'founder'),
+				member(s, RIN, 'member'),
+				member(s, 'user-cai', 'invited')
+			]),
+			...extra
+		});
+	const atStation = (stationId: string, extra: object = {}) => ({
+		...vega,
+		place: `st:${stationId}`,
+		placeName: 'Harbour',
+		...extra
+	});
+
+	it('takes a member’s note at a public station, readable by anyone', async () => {
+		const { store, notes, writes } = seeded();
+		const answer = await call(atStation('pub'), store);
+		expect(answer.status).toBe(200);
+		expect(notes.get(DRAFT)).toMatchObject({ place: 'st:pub', authorId: RIN });
+		expect(writes.find((w) => w.table === 'notes')?.permissions).toEqual([PUBLIC_READ]);
+	});
+
+	it('gives a note at a private station a read for each member and the founder, nobody invited', async () => {
+		const { store, writes } = seeded();
+		expect((await call(atStation('priv'), store)).status).toBe(200);
+		const create = writes.find((w) => w.table === 'notes');
+		expect([...(create?.permissions ?? [])].sort()).toEqual([ANA_READ, RIN_READ].sort());
+	});
+
+	it('refuses an invited person and a stranger at either station (403), writing nothing', async () => {
+		for (const who of ['user-cai', 'user-dov'])
+			for (const s of ['pub', 'priv']) {
+				const { store, writes } = seeded();
+				expect(await call(atStation(s), store, { userId: who })).toEqual({
+					status: 403,
+					body: { error: 'not-allowed' }
+				});
+				expect(writes).toEqual([]);
+			}
+	});
+
+	it('answers 404 for a station that is not there', async () => {
+		const { store, writes } = seeded();
+		expect(await call(atStation('gone'), store)).toEqual({
+			status: 404,
+			body: { error: 'not-found' }
+		});
+		expect(writes).toEqual([]);
+	});
+
+	it('gives a photo on a private station’s note the note’s reads, and a retry of the draft reuses it', async () => {
+		const { store, photos } = seeded({ photos: [upload('pic-1', RIN)] });
+		const body = atStation('priv', { photoId: 'pic-1' });
+		const first = await call(body, store, {}, []);
+		expect(first.status).toBe(200);
+		expect([...photos.get('pic-1')!.$permissions].sort()).toEqual([ANA_READ, RIN_READ].sort());
+		// The same draft again, once the note is gone: the photo is taken as made for it.
+		await store.deleteNote(DRAFT);
+		expect((await call(body, store)).status).toBe(200);
+	});
+
+	it('replies at a station only for members; at a private one the reply has the members’ reads', async () => {
+		const { store, replies, writes } = seeded({
+			notes: [note('n-priv', ANA, { place: 'st:priv' }), note('n-pub', ANA, { place: 'st:pub' })]
+		});
+		const ok = await call({ action: 'reply', noteId: 'n-priv', text: 'Here too.' }, store);
+		expect(ok.status).toBe(200);
+		expect([...replies.values()][0].noteId).toBe('n-priv');
+		expect(writes.find((w) => w.table === 'replies')?.permissions?.sort()).toEqual(
+			[ANA_READ, RIN_READ].sort()
+		);
+		for (const noteId of ['n-priv', 'n-pub'])
+			expect(
+				await call({ action: 'reply', noteId, text: 'Hi' }, store, { userId: 'user-cai' })
+			).toEqual({ status: 403, body: { error: 'not-allowed' } });
+	});
+
+	it('never links a private station’s note, from or to, or to a private station’s place', async () => {
+		const { store, writes } = seeded({
+			notes: [
+				note('n-priv', RIN, { place: 'st:priv' }),
+				note('n-sky', RIN),
+				note('n-pub', RIN, { place: 'st:pub' })
+			]
+		});
+		const refused = { status: 400, body: { error: 'invalid', problems: { link: 'link-private' } } };
+		for (const body of [
+			{ action: 'link', fromNoteId: 'n-priv', toPlace: 'star:0' },
+			{ action: 'link', fromNoteId: 'n-sky', toNoteId: 'n-priv' },
+			{ action: 'link', fromNoteId: 'n-sky', toPlace: 'st:priv' },
+			{ action: 'link', fromNoteId: 'n-pub', toNoteId: 'n-priv' },
+			atStation('priv', { link: { toPlace: 'star:0' } }),
+			{ ...vega, link: { toNoteId: 'n-priv' } },
+			{ ...vega, link: { toPlace: 'st:priv' } }
+		])
+			expect(await call(body, store), JSON.stringify(body)).toEqual(refused);
+		expect(writes).toEqual([]);
+	});
+
+	it('links to and from a public station for its members, and refuses others a link to its place', async () => {
+		const { store } = seeded({
+			notes: [note('n-sky', RIN), note('n-pub', RIN, { place: 'st:pub' })]
+		});
+		const toPlace = await call({ action: 'link', fromNoteId: 'n-sky', toPlace: 'st:pub' }, store);
+		expect(toPlace).toMatchObject({ status: 200, body: { link: { toPlace: 'st:pub' } } });
+		expect(toPlace.body.link).toBeDefined();
+		const fromPub = await call({ action: 'link', fromNoteId: 'n-pub', toNoteId: 'n-sky' }, store);
+		expect(fromPub.status).toBe(200);
+
+		const other = seeded({ notes: [note('cai-sky', 'user-cai')] });
+		expect(
+			await call({ action: 'link', fromNoteId: 'cai-sky', toPlace: 'st:pub' }, other.store, {
+				userId: 'user-cai'
+			})
+		).toEqual({ status: 403, body: { error: 'not-allowed' } });
+		expect(await call({ action: 'link', fromNoteId: 'n-sky', toPlace: 'st:gone' }, store)).toEqual({
+			status: 404,
+			body: { error: 'not-found' }
+		});
+	});
+
+	it('refuses a link from a station note once its author is no longer in the station', async () => {
+		const { store } = seeded({ notes: [note('n-pub', 'user-dov', { place: 'st:pub' })] });
+		expect(
+			await call({ action: 'link', fromNoteId: 'n-pub', toPlace: 'star:0' }, store, {
+				userId: 'user-dov'
+			})
+		).toEqual({ status: 403, body: { error: 'not-allowed' } });
+	});
+	/** A private station whose member dov leaves while the run writes: ana founds, rin and dov are in. */
+	function leavingDuring(
+		on: 'createNote' | 'createReply',
+		extra: Parameters<typeof fakeStore>[0] = {}
+	) {
+		const members = [
+			member('priv', ANA, 'founder'),
+			member('priv', RIN, 'member'),
+			member('priv', 'user-dov', 'member')
+		];
+		return fakeStore({
+			stations: [station('priv', 'private')],
+			members,
+			race: { on, run: () => void members.splice(2, 1) },
+			...extra
+		});
+	}
+	const DOV_READ = 'read("user:user-dov")';
+
+	it('a note written at a private station while someone leaves ends without their read', async () => {
+		const { store, reads, photos } = leavingDuring('createNote', {
+			photos: [upload('pic-1', RIN)]
+		});
+		expect((await call(atStation('priv', { photoId: 'pic-1' }), store)).status).toBe(200);
+		expect([...(reads.get(DRAFT) ?? [])].sort()).toEqual([ANA_READ, RIN_READ].sort());
+		expect(photos.get('pic-1')?.$permissions).not.toContain(DOV_READ);
+	});
+
+	it('a reply written at a private station while someone leaves ends without their read', async () => {
+		const { store, reads, replies } = leavingDuring('createReply', {
+			notes: [note('n-priv', ANA, { place: 'st:priv' })]
+		});
+		expect((await call({ action: 'reply', noteId: 'n-priv', text: 'Hi' }, store)).status).toBe(200);
+		const [written] = [...replies.keys()];
+		expect([...(reads.get(written) ?? [])].sort()).toEqual([ANA_READ, RIN_READ].sort());
+	});
+
+	it('a photo made public by a cut run at a sky place takes the private station’s reads when the draft is sent again there', async () => {
+		const { store, photos } = seeded({
+			photos: [{ $id: 'pic-1', name: attachedPhotoName(DRAFT, RIN), $permissions: [PUBLIC_READ] }]
+		});
+		expect((await call(atStation('priv', { photoId: 'pic-1' }), store)).status).toBe(200);
+		expect([...photos.get('pic-1')!.$permissions].sort()).toEqual([ANA_READ, RIN_READ].sort());
 	});
 });

@@ -22,7 +22,11 @@ const BY_STATUS: Record<number, DataErrorCode> = {
 
 /** Function errors that name more than their status does. */
 const BY_ERROR: Record<string, DataErrorCode> = {
-	linked: 'linked'
+	linked: 'linked',
+	'already-in': 'already-in',
+	'founder-stays': 'founder-stays',
+	opened: 'opened',
+	'not-yet': 'not-yet'
 };
 
 type Refusal = { error?: unknown; nextAt?: unknown; problems?: unknown };

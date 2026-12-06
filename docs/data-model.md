@@ -4,7 +4,7 @@ Appwrite database `syokspace`. Schema as code in `appwrite/`. Every table uses
 row security. "Fn" means the row is written by an Appwrite Function with the
 server key; people have no create permission on that table.
 
-Places are keys: `star:<hip>` (a star with no HIP number: `star:<designation>`, its Gliese/CNS name, else HD, else HYG id, e.g. `star:gl406`), `gal:<id>` (`gal:mw` the Milky Way), `gen:s<level>.<cx>.<cy>.<cz>.<i>` or `gen:g<cx>.<cy>.<cz>.<i>` (generated star or galaxy), `st:<stationId>`. One parser: `src/lib/engine/places.ts` for the sky, `src/lib/data/places.ts` adds stations,
+Places are keys: `star:<hip>` (a star with no HIP number: `star:<designation>`, its Gliese/CNS name, else HD, else HYG id, e.g. `star:gl406`), `gal:<id>` (`gal:mw` the Milky Way), `gen:s<level>.<cx>.<cy>.<cz>.<i>` or `gen:g<cx>.<cy>.<cz>.<i>` (generated star or galaxy), `st:<stationId>`. One parser per kind: `src/lib/engine/places.ts` for the sky, `src/lib/station.ts` for station keys, `src/lib/data/places.ts` joins the two,
 up to 64 characters (`PLACE_KEY_MAX` in `src/lib/limits.ts`). Every column ending in `Id`
 holds an Appwrite id (36). Times are datetime columns.
 
@@ -13,23 +13,20 @@ holds an Appwrite id (36). Times are datetime columns.
 | Table | Columns | Written by | Read by |
 |---|---|---|---|
 | `profiles` (row id = user id) | handle (3 to 20, a-z 0-9 _, unique), name (40), hue (0 to 359), ship (32), showPath | Fn `profiles` | any |
-| `notes` (row id made by the app, once per draft) | authorId, place (64), placeName (80), text (280), photoId?, editedAt? | Fn `notes` | any (public place); station members (private station) |
+| `notes` (row id made by the app, once per draft) | authorId, place (64), placeName (80), text (280), photoId?, editedAt? | Fn `notes` | any (sky place, public station); members (private station) |
 | `replies` | noteId, authorId, text (280) | Fn `notes` | same as its note |
 | `links` (row id fixed by what it joins, below) | fromNoteId, toNoteId? or toPlace? (64), authorId | Fn `notes` | same as the from note |
-| `stations` | name (40), place (64), model (32), hue, visibility (public, private), founderId | Fn `stations` | any (public); members (private) |
-| `station_members` | stationId, userId, role (founder, member), joinedAt | Fn `stations` | members of that station |
-| `letters` (envelope) | stationId, fromId, toId, opensAt, openedAt? | Fn `letters` | writer and recipient |
-| `letter_bodies` | letterId, text (1000), photoId? | Fn `letters` | writer; recipient once opened (Fn `letters` on its schedule adds the read) |
+| `stations` (row id made by the app, once per draft) | name (40), place (64), model (32), hue (0 to 359), visibility (public, private), founderId | Fn `stations` | any (public); its members and invited people (private) |
+| `station_members` (row id fixed by station and person) | stationId, userId, role (founder, member, invited), joinedAt? | Fn `stations` | members of that station, and an invited person their own row (public); members and invited people (private) |
+| `letters` (envelope, row id made by the app, once per draft) | stationId, fromId, toId, opensAt, openedAt? | Fn `letters` | writer and recipient |
+| `letter_bodies` (row id = its letter's id) | letterId, text (1000), photoId? | Fn `letters` | writer; the recipient once they open it |
 | `watches` | place (64) | the person | the person |
 | `reports` | targetType (note, reply), targetId, reporterId, reason (280) | Fn `notes` | admins (user label `admin`) |
 
-Station members are rows in `station_members` (up to 30, checked by Fn
-`stations`), not Appwrite Teams: the Free plan allows 100 teams in all. A
-private station's rows (its station row, its member rows and its notes) carry
-`read` for `Role.user(<id>)` of each member; when someone joins or leaves, Fn
-`stations` rewrites those permissions. Letters stay readable by their writer
-and recipient only. Admins are a user label, so
-the schema holds no teams at all.
+Station members are rows in `station_members` (members and invited people
+together up to 30, checked by Fn `stations`), not Appwrite Teams: the Free
+plan allows 100 teams in all. Admins are a user label, so the schema holds no
+teams at all. Who reads what at a station is in "Stations and letters" below.
 
 ## Reading for Find
 
@@ -83,7 +80,8 @@ Checked on develop by `tests/permissions/presences.test.ts`.
 
 ## Functions
 
-The Free plan allows 1 database, 3 buckets and 5 functions. The rule-bound
+The Free plan allows 1 database, 3 buckets and 5 functions (shared, it seems,
+by the organization's projects: see Status). The rule-bound
 writes are grouped into four functions, one per area, leaving one spare.
 Nothing a person writes for themselves carries their own id as a column the
 client sets: a row's owner is its permissions, or the function sets the id
@@ -92,8 +90,8 @@ from the caller.
 | Function | Does | Was |
 |---|---|---|
 | `notes` | leave a note, reply, link two notes or a note and a place, report a note or a reply | post-note, post-reply, post-link, report |
-| `stations` | found a station, join, leave, rewrite member permissions | station |
-| `letters` | send a letter; on a schedule, open letters whose time has come | post-letter, open-letters |
+| `stations` | found a station, invite someone, accept or decline an invitation, leave; keeps each station's reads current | station |
+| `letters` | send a letter, change it or take it back before it opens, open it once its day has come (on demand, no schedule) | post-letter, open-letters |
 | `profiles` | create and change your profile: row id is the caller's id, handle checked (3 to 20, a-z 0-9 _) and unique | (new) |
 
 ## Bucket
@@ -108,7 +106,10 @@ writer does not own or one already attached. An upload made with a session and
 no permissions gets read, update and delete for its uploader alone; Fn `notes`
 reads `delete("user:<caller>")` on the file as "yours". Attaching replaces the
 file's permissions with `read("any")` only, so an attached photo has no delete
-right left and a second attach is refused.
+right left and a second attach is refused. Fn `letters` attaches a photo the
+same way, but gives it `read("user:<writer>")` only, renamed
+`letter-<letterId>-by-<userId>.jpg`; opening the letter adds
+`read("user:<recipient>")`, and taking the letter back deletes the file.
 
 ## Limits (src/lib/limits.ts)
 
@@ -123,8 +124,111 @@ right left and a second attach is refused.
 | Photo size | 10 MB |
 | Photo long side after shrinking | 1600 px |
 | Letter length | 1000 characters |
+| Letters a day | 5 |
+| Letter opens at most | 3650 days ahead |
 | Station members | 30 |
+| Stations one person founds | 3 |
+| Station name | 40 characters |
 | Places one person watches | 100 (checked in the app only: Appwrite cannot count a person's rows; all are read at once) |
+
+## Stations and letters
+
+A station sits at a sky place (a star or a galaxy, generated ones too, never
+another station) and is founded by one person. Its notes are at the place
+`st:<stationId>`. Membership is by invitation only: the founder invites someone
+who has a profile, who then accepts or declines. Nobody joins on their own.
+
+### Who reads what
+
+| Row | Public station | Private station |
+|---|---|---|
+| station | any | each member, the founder and each invited person |
+| member rows | each member and the founder; an invited row also its invitee | each member, the founder and each invited person |
+| notes at `st:<id>`, their replies and links | any | each member and the founder |
+| letters, letter bodies | writer and recipient (a body: the recipient once opened) | the same |
+
+Every right is `read("user:<id>")` on the row, written by Fn `stations` and Fn
+`notes`; nothing grants update or delete to people. Writing on a station's
+board (a note, a reply, a link to or from it) needs a member or the founder:
+an invited person reads the station but writes nothing there until they
+accept. A note at a private station is never linked from or to elsewhere, and
+nothing links to a private station's place, so its words never show outside.
+
+When someone accepts, declines or leaves a private station, Fn `stations`
+rewrites the reads of the station row, every member row, and every note at its
+place with their replies, links and photos, a page of 50 at a time; a row
+already right is left alone. An invitation rewrites the station row and the
+member rows. At a public station only the member rows change. The order makes a run cut short safe to send again: on
+accept the role is set first and the reads after, so a cut leaves a member
+missing some reads; on leave or decline the reads go first and the row is
+deleted after, so a cut leaves the person still in the station. Either way the
+same request sent again finishes the job; a leave or decline sent again after
+the row is gone puts the reads right and answers 404, which the app takes as
+done.
+
+Parallel runs (two people leaving at once, an invite during a leave) each
+work from the list of people they read, so their writes can cross. Every run
+therefore ends by settling: it reads who is in now, rewrites to that, and
+reads again, until the list held still for a whole pass (at most 5). The last
+run to finish leaves every read matching who is in at its end. Fn `notes` does
+the same for the row it writes at a private station: after writing, it reads
+the people again and corrects the row's reads, and its photo's, if someone
+came or went meanwhile.
+
+Letters stay readable by their writer and recipient if either leaves the
+station: Fn `stations` never touches them.
+
+### Station actions (Fn stations, POST JSON with `action`)
+
+| Action | Body | Who | Writes |
+|---|---|---|---|
+| `found` | stationId, name, place, model, visibility | anyone signed in with a profile, under 3 founded | the founder's member row (role founder), then the station row, its hue the founder's |
+| `invite` | stationId, userId | the founder | the invitee's row (role invited, no joinedAt); refused when they have no profile, are in already (409), or members and invited would pass 30 (429) |
+| `accept` | stationId | the invited person | role member and joinedAt, then the reads |
+| `decline` | stationId | the invited person | the reads, then the row is deleted |
+| `leave` | stationId | a member (the founder cannot leave yet, 403) | the reads, then the row is deleted |
+
+The app makes the station id (`newStationId()`) once per draft. A member row's
+id is fixed by its station and person: `m` and the first 35 hex characters of
+the SHA-256 of `<stationId>|<userId>`, so a second invite collides in Appwrite
+itself (the `station_user_unique` index holds the same). Every action sent again
+finishes the job or hands back what is there. After writing, Fn `stations`
+counts again: a station past 3 founded, or a row past 30 in a station (oldest
+first), made by parallel runs, is taken back and refused (429).
+
+Station models are the five bundled in `static/models/stations/`, listed in
+`src/lib/station.ts` (`STATION_MODELS`), which both the app and Fn `stations` read.
+
+### Letter actions (Fn letters, POST JSON with `action`)
+
+| Action | Body | Who | Writes |
+|---|---|---|---|
+| `send` | letterId, stationId, toId, text, opensAt, photoId? | a member or the founder, to another member or the founder of the same station (else 400, problems.toId `not-member`) | the body (read: writer), the photo (read: writer), then the envelope (read: writer and recipient) |
+| `change` | letterId, text | the writer, until it is opened | the body's text |
+| `takeBack` | letterId | the writer, until it is opened | deletes the photo, the body, then the envelope |
+| `open` | letterId | the recipient, once its day has come | adds `read("user:<recipient>")` to the body and photo, then sets openedAt |
+
+`opensAt` is after now and at most 3650 days on: the start of the day the
+writer picked, in the writer's time zone (D-041). Letters a day is 5 per
+writer in a rolling 24 hours (429 with `nextAt`). Opening before the day is
+refused (403 `not-yet`, with `nextAt` the opening time); a change or take back
+after opening is refused (409 `opened`). Opening twice hands back the open
+letter. There is no schedule: a letter opens when its recipient asks.
+
+### Reading
+
+| Read | Query | Index |
+|---|---|---|
+| Stations you may read (`listVisibleStations`) | all, newest first, up to 500 | Appwrite's own |
+| One station's people (`listMembers`) | `equal('stationId', id)` | `station_user_unique` |
+| Your rows, invitations too (`myMemberships`) | `equal('userId', you)` | `by_user` |
+| Letters to you (`lettersFor`) | `equal('toId', you)`, newest first | `by_to` |
+| Letters from you (`lettersFrom`) | `equal('fromId', you)`, newest first | `by_from` |
+| A letter's words (`letterBody`) | the body row, its id the letter's | none: by id |
+
+Live: station and member rows, and letter envelopes and bodies you may read,
+arrive while you fly (`watchStations`, `watchLetters`). A row whose read was
+just taken from you sends no event; read the list again after you leave.
 
 ## Status
 Schema written in `appwrite/appwrite.config.json` and held to this page and
@@ -134,24 +238,36 @@ were pushed to the Appwrite project on 2026-12-06 and match the config; the
 
 Fn `profiles` is written (`appwrite/functions/profiles/`, runtime `node-24`,
 TypeScript run as it is with its types stripped, no build step) and listed in
-the config, but not yet deployed: deploying needs the user's approval
-(`appwrite/README.md`). It runs only for signed-in people (`execute: users`),
+the config, and deployed to develop (`appwrite/README.md`). It runs only for signed-in people (`execute: users`),
 takes the caller from `x-appwrite-user-id`, never the body, and its key may
 only read and write rows. A new profile row gets no row permissions: the
 table's `read("any")` lets anyone read it, and nobody can update or delete it
 except through the function.
 
 Fn `notes` is written (`appwrite/functions/notes/`, the same layout and runtime
-as `profiles`) and listed in the config, but not yet deployed. It runs only for
+as `profiles`) and deployed to develop. It runs only for
 signed-in people, takes the author from `x-appwrite-user-id`, and its key may
-read and write rows and files. In M3 it leaves notes, replies and links on sky
-places only (a `st:` key is refused). Every row it writes carries
-`read("any")` and nothing else, so nobody can change or delete it directly.
+read and write rows and files. It leaves notes, replies and links on sky
+places and, for members, at stations (`st:<id>`). Every row it writes on a sky
+place or a public station carries `read("any")` and nothing else, so nobody
+can change or delete it directly; at a private station it carries
+`read("user:<id>")` for each member and the founder instead.
 Notes a day is a rolling 24 hours; past it the function answers 429 with
 `nextAt`, when the oldest of those notes turns 24 hours old. A link is refused
 when it is already there, or the other note already links back (409), and past
-3 from one note (429). Reports come later. The other two functions come with
-their milestones.
+3 from one note (429); a link with a private station's note at either end, or
+to a private station's place, is refused as invalid (`link-private`). Reports
+come later.
+
+Fn `stations` and Fn `letters` (M6) have the same layout and runtime and are
+listed in the config; both may read and write rows and files (`stations`
+rewrites the reads of photos on a private station's notes) and `stations` has
+60 s to rewrite a large board. Their actions and order of writes are in
+"Stations and letters" above. They are not yet deployed: on 2026-12-06 develop
+refused a third function ("maximum number of functions allowed for the
+selected plan"), though it holds only `profiles` and `notes`. The Free plan's
+counts appear to be shared by the organization's projects. Until a slot is
+free, `tests/permissions` runs their handlers in-process against develop.
 
 ### Writing a note
 

@@ -331,15 +331,17 @@
 					"key": "role",
 					"type": "string",
 					"format": "enum",
-					"elements": ["founder", "member"],
+					"elements": ["founder", "member", "invited"],
 					"required": true,
-					"array": false
+					"array": false,
+					"default": null
 				},
 				{
 					"key": "joinedAt",
 					"type": "datetime",
-					"required": true,
-					"array": false
+					"required": false,
+					"array": false,
+					"default": null
 				}
 			],
 			"indexes": [
@@ -589,6 +591,40 @@
 			"entrypoint": "src/main.ts",
 			"commands": "npm install --omit=dev",
 			"path": "functions/notes",
+			"ignore": ["node_modules", "**/*.test.ts"],
+			"scopes": ["rows.read", "rows.write", "files.read", "files.write"],
+			"vars": []
+		},
+		{
+			"$id": "stations",
+			"name": "stations",
+			"runtime": "node-24",
+			"execute": ["users"],
+			"events": [],
+			"schedule": "",
+			"timeout": 60,
+			"enabled": true,
+			"logging": true,
+			"entrypoint": "src/main.ts",
+			"commands": "npm install --omit=dev",
+			"path": "functions/stations",
+			"ignore": ["node_modules", "**/*.test.ts"],
+			"scopes": ["rows.read", "rows.write", "files.read", "files.write"],
+			"vars": []
+		},
+		{
+			"$id": "letters",
+			"name": "letters",
+			"runtime": "node-24",
+			"execute": ["users"],
+			"events": [],
+			"schedule": "",
+			"timeout": 15,
+			"enabled": true,
+			"logging": true,
+			"entrypoint": "src/main.ts",
+			"commands": "npm install --omit=dev",
+			"path": "functions/letters",
 			"ignore": ["node_modules", "**/*.test.ts"],
 			"scopes": ["rows.read", "rows.write", "files.read", "files.write"],
 			"vars": []

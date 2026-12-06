@@ -67,10 +67,30 @@ describe('TravellerView', () => {
 		await view.load();
 		expect(view.row(view.notes[0], NOW)).toEqual({
 			id: 'a',
+			mark: 'star',
 			title: 'Vega',
 			sub: '“Saw this one from a rooftop.”',
 			end: '2h'
 		});
+	});
+
+	it('words a note at a station by its station and the star it sits beside', async () => {
+		const view = new TravellerView(aina, {
+			listNotesBy: () =>
+				Promise.resolve(
+					page([{ ...note('s', 60), place: 'st:roof', placeName: 'Rooftop watchers' }])
+				)
+		});
+		await view.load();
+		const beside = (id: string) => (id === 'roof' ? 'Vega' : null);
+		expect(view.row(view.notes[0], NOW, beside)).toEqual({
+			id: 's',
+			mark: 'station',
+			title: 'Rooftop watchers',
+			sub: 'Station beside Vega',
+			end: '1h'
+		});
+		expect(view.row(view.notes[0], NOW, () => null).sub).toBe('Station');
 	});
 
 	it('words a list that did not load', async () => {

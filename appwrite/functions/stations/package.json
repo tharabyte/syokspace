@@ -1,0 +1,14 @@
+{
+	"name": "syokspace-fn-stations",
+	"version": "0.0.1",
+	"private": true,
+	"description": "Fn stations: founds a station, invites, accepts, declines and leaves, keeping each station's reads current (docs/data-model.md)",
+	"type": "module",
+	"main": "src/main.ts",
+	"dependencies": {
+		"node-appwrite": "32.5.0"
+	},
+	"engines": {
+		"node": ">=24"
+	}
+}

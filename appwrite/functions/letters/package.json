@@ -1,0 +1,14 @@
+{
+	"name": "syokspace-fn-letters",
+	"version": "0.0.1",
+	"private": true,
+	"description": "Fn letters: sends a letter between two people of a station, changes or takes it back before it opens, and opens it on its day (docs/data-model.md)",
+	"type": "module",
+	"main": "src/main.ts",
+	"dependencies": {
+		"node-appwrite": "32.5.0"
+	},
+	"engines": {
+		"node": ">=24"
+	}
+}

@@ -53,7 +53,7 @@ describe('Fn notes entry', () => {
 		const { result, sent } = run(
 			'POST',
 			{ 'x-appwrite-user-id': 'user-rin' },
-			JSON.stringify({ ...note, place: 'st:abc' })
+			JSON.stringify({ ...note, place: 'moon:1' })
 		);
 		await result;
 		expect(sent).toEqual([

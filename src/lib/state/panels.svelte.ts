@@ -1,16 +1,21 @@
 // One panel at a time over the sky: the search results, the Notes feed, a
-// traveller's page, You, or the notes panels (a place, a note, Write...).
+// traveller's page, You, Letters (a letter you sent, Write a letter), or the
+// notes panels (a place or a station, a note, Write...).
 // Opening one puts the others away. The notes panels keep their own rules:
 // a draft closed this way is kept for its place, and nothing closes them
 // while a note is posting.
 import type { FeedView } from './feed.svelte.ts';
+import type { LetterDraft, SentView } from './letters.svelte.ts';
 import type { TravellerView } from './traveller.svelte.ts';
 
 /** A panel beside the sky that is not one of the notes panels. */
 export type Side =
 	| { kind: 'you' }
 	| { kind: 'feed'; feed: FeedView }
-	| { kind: 'traveller'; traveller: TravellerView };
+	| { kind: 'traveller'; traveller: TravellerView }
+	| { kind: 'letters' }
+	| { kind: 'letter'; view: SentView }
+	| { kind: 'write-letter'; draft: LetterDraft };
 
 /** The parts of the notes session the panels use. */
 export interface PanelsNotes {

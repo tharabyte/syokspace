@@ -58,7 +58,7 @@ export type NewNote = {
 	 * retry of it: Fn notes writes the note under it once.
 	 */
 	noteId: string;
-	/** A sky place key; stations do not take notes yet. */
+	/** A sky place key, or a station's (`st:<id>`) for its founder and members. */
 	place: string;
 	/** The place's name as the sky shows it, kept with the note. */
 	placeName: string;
@@ -391,7 +391,8 @@ export async function postReply(input: NewReply): Promise<ReplyRow> {
 /**
  * Links your note to another note or a place. Throws 'linked' when that link
  * (or one back the other way) is there, 'too-many' past LINKS_PER_NOTE,
- * 'not-allowed' for a note that is not yours, 'not-found', 'invalid'.
+ * 'not-allowed' for a note that is not yours, 'not-found', 'invalid' (with
+ * problems.link 'link-private' when either end is at a private station).
  */
 export async function linkNotes(input: NewLink): Promise<LinkRow> {
 	const { link } = (await runNotes({ action: 'link', ...input })) as { link: LinkRow };

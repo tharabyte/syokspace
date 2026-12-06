@@ -60,7 +60,40 @@ const SAMPLE_ARGS: Record<string, unknown[]> = {
 	repliedOn: ['Mei', 'Vega'],
 	linkedYourNote: ['Daniel'],
 	fromANoteOn: ['Altair'],
-	wroteOn: ['Aina', 'Vega']
+	wroteOn: ['Aina', 'Vega'],
+	stationBeside: ['Vega'],
+	besidePlace: ['Deneb'],
+	invitedYou: ['Siti'],
+	foundBeside: ['Vega'],
+	foundItWillSit: ['Vega'],
+	modelName: ['rotor-nexus'],
+	foundLeft: [2],
+	stationNameTooLong: [41],
+	invitedName: ['Kairi'],
+	peopleIn: ['Rooftop watchers'],
+	onlyItsPeopleRead: ['Rooftop watchers'],
+	leaveTitle: ['Rooftop watchers'],
+	leftStation: ['Rooftop watchers'],
+	stationBesidePlace: ['Rooftop watchers', 'Vega'],
+	aLetterFrom: ['Daniel'],
+	atStationDayCame: ['Rooftop watchers'],
+	atStationOpens: ['Rooftop watchers', '1 Jan 2027'],
+	fromName: ['Siti'],
+	toName: ['Mei'],
+	opensOn: ['1 Jan 2027'],
+	openedOn: ['3 Jan 2027'],
+	sealedDayCame: ['6 Dec 2026'],
+	fromOpens: ['Siti', '1 Jan 2027'],
+	flyTo: ['Rooftop watchers'],
+	sealedOpened: ['6 Sep 2026', 'today'],
+	sealedOpens: ['6 Dec 2026', 'today'],
+	aLetterForYouFrom: ['Siti'],
+	notYet: ['1 Jan 2027'],
+	takeBackBody: ['Mei'],
+	letterTo: ['Mei'],
+	letterTooLong: [1001],
+	lettersADay: ['9:00 AM'],
+	letterLeftFor: ['Mei', 'Rooftop watchers']
 };
 
 function rendered(): (readonly [string, string])[] {
@@ -101,6 +134,30 @@ describe('notes', () => {
 	it('says when the next note can go up, with the limit', () => {
 		expect(messages.notesADay('9:00 AM')).toBe(
 			'You can leave 5 notes a day. The next one can go up at 9:00 AM.'
+		);
+	});
+});
+
+describe('stations and letters', () => {
+	it('says how many stations are left to found, without counting people', () => {
+		expect([messages.foundLeft(3), messages.foundLeft(1), messages.foundLeft(2)]).toEqual([
+			'You can found 3 stations.',
+			'You can found 1 more station.',
+			'You can found 2 more stations.'
+		]);
+		expect(messages.stationFull).not.toMatch(/\d/);
+	});
+
+	it('names each station model', () => {
+		expect(messages.modelName('giant-round-spacestation')).toBe('Round station');
+	});
+
+	it('says when the next letter can go, with the limit', () => {
+		expect(messages.lettersADay('9:00 AM')).toBe(
+			'You can send 5 letters a day. The next one can go at 9:00 AM.'
+		);
+		expect(messages.opensTooFar).toBe(
+			'A letter can open at most 10 years ahead. Pick an earlier day.'
 		);
 	});
 });

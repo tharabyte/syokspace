@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Arrival, NotePage } from '#lib/data/notes.ts';
 import type { LinkRow, NoteRow, ProfileRow, ReplyRow } from '#lib/data/types.ts';
 import { DataError } from '#lib/data/errors.ts';
-import { Updates, type UpdatesDeps } from './updates.svelte.ts';
+import { Updates, type UpdateItem, type UpdatesDeps } from './updates.svelte.ts';
 
 const NOW = Date.parse('2026-12-06T12:00:00.000Z');
 const at = (minutesAgo: number) => new Date(NOW - minutesAgo * 60_000).toISOString();
@@ -105,7 +105,7 @@ describe('Updates', () => {
 	it('opens the note each one is about', async () => {
 		const { updates } = setup();
 		await updates.load();
-		expect(updates.items.map((i) => i.note.$id)).toEqual(['mine', 'aina1', 'theirs']);
+		expect(updates.items.map((i) => i.note?.$id)).toEqual(['mine', 'aina1', 'theirs']);
 	});
 
 	it('reads your newest 100 notes and the places you watch', async () => {
@@ -159,6 +159,41 @@ describe('Updates', () => {
 			const { updates, later } = setup({}, NOW - 60 * 60_000);
 			await updates.load();
 			later(-24 * 60 * 60_000);
+			updates.seen();
+			expect(updates.fresh).toBe(false);
+		});
+
+		it('lights for an invitation or a letter newer than when you last looked', async () => {
+			const d = deps({
+				listNotesBy: vi.fn(() => Promise.resolve(page([]))),
+				repliesToMany: vi.fn(() => Promise.resolve([])),
+				linksToMany: vi.fn(() => Promise.resolve([])),
+				notesAtMany: vi.fn(() => Promise.resolve([]))
+			});
+			const store = memory(NOW - 60 * 60_000);
+			let more: UpdateItem[] = [];
+			const updates = new Updates({
+				deps: d,
+				me: () => 'rin',
+				places: () => [],
+				storage: store,
+				now: () => NOW,
+				more: () => more
+			});
+			await updates.load();
+			expect(updates.fresh).toBe(false);
+			more = [
+				{
+					id: 'invite:roof',
+					kind: 'invite',
+					title: 'Siti invited you to Rooftop watchers',
+					sub: 'Station beside Vega',
+					end: '10m',
+					at: at(10)
+				}
+			];
+			expect(updates.all.map((i) => i.id)).toEqual(['invite:roof']);
+			expect(updates.fresh).toBe(true);
 			updates.seen();
 			expect(updates.fresh).toBe(false);
 		});

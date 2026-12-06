@@ -34,6 +34,9 @@ Look the SDK up (the Appwrite docs tool, Context7); never recall it. Web SDK
 - No Appwrite Teams: the Free plan allows 100 in all. Membership is the
   `station_members` table. At most 5 functions (now `notes`, `stations`,
   `letters`, `profiles`); a new one needs a reason in `docs/decisions.md`.
+  The Free plan's 5 are shared across the whole organization, so a slot may
+  be taken by another project: group functions by area to fit (owner's
+  call, 2026-12-07), never touch another project to make room.
 - A table people write directly (only `watches`) has no column holding the
   writer's id: ownership is the row's permissions.
 - A UI check never stands in for a permission. A test in `tests/permissions`

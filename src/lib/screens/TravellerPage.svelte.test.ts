@@ -3,8 +3,27 @@ import { render } from 'vitest-browser-svelte';
 import TravellerPage from './TravellerPage.svelte';
 
 const rows = [
-	{ id: 'a', title: 'Vega', sub: '“Saw this one from a rooftop in Ipoh.”', end: '2h' },
-	{ id: 'b', title: 'Deneb', sub: '“Third corner of the summer triangle.”', end: '2d' }
+	{
+		id: 'a',
+		mark: 'star' as const,
+		title: 'Vega',
+		sub: '“Saw this one from a rooftop in Ipoh.”',
+		end: '2h'
+	},
+	{
+		id: 'b',
+		mark: 'star' as const,
+		title: 'Deneb',
+		sub: '“Third corner of the summer triangle.”',
+		end: '2d'
+	},
+	{
+		id: 'c',
+		mark: 'station' as const,
+		title: 'Rooftop watchers',
+		sub: 'Station beside Altair',
+		end: '5d'
+	}
 ];
 
 const props = (over: Record<string, unknown> = {}) => ({
@@ -55,10 +74,17 @@ describe('TravellerPage', () => {
 		expect(p.onOpen).toHaveBeenCalledWith('a');
 	});
 
-	it('has no Follow ship or Write a letter yet', async () => {
+	it('has no Follow ship or Write a letter when they are not flying and share no station', async () => {
 		const screen = await render(TravellerPage, props());
 		await expect.element(screen.getByText('Follow ship')).not.toBeInTheDocument();
 		await expect.element(screen.getByText('Write a letter')).not.toBeInTheDocument();
+	});
+
+	it('marks a note at a station with the station mark', async () => {
+		const screen = await render(TravellerPage, props());
+		const row = screen.getByRole('button', { name: /Rooftop watchers/ });
+		expect(row.element().querySelector('.sk-row__mark--station')).not.toBeNull();
+		await expect.element(row.getByText('Station beside Altair')).toBeVisible();
 	});
 
 	it('reads more, says when there are none, and words a failure', async () => {
@@ -95,5 +121,14 @@ describe('TravellerPage', () => {
 		await expect
 			.element(screen.getByRole('button', { name: 'Follow ship' }))
 			.not.toBeInTheDocument();
+	});
+
+	it('offers Write a letter, quietly, when you share a station with them', async () => {
+		const onWriteLetter = vi.fn();
+		const screen = await render(TravellerPage, props({ onWriteLetter, onFollow: vi.fn() }));
+		const write = screen.getByRole('button', { name: 'Write a letter' });
+		await expect.element(write).toHaveClass('sk-btn--ghost');
+		await write.click();
+		expect(onWriteLetter).toHaveBeenCalledOnce();
 	});
 });

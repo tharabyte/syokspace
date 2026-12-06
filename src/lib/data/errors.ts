@@ -2,6 +2,10 @@ import { AppwriteException } from 'appwrite';
 
 // Every failure leaving src/lib/data/ is a DataError with a code the UI can
 // word. The raw Appwrite text stays in `cause` and is never shown to people.
+// 'offline' and 'unknown' are the codes whose outcome nobody can know (no
+// answer, a timeout, a 5xx, a failed function run): the write may or may not
+// have happened, so `outcomeUnknown` is true. Every other code is a definite
+// answer: the request was refused and the server kept nothing of it.
 
 export type DataErrorCode =
 	| 'offline'
@@ -12,15 +16,41 @@ export type DataErrorCode =
 	| 'invalid'
 	/** Someone already has it: a handle. */
 	| 'taken'
+	/** That link is already there, one way or the other. */
+	| 'linked'
+	/** The browser cannot open this photo (heic in Chromium, a broken file). */
+	| 'photo-unreadable'
 	| 'unknown';
+
+export type DataErrorOptions = {
+	cause?: unknown;
+	/** With 'too-many' from notes a day: when the next note is allowed (ISO time). */
+	nextAt?: string;
+	/** With 'invalid' from a function: each field it refused and why, e.g. { text: 'text-empty' }. */
+	problems?: Readonly<Record<string, string>>;
+};
+
+/** Codes that mean no definite answer came back. */
+const OUTCOME_UNKNOWN: ReadonlySet<DataErrorCode> = new Set(['offline', 'unknown']);
 
 export class DataError extends Error {
 	readonly code: DataErrorCode;
+	/**
+	 * True when the write may have happened anyway (offline, timeout, 5xx,
+	 * failed run): keep what it used and send the same request again. False
+	 * for a definite refusal (4xx), after which nothing of it was kept.
+	 */
+	readonly outcomeUnknown: boolean;
+	readonly nextAt?: string;
+	readonly problems?: Readonly<Record<string, string>>;
 
-	constructor(code: DataErrorCode, options?: { cause?: unknown }) {
-		super(`data: ${code}`, options);
+	constructor(code: DataErrorCode, options: DataErrorOptions = {}) {
+		super(`data: ${code}`, { cause: options.cause });
 		this.name = 'DataError';
 		this.code = code;
+		this.outcomeUnknown = OUTCOME_UNKNOWN.has(code);
+		if (options.nextAt !== undefined) this.nextAt = options.nextAt;
+		if (options.problems !== undefined) this.problems = options.problems;
 	}
 }
 

@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { SHARED_FILES } from '../../../../scripts/functions-sync.ts';
+import { sharedFilesOf } from '../../../../scripts/functions-sync.ts';
 
 // Fn `profiles` runs these files as they are on node-24, with no build step.
 // The app's own copies in src/lib/ are the source; `npm run functions:sync`
@@ -9,13 +9,14 @@ import { SHARED_FILES } from '../../../../scripts/functions-sync.ts';
 
 const root = new URL('../../../../', import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, root), 'utf8');
+const SHARED = sharedFilesOf('profiles');
 
 describe('the shared copies in Fn profiles', () => {
 	it('covers the profile rules and the limits they read', () => {
-		expect(SHARED_FILES.map((f) => f.from)).toEqual(['src/lib/limits.ts', 'src/lib/profile.ts']);
+		expect(SHARED.map((f) => f.from)).toEqual(['src/lib/limits.ts', 'src/lib/profile.ts']);
 	});
 
-	it.each(SHARED_FILES)('$to is byte for byte $from (npm run functions:sync)', ({ from, to }) => {
+	it.each(SHARED)('$to is byte for byte $from (npm run functions:sync)', ({ from, to }) => {
 		expect(read(to)).toBe(read(from));
 	});
 

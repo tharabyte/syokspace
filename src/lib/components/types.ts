@@ -12,7 +12,12 @@ export type IconName =
 	| 'check'
 	| 'search'
 	| 'alert'
-	| 'close';
+	| 'close'
+	| 'link'
+	| 'reply'
+	| 'back'
+	| 'image'
+	| 'place';
 
 /** What the ship is doing, as the FlightPad words it. */
 export type FlightMode = 'cruising' | 'still' | 'autopilot';

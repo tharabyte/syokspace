@@ -5,6 +5,12 @@
 export const NOTE_MAX_CHARS = 280;
 /** Notes one person can leave in a day (replies do not count). */
 export const NOTES_PER_DAY = 5;
+/** Links one note can make, to other notes or to places. */
+export const LINKS_PER_NOTE = 3;
+/** Characters in a place key (`star:91262`, `st:<id>`): the size of every place column. */
+export const PLACE_KEY_MAX = 64;
+/** Characters in the place name a note carries, as the sky named it. */
+export const PLACE_NAME_MAX_CHARS = 80;
 /** Photos on one note or one letter. Replies carry none. */
 export const PHOTOS_PER_NOTE = 1;
 /** Largest photo a person can pick, in bytes (10 MB). */

@@ -25,7 +25,33 @@ const SAMPLE_ARGS: Record<string, unknown[]> = {
 	handleTooShort: [2],
 	handleTooLong: [21],
 	handleReserved: ['admin'],
-	handleTaken: ['rin']
+	handleTaken: ['rin'],
+	megabytes: [2_200_000],
+	starIn: ['Lyra'],
+	notesCount: [12],
+	handleOf: ['aina'],
+	onPlace: ['Deneb'],
+	timeAgo: [2, 'h'],
+	photoBy: ['Mei'],
+	replyCount: [3],
+	linksTo: ['Altair'],
+	theirNote: ['Aina'],
+	theirNoteOn: ['Aina', 'Vega'],
+	yourNoteOn: ['Polaris'],
+	yourNoteOnInline: ['Polaris'],
+	quoted: ['Always exactly where you left it.'],
+	aNoteOn: ['Vega'],
+	noteOn: ['Vega'],
+	replyTo: ['Aina'],
+	replyTooLong: [281],
+	onPlaceTitle: ['Vega'],
+	charactersOver: [4],
+	everyoneCanRead: ['Vega'],
+	notesADay: ['9:00 AM'],
+	noteLeftOn: ['Vega'],
+	linkTo: ["Aina's note"],
+	nothingFound: ['pol'],
+	nextNoteLinksTo: ["Aina's note on Vega"]
 };
 
 function rendered(): (readonly [string, string])[] {
@@ -49,6 +75,23 @@ describe('words people read', () => {
 	it('words a photo that is too big with its size and the limit', () => {
 		expect(messages.photoTooBig(14_900_000)).toBe(
 			'That photo is 14.2 MB. Photos can be up to 10 MB.'
+		);
+	});
+});
+
+describe('notes', () => {
+	it('gives a photo size to one decimal, never 0 MB', () => {
+		expect([messages.megabytes(2_200_000), messages.megabytes(70)]).toEqual(['2.1 MB', '0.1 MB']);
+	});
+
+	it('counts notes and replies in words, one and many', () => {
+		expect([messages.notesCount(1), messages.notesCount(12)]).toEqual(['1 note', '12 notes']);
+		expect([messages.replyCount(1), messages.replyCount(3)]).toEqual(['1 reply', '3 replies']);
+	});
+
+	it('says when the next note can go up, with the limit', () => {
+		expect(messages.notesADay('9:00 AM')).toBe(
+			'You can leave 5 notes a day. The next one can go up at 9:00 AM.'
 		);
 	});
 });

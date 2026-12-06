@@ -14,6 +14,8 @@ export interface Palette {
 	ink: Color;
 	/** the dark side of the ship's fill light */
 	shade: Color;
+	/** links between notes and places: the dotted lines in the sky */
+	link: Color;
 }
 
 const TOKENS: Record<keyof Palette, [token: string, fallback: string]> = {
@@ -21,7 +23,8 @@ const TOKENS: Record<keyof Palette, [token: string, fallback: string]> = {
 	gold: ['--gold', '#f3c97a'],
 	ice: ['--ice', '#8fe3ff'],
 	ink: ['--ink', '#e9ecf5'],
-	shade: ['--sky-200', '#0c1020']
+	shade: ['--sky-200', '#0c1020'],
+	link: ['--link', '#6fcdee']
 };
 
 const HEX = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;

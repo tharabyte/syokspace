@@ -18,7 +18,7 @@ import { formatPlace, MILKY_WAY_KEY, parsePlace, SUN_KEY, type PlaceKey } from '
 import { hash } from './rng.ts';
 import type { Candidate, Somewhere } from './somewhere.ts';
 
-export interface PlaceInfo {
+export interface ResolvedPlace {
 	key: PlaceKey;
 	kind: 'star' | 'galaxy';
 	name: string;
@@ -150,7 +150,7 @@ export class Universe {
 		return hip === 0 ? this.stars.sol : this.stars.indexOfHip(hip);
 	}
 
-	private realStarInfo(key: PlaceKey, i: number): PlaceInfo {
+	private realStarInfo(key: PlaceKey, i: number): ResolvedPlace {
 		const f = this.stars.f32;
 		return {
 			key,
@@ -170,7 +170,7 @@ export class Universe {
 	}
 
 	/** Everything the engine needs to know about a place, or null if the key names nothing. */
-	resolve(key: PlaceKey): PlaceInfo | null {
+	resolve(key: PlaceKey): ResolvedPlace | null {
 		const p = parsePlace(key);
 		if (!p) return null;
 		switch (p.kind) {
@@ -248,7 +248,7 @@ export class Universe {
 	}
 
 	/** How close the autopilot stops: far enough to see the thing whole. */
-	arriveDistance(info: PlaceInfo): number {
+	arriveDistance(info: ResolvedPlace): number {
 		if (info.kind === 'galaxy') return Math.max(800, info.diameter / 2) * 2.6;
 		const lum = Math.pow(10, (4.83 - info.absMag) / 2.5);
 		return MathUtils.clamp(0.0035 * Math.pow(Math.max(lum, 0.01), 0.25), 0.0012, 0.08);

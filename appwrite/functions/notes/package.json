@@ -1,0 +1,14 @@
+{
+	"name": "syokspace-fn-notes",
+	"version": "0.0.1",
+	"private": true,
+	"description": "Fn notes: leaves a note, a reply or a link, with the rules people cannot skip (docs/data-model.md)",
+	"type": "module",
+	"main": "src/main.ts",
+	"dependencies": {
+		"node-appwrite": "32.5.0"
+	},
+	"engines": {
+		"node": ">=24"
+	}
+}

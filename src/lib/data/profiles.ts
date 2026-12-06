@@ -1,5 +1,6 @@
 import { ExecutionMethod } from 'appwrite';
 import type { ProfileInput } from '#lib/profile.ts';
+import { rowsByIds } from './byIds.ts';
 import { functions, tablesDB } from './client.ts';
 import { toDataError } from './errors.ts';
 import { readExecution } from './execution.ts';
@@ -22,6 +23,19 @@ export async function getProfile(userId: string): Promise<ProfileRow | null> {
 		const error = toDataError(e);
 		if (error.code === 'not-found') return null;
 		throw error;
+	}
+}
+
+/**
+ * The profiles of these people, by user id, for the names and colours next to
+ * notes. Someone with no profile yet is simply missing from the map.
+ */
+export async function getProfiles(userIds: readonly string[]): Promise<Map<string, ProfileRow>> {
+	try {
+		const rows = await rowsByIds<ProfileRow>(TABLES.profiles, userIds);
+		return new Map(rows.map((row) => [row.$id, row]));
+	} catch (e) {
+		throw toDataError(e);
 	}
 }
 

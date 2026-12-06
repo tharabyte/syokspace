@@ -6,7 +6,8 @@ import {
 	NAME_MAX_CHARS,
 	NOTE_MAX_CHARS,
 	PHOTO_EXTENSIONS,
-	PHOTO_MAX_BYTES
+	PHOTO_MAX_BYTES,
+	PLACE_NAME_MAX_CHARS
 } from '../limits.ts';
 import { BUCKETS, DATABASE_ID, FUNCTIONS, TABLES } from './ids.ts';
 import { PLACE_KEY_MAX } from './places.ts';
@@ -57,6 +58,7 @@ type AppwriteFunction = {
 	entrypoint: string;
 	commands: string;
 	path: string;
+	ignore: string[];
 	scopes: string[];
 };
 type Config = {
@@ -237,6 +239,10 @@ describe('appwrite.config.json against src/lib/limits.ts', () => {
 				expect(c.size, `${t.$id}.${c.key}`).toBe(PLACE_KEY_MAX);
 	});
 
+	it('a note holds a place name of PLACE_NAME_MAX_CHARS', () => {
+		expect(column(TABLES.notes, 'placeName').size).toBe(PLACE_NAME_MAX_CHARS);
+	});
+
 	it('profile name and handle sizes are the limits', () => {
 		expect(column(TABLES.profiles, 'name').size).toBe(NAME_MAX_CHARS);
 		expect(column(TABLES.profiles, 'handle').size).toBe(HANDLE_MAX_CHARS);
@@ -337,6 +343,24 @@ describe('functions', () => {
 		const dir = new URL(`../../../appwrite/${f.path}/`, import.meta.url);
 		expect(existsSync(new URL(f.entrypoint, dir)), `${f.path}/${f.entrypoint}`).toBe(true);
 		expect(existsSync(new URL('package.json', dir)), `${f.path}/package.json`).toBe(true);
+	});
+
+	it.each(functions)(
+		'$$id installs only what it runs and never uploads its tests or node_modules',
+		(f) => {
+			expect(f.commands).toBe('npm install --omit=dev');
+			expect(f.ignore).toEqual(['node_modules', '**/*.test.ts']);
+		}
+	);
+
+	it('notes runs its TypeScript on node-24, short and logged, reading and writing rows and photos only', () => {
+		const f = fn(FUNCTIONS.notes);
+		expect(f.runtime).toBe('node-24');
+		expect(f.entrypoint).toBe('src/main.ts');
+		expect(f.path).toBe('functions/notes');
+		expect(f.logging).toBe(true);
+		expect(f.timeout).toBeLessThanOrEqual(15);
+		expect(sorted(f.scopes)).toEqual(['files.read', 'files.write', 'rows.read', 'rows.write']);
 	});
 
 	it('profiles runs its TypeScript on node-24, short and logged, with only row access', () => {

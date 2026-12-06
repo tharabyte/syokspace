@@ -38,6 +38,23 @@ generator makes the same sky for everyone. The engine emits events (arrived,
 selected, speed, where) and takes commands (fly to, stop, follow, select).
 Screens read engine events into runes state; nothing in the engine reads Svelte.
 
+The screens also ask the sky about places, through `SkySession`
+(`state/sky.svelte.ts`), which answers safely before the sky has loaded:
+- `describe(key)` gives a place's name as labels show it, its kind (real or
+  generated star or galaxy), constellation and distance from the Sun.
+- `findPlaces(query)` searches named real stars and galaxies, ignoring case and
+  accents: names that start with the query first, then names that contain it,
+  brighter (as seen from the Sun) first within each.
+- `showLinks(lines)` draws dotted lines between places in the `--link` colour.
+  The engine works each line out on the CPU every frame, in double precision
+  relative to the camera, cut where it passes behind you and at the screen
+  edge, and lays dots evenly on screen counted from an end, so they stay put
+  as you fly and hold at any distance. The GPU only draws the dots
+  (`engine/links.ts`).
+
+The session also keeps the selected place, the place you are beside and the
+places passed this visit (newest first, at most 20).
+
 ## Live updates
 Realtime subscriptions on notes, replies and letters for the places and
 stations on screen. A subscription is opened by `data/` and closed when its

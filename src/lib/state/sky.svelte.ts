@@ -1,9 +1,12 @@
 // The one sky session: owns the engine and keeps what the screens show in runes state.
 // The engine is plain TypeScript; only reports cross into reactivity, never three.js objects.
-import type { Engine, EngineOptions } from '#lib/engine/api.ts';
+import type { Engine, EngineOptions, PlaceInfo } from '#lib/engine/api.ts';
 import { hudFlight, hudWhere, type FlightReport, type WhereReport } from './hud.ts';
 
 export type Phase = 'loading' | 'failed' | 'welcome' | 'flying';
+
+/** Most places kept in `passed`. */
+export const PASSED_MAX = 20;
 
 /** Builds the engine. Loaded on demand, in the browser, so three.js stays out of the server render. */
 export type LoadEngine = (options: EngineOptions) => Promise<Engine>;
@@ -17,12 +20,18 @@ export class SkySession {
 	progress = $state(0);
 	throttle = $state(0);
 	toast = $state<{ text: string } | undefined>();
+	/** the place picked in the sky or by select(); null when nothing is */
+	selected = $state<{ key: string; name: string } | null>(null);
+	/** places passed this visit, newest first, each once, at most PASSED_MAX */
+	passed = $state<string[]>([]);
 	#where = $state<WhereReport>({ near: null, nearKey: null, lyFromSun: 0, region: '' });
 	#flight = $state<FlightReport>({ mode: 'still', speedLyPerSec: 0, target: null });
 
 	where = $derived(hudWhere(this.#where));
 	flight = $derived(hudFlight(this.#flight, this.throttle));
 	autopilot = $derived(this.#flight.mode === 'autopilot');
+	/** the key of the place you are beside, if any */
+	nearKey = $derived(this.#where.nearKey);
 
 	#engine: Engine | null = null;
 	#off: (() => void)[] = [];
@@ -48,8 +57,15 @@ export class SkySession {
 			}),
 			engine.on('ready', () => (this.phase = 'welcome')),
 			engine.on('failed', () => (this.phase = 'failed')),
-			engine.on('where', (e) => (this.#where = e)),
-			engine.on('flight', (e) => (this.#flight = e))
+			engine.on('where', (e) => {
+				if (e.nearKey && e.nearKey !== this.#where.nearKey) this.#pass(e.nearKey);
+				this.#where = e;
+			}),
+			engine.on('flight', (e) => (this.#flight = e)),
+			engine.on('select', (e) => {
+				this.selected = e.key ? { key: e.key, name: e.name ?? this.#name(e.key) } : null;
+			}),
+			engine.on('arrive', (e) => this.#pass(e.key))
 		];
 		await engine.start();
 	}
@@ -80,6 +96,38 @@ export class SkySession {
 		this.#engine?.resize();
 	}
 
+	/** Selects a place in the sky (null clears). The engine does not report this back, so it is kept here. */
+	select(key: string | null): void {
+		this.#engine?.select(key);
+		const info = key ? this.describe(key) : null;
+		this.selected = info ? { key: info.key, name: info.name } : null;
+	}
+
+	flyTo(key: string): void {
+		this.#engine?.flyTo(key);
+	}
+
+	describe(key: string): PlaceInfo | null {
+		return this.#engine?.describe(key) ?? null;
+	}
+
+	findPlaces(query: string, limit?: number): PlaceInfo[] {
+		return this.#engine?.findPlaces(query, limit) ?? [];
+	}
+
+	showLinks(lines: { from: string; to: string }[]): void {
+		this.#engine?.showLinks(lines);
+	}
+
+	#name(key: string): string {
+		return this.describe(key)?.name ?? key;
+	}
+
+	#pass(key: string): void {
+		if (this.passed[0] === key) return;
+		this.passed = [key, ...this.passed.filter((k) => k !== key)].slice(0, PASSED_MAX);
+	}
+
 	dispose(): void {
 		for (const off of this.#off) off();
 		this.#off = [];
@@ -87,5 +135,7 @@ export class SkySession {
 		this.#engine = null;
 		this.#where = { near: null, nearKey: null, lyFromSun: 0, region: '' };
 		this.#flight = { mode: 'still', speedLyPerSec: 0, target: null };
+		this.selected = null;
+		this.passed = [];
 	}
 }

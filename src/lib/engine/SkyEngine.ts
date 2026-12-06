@@ -34,7 +34,14 @@ import {
 	ToneMappingEffect,
 	ToneMappingMode
 } from 'postprocessing';
-import type { Engine, EngineEvents, EngineOptions, FlightMode } from './api.ts';
+import type {
+	Engine,
+	EngineEvents,
+	EngineOptions,
+	FlightMode,
+	LinkLine,
+	PlaceInfo
+} from './api.ts';
 import { bvToTemp, tempToRgb, writeTint, type Rgb } from './color.ts';
 import {
 	apparentMagnitude,
@@ -45,6 +52,7 @@ import {
 } from './coords.ts';
 import { joinUrl, loadGalaxies, loadStars, starName } from './data.ts';
 import { Emitter } from './events.ts';
+import { describePlace, PlaceFinder } from './find.ts';
 import { Flight } from './flight.ts';
 import { buildCloud, galaxyKind, type Galaxy } from './galaxy.ts';
 import {
@@ -58,6 +66,7 @@ import {
 } from './generator.ts';
 import { Input } from './input.ts';
 import { LabelLayer } from './labels.ts';
+import { LinkLayer } from './links.ts';
 import { names } from './names.ts';
 import { readPalette } from './palette.ts';
 import { MILKY_WAY_KEY, type PlaceKey } from './places.ts';
@@ -76,7 +85,7 @@ import { GUEST_SHIP } from './shipModel.ts';
 import { pickSomewhere, type Somewhere } from './somewhere.ts';
 import { CellStream } from './stream.ts';
 import { lyFromPc } from './units.ts';
-import { CATALOGUE_CODE, Universe, type GalaxyHere, type PlaceInfo } from './universe.ts';
+import { CATALOGUE_CODE, Universe, type GalaxyHere, type ResolvedPlace } from './universe.ts';
 
 /** Stars are drawn by how bright they look; this sets how faint a star still shows. */
 const EXPOSURE = 6.9;
@@ -156,6 +165,10 @@ export class SkyEngine implements Engine {
 	private readonly flight = new Flight();
 	private input: Input | null = null;
 	private labels: LabelLayer | null = null;
+	private links: LinkLayer | null = null;
+	/** the lines last asked for, kept so lines asked for before the sky loaded are drawn once it has */
+	private linkLines: LinkLine[] = [];
+	private finder: PlaceFinder | null = null;
 	private resizer: ResizeObserver | null = null;
 
 	// shared uniforms
@@ -185,8 +198,8 @@ export class SkyEngine implements Engine {
 	private labelGalaxies: { key: PlaceKey; name: string; i: number; famous: boolean }[] = [];
 	private somewherePool: Somewhere = { stars: [], galaxies: [] };
 
-	private selected: PlaceInfo | null = null;
-	private target: PlaceInfo | null = null;
+	private selected: ResolvedPlace | null = null;
+	private target: ResolvedPlace | null = null;
 	private readonly nearest: Nearest = {
 		key: null,
 		name: '',
@@ -344,6 +357,23 @@ export class SkyEngine implements Engine {
 		return this.universe?.name(key) ?? null;
 	}
 
+	describe(key: PlaceKey): PlaceInfo | null {
+		return this.universe ? describePlace(this.universe, key) : null;
+	}
+
+	findPlaces(query: string, limit?: number): PlaceInfo[] {
+		if (!this.universe) return [];
+		this.finder ??= new PlaceFinder(this.universe);
+		return this.finder.find(query, limit);
+	}
+
+	showLinks(lines: { from: PlaceKey; to: PlaceKey }[]): void {
+		this.linkLines = lines.map(({ from, to }) => ({ from, to }));
+		this.links?.set(this.linkLines, this.placePosition);
+	}
+
+	private readonly placePosition = (key: PlaceKey) => this.universe?.resolve(key)?.pos ?? null;
+
 	resize(): void {
 		const r = this.renderer;
 		if (!r || !this.composer || !this.ship) return;
@@ -367,6 +397,9 @@ export class SkyEngine implements Engine {
 		this.resizer?.disconnect();
 		this.input?.dispose();
 		this.labels?.dispose();
+		this.links?.dispose();
+		this.links = null;
+		this.linkLines = [];
 		this.starStream?.clear();
 		this.galaxyStream?.clear();
 		for (let j = 0; j < this.cloudList.length; j++) this.dropCloud(this.cloudList[j]);
@@ -529,6 +562,10 @@ export class SkyEngine implements Engine {
 		for (const [i, name] of u.cat.names)
 			this.labelGalaxies.push({ key: `gal:${i}`, name, i, famous: !CATALOGUE_CODE.test(name) });
 		this.somewherePool = u.somewhere();
+
+		this.links = new LinkLayer(palette.link, this.pixelRatio);
+		this.scene.add(this.links.points);
+		this.links.set(this.linkLines, this.placePosition);
 
 		this.composer = new EffectComposer(r, {
 			frameBufferType: HalfFloatType,
@@ -752,6 +789,11 @@ export class SkyEngine implements Engine {
 		const fromMw = p.distanceTo(u.milkyWay.center);
 		this.galaxyLimit.value = 4.5 + 7.5 * MathUtils.smoothstep(fromMw, 16000, 90000);
 		if (this.realStars) this.realStars.visible = fromSun < 80000;
+
+		if (this.links?.lineCount) {
+			this.vp.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
+			this.links.update(this.vp.elements, p, this.size.w, this.size.h);
+		}
 
 		if (this.shipPass) this.shipPass.enabled = ship.ready;
 		composer.render(dt);

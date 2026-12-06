@@ -18,6 +18,16 @@ function codeOf(fn: () => unknown): string {
 	throw new Error('expected a DataError');
 }
 
+function errorOf(fn: () => unknown): DataError {
+	try {
+		fn();
+	} catch (e) {
+		if (e instanceof DataError) return e;
+		throw e;
+	}
+	throw new Error('expected a DataError');
+}
+
 describe('readExecution', () => {
 	it('hands back the body of a 200 answer', () => {
 		expect(readExecution(run(200, { profile: { handle: 'rin' } }))).toEqual({
@@ -34,9 +44,47 @@ describe('readExecution', () => {
 		expect(codeOf(() => readExecution(run(429, { error: 'too-many' })))).toBe('too-many');
 	});
 
+	it('words a link that is already there as linked, and a taken handle still as taken', () => {
+		expect(codeOf(() => readExecution(run(409, { error: 'linked' })))).toBe('linked');
+		expect(codeOf(() => readExecution(run(409, { error: 'handle-taken' })))).toBe('taken');
+	});
+
+	it('carries when the next note is allowed on too-many', () => {
+		const e = errorOf(() =>
+			readExecution(run(429, { error: 'too-many', nextAt: '2026-12-07T09:00:00.000Z' }))
+		);
+		expect(e.code).toBe('too-many');
+		expect(e.nextAt).toBe('2026-12-07T09:00:00.000Z');
+		expect(errorOf(() => readExecution(run(429, { error: 'too-many' }))).nextAt).toBeUndefined();
+	});
+
+	it('carries the problems of an invalid request, and nothing else from the body', () => {
+		const e = errorOf(() =>
+			readExecution(
+				run(400, { error: 'invalid', problems: { text: 'text-empty' }, detail: 'raw server text' })
+			)
+		);
+		expect(e.code).toBe('invalid');
+		expect(e.problems).toEqual({ text: 'text-empty' });
+		expect(e.message).not.toContain('raw server text');
+	});
+
+	it('reads a refusal whose body is not JSON by its status alone', () => {
+		expect(codeOf(() => readExecution(run(404, 'Not Found')))).toBe('not-found');
+		expect(codeOf(() => readExecution(run(409, '')))).toBe('taken');
+		expect(codeOf(() => readExecution(run(400, { error: 'constructor' })))).toBe('invalid');
+	});
+
 	it('treats a failed run, a 500 or a body that is not JSON as unknown', () => {
 		expect(codeOf(() => readExecution(run(0, '', 'failed')))).toBe('unknown');
 		expect(codeOf(() => readExecution(run(500, { error: 'boom' })))).toBe('unknown');
 		expect(codeOf(() => readExecution(run(200, '<html>')))).toBe('unknown');
+	});
+
+	it('says whether the run’s outcome is known: a refusal is, a failed run or a 500 is not', () => {
+		expect(errorOf(() => readExecution(run(0, '', 'failed'))).outcomeUnknown).toBe(true);
+		expect(errorOf(() => readExecution(run(500, { error: 'unknown' }))).outcomeUnknown).toBe(true);
+		for (const status of [400, 401, 403, 404, 409, 429])
+			expect(errorOf(() => readExecution(run(status, {}))).outcomeUnknown).toBe(false);
 	});
 });

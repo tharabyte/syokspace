@@ -6,6 +6,7 @@ The syokspace schema as code, in the Appwrite CLI config format.
 |---|---|
 | `appwrite.config.json` | project `6b14b7ea001781a2325a` (Singapore), database `syokspace`, its tables (columns, indexes, row security, table permissions), the `photos` bucket and the functions |
 | `functions/profiles/` | Fn `profiles`: `src/main.ts` (the runtime entry), `src/handler.ts` (the rules, tested without Appwrite), `src/store.ts` (TablesDB), `src/shared/` (copies of `src/lib/limits.ts` and `src/lib/profile.ts`) |
+| `functions/notes/` | Fn `notes`: the same layout; `src/store.ts` reaches TablesDB and Storage, `src/shared/` holds copies of `src/lib/limits.ts`, `src/lib/note.ts` and `src/lib/engine/places.ts` |
 
 `docs/data-model.md` says what each table is for, who writes it and who reads
 it. `src/lib/data/schema.test.ts` holds this config to that page and to
@@ -24,6 +25,9 @@ function executable only by `users`). Change the three together.
   no create; the function sets each row's read, update and delete.
 - The `photos` bucket lets signed-in people upload (`create("users")`); file
   security is on, so each file's read is set by the function that attaches it.
+  An upload made with a session and no permissions gets read, update and
+  delete for its uploader; Fn `notes` takes that delete right as ownership and
+  replaces it with `read("any")` when it attaches the photo.
 
 ## Functions
 
@@ -35,6 +39,7 @@ app files it needs are copies in its `src/shared/`.
 | Function | Runs for | Key scopes | Status |
 |---|---|---|---|
 | `profiles` | `users` | `rows.read`, `rows.write` | written, not yet deployed |
+| `notes` | `users` | `rows.read`, `rows.write`, `files.read`, `files.write` | written, not yet deployed |
 
 ## Pushing
 
@@ -52,10 +57,10 @@ npx appwrite-cli@latest push buckets --all
 Pushing a config with a column removed can delete that column and its data.
 Run `appwrite pull tables` into a scratch folder first and compare.
 
-### Deploying Fn profiles
+### Deploying Fn profiles and Fn notes
 
 Copy the shared files first (the tests fail while a copy is stale), then push
-the one function. Appwrite installs its production dependencies
+each function. Appwrite installs its production dependencies
 (`npm install --omit=dev`) and runs `src/main.ts`.
 
 ```sh
@@ -63,15 +68,24 @@ npm run functions:sync
 npx vitest run --project server
 cd appwrite
 npx appwrite-cli@latest push functions --function-id profiles
+npx appwrite-cli@latest push functions --function-id notes
 ```
+
+Fn notes needs no table or index change: its queries (notes by place or by
+author, newest first, and links by note or place) use the indexes already
+pushed. It writes a note under the id the app sends and each link under an id
+fixed by what it joins, so retries and duplicates collide in Appwrite itself;
+the write order is in `docs/data-model.md`. Redeploy it after any change to
+its folder, `src/lib/limits.ts`, `src/lib/note.ts` or
+`src/lib/engine/places.ts`.
 
 ## Permission tests
 
 `tests/permissions/` checks the rules in `docs/data-model.md` against the
 develop project as throwaway users (the Free plan allows one database, so
-there is no separate test one). Deploy Fn `profiles` first, then, with a
-develop-project key (`users.read`, `users.write`, `rows.read`, `rows.write`)
-in `APPWRITE_API_KEY`:
+there is no separate test one). Deploy Fn `profiles` and Fn `notes` first,
+then, with a develop-project key (`users.read`, `users.write`, `rows.read`,
+`rows.write`, `files.read`, `files.write`) in `APPWRITE_API_KEY`:
 
 ```sh
 npm run test:permissions

@@ -1,6 +1,23 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { Engine, EngineEvents, EngineOptions } from '#lib/engine/api.ts';
-import { SkySession } from './sky.svelte.ts';
+import type { Engine, EngineEvents, EngineOptions, PlaceInfo } from '#lib/engine/api.ts';
+import { PASSED_MAX, SkySession } from './sky.svelte.ts';
+
+const PLACES: Record<string, PlaceInfo> = {
+	'star:91262': {
+		key: 'star:91262',
+		name: 'Vega',
+		kind: 'star',
+		constellation: 'Lyra',
+		lyFromSun: 25
+	},
+	'star:97649': {
+		key: 'star:97649',
+		name: 'Altair',
+		kind: 'star',
+		constellation: 'Aquila',
+		lyFromSun: 16.7
+	}
+};
 
 type Handlers = { [K in keyof EngineEvents]?: ((e: EngineEvents[K]) => void)[] };
 
@@ -30,6 +47,11 @@ function fakeEngine(startResult: 'ready' | 'failed' = 'ready') {
 		flyToSomewhere: vi.fn(() => 'star:97649'),
 		select: vi.fn(),
 		placeName: vi.fn(() => null),
+		describe: vi.fn((key: string): PlaceInfo | null => PLACES[key] ?? null),
+		findPlaces: vi.fn((query: string): PlaceInfo[] =>
+			Object.values(PLACES).filter((p) => query && p.name.toLowerCase().includes(query))
+		),
+		showLinks: vi.fn(),
 		resize: vi.fn(),
 		dispose: vi.fn()
 	} satisfies Engine;
@@ -116,5 +138,97 @@ describe('SkySession', () => {
 		});
 		expect(engine.dispose).toHaveBeenCalled();
 		expect(sky.where.near).toBe('Open space');
+	});
+
+	// Fails if the selection is not kept, or tapping empty sky leaves the last place selected.
+	it('keeps what was picked in the sky, and clears it on empty sky', async () => {
+		const { engine, emit } = fakeEngine();
+		const sky = new SkySession(options, () => Promise.resolve(engine));
+		await sky.start();
+		emit('select', { key: 'star:91262', name: 'Vega' });
+		expect(sky.selected).toEqual({ key: 'star:91262', name: 'Vega' });
+		emit('select', { key: null, name: null });
+		expect(sky.selected).toBeNull();
+	});
+
+	// Fails if select() only tells the engine: it does not emit for select() calls, so the
+	// screens would never see the selection change.
+	it('select() tells the engine and sets the selection itself', async () => {
+		const { engine } = fakeEngine();
+		const sky = new SkySession(options, () => Promise.resolve(engine));
+		await sky.start();
+		sky.select('star:97649');
+		expect(engine.select).toHaveBeenLastCalledWith('star:97649');
+		expect(sky.selected).toEqual({ key: 'star:97649', name: 'Altair' });
+		sky.select('star:404');
+		expect(sky.selected).toBeNull();
+		sky.select(null);
+		expect(engine.select).toHaveBeenLastCalledWith(null);
+		expect(sky.selected).toBeNull();
+	});
+
+	// Fails if the screens cannot tell which place you are beside.
+	it('knows the key of the place you are beside', async () => {
+		const { engine, emit } = fakeEngine();
+		const sky = new SkySession(options, () => Promise.resolve(engine));
+		await sky.start();
+		expect(sky.nearKey).toBeNull();
+		emit('where', {
+			near: 'Vega',
+			nearKey: 'star:91262',
+			lyFromSun: 25,
+			region: '',
+			regionKey: null
+		});
+		expect(sky.nearKey).toBe('star:91262');
+	});
+
+	// Fails if places passed are lost, repeated, out of order or grow without end.
+	it('remembers places passed this visit, newest first, once each, at most PASSED_MAX', async () => {
+		const { engine, emit } = fakeEngine();
+		const sky = new SkySession(options, () => Promise.resolve(engine));
+		await sky.start();
+		const where = (nearKey: string | null) =>
+			emit('where', { near: nearKey, nearKey, lyFromSun: 1, region: '', regionKey: null });
+		where('star:1');
+		where('star:1');
+		where(null);
+		emit('arrive', { key: 'gal:0', name: 'Andromeda Galaxy' });
+		where('star:2');
+		where('star:1');
+		expect(sky.passed).toEqual(['star:1', 'star:2', 'gal:0']);
+		for (let i = 0; i < PASSED_MAX + 5; i++) emit('arrive', { key: `star:${100 + i}`, name: '' });
+		expect(sky.passed).toHaveLength(PASSED_MAX);
+		expect(sky.passed[0]).toBe(`star:${100 + PASSED_MAX + 4}`);
+		sky.dispose();
+		expect(sky.passed).toEqual([]);
+	});
+
+	// Fails if the notes screens cannot describe, find, link or fly to places through the session.
+	it('passes describe, find, links and fly to through to the engine', async () => {
+		const { engine } = fakeEngine();
+		const sky = new SkySession(options, () => Promise.resolve(engine));
+		await sky.start();
+		expect(sky.describe('star:91262')?.constellation).toBe('Lyra');
+		expect(sky.findPlaces('veg', 3).map((p) => p.name)).toEqual(['Vega']);
+		expect(engine.findPlaces).toHaveBeenLastCalledWith('veg', 3);
+		const lines = [{ from: 'star:0', to: 'star:91262' }];
+		sky.showLinks(lines);
+		expect(engine.showLinks).toHaveBeenLastCalledWith(lines);
+		sky.flyTo('star:97649');
+		expect(engine.flyTo).toHaveBeenLastCalledWith('star:97649');
+	});
+
+	// Fails if a screen that asks before the sky has loaded gets an error instead of nothing.
+	it('answers safely before the engine exists', () => {
+		const sky = new SkySession(options, () => new Promise<Engine>(() => {}));
+		expect(sky.describe('star:91262')).toBeNull();
+		expect(sky.findPlaces('vega')).toEqual([]);
+		expect(() => sky.showLinks([{ from: 'star:0', to: 'star:91262' }])).not.toThrow();
+		expect(() => sky.flyTo('star:91262')).not.toThrow();
+		sky.select('star:91262');
+		expect(sky.selected).toBeNull();
+		expect(sky.nearKey).toBeNull();
+		expect(sky.passed).toEqual([]);
 	});
 });

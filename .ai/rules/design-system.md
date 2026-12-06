@@ -45,6 +45,13 @@ has its link and the sync steps. The repo holds copies, never forks.
 - Keyboard reachable with the `shadow-focus` ring; dialogs trap focus and close on Escape.
 - A new component: add it to the design system first, then a row in the
   inventory below.
+- Scrollbars are the design system's (`sk-scrollbars` on `<html>`), never the
+  native ones; never turn them off or restyle them per screen.
+- Any list or dropdown that can be long, or that holds people, places, notes
+  or time zones, is searchable, and its search covers every item (reading on
+  past what is loaded), not the first N.
+- Two to four fixed options use the segmented control (`sk-seg`, `Tabs`), not
+  a dropdown.
 
 ## Inventory
 | Component | What it is |
@@ -52,16 +59,25 @@ has its link and the sync steps. The repo holds copies, never forks.
 | `Icon` | Lucide line icon by name, or the filled spark; the only Lucide import |
 | `Brand` | `sk-brand`: the spark and the word, a link home |
 | `Button` | `sk-btn` with `variant` (primary, ghost, glass, quiet, danger), `size`, `block` |
-| `IconButton` | `sk-iconbtn`: one icon, an `aria-label`, `glass`, `on` and a dot for something new |
+| `IconButton` | `sk-iconbtn`: one icon, an `aria-label`, `glass`, `on`, `disabled` and a dot for something new |
 | `TopBar` | `sk-top`: `arrive` (brand, and Sign in when `onSignIn` is given) or `fly` (brand, search, Notes, Take me somewhere, sound, you) |
 | `WhereCard` | `sk-where`: the nearest place and one second line |
 | `FlightPad` | `sk-flight`: throttle gauge (a slider: drag or arrow keys), mode in words, reading, Stop |
 | `Stick` | `sk-stick`: touch thumb stick, reports x and y in -1..1 while held, 0, 0 on release |
 | `Dock` | `sk-dock`: phone bar with Notes, Somewhere, Write |
 | `Loader` | `sk-loader`: orbit, name, one bar, steps done, now and pending; failed line and Try again |
-| `Toast` | `sk-toast`: one line and at most one action |
+| `Toast` | `sk-toast`: one line (a part of it bold) and at most one action; `variant` link (`sk-toast--link`) for a link you carry |
 | `Dialog` | `sk-dialog` in a centred, blurred-scrim frame with the brand; Ark UI dialog: focus trapped, named by its `sk-h2` heading, Close and Escape when `closable` |
 | `Field` | `sk-field`: label, input, hint; an error replaces the hint (`sk-field__error`) and sets `aria-invalid`, which turns the border `danger` |
 | `HuePicker` | `sk-hues`: radio group of the eight `HUES`, one tab stop, arrow keys, Home and End move and pick |
 | `Avatar` | `sk-avatar`: first letter in the person's hue, `size` (sm, md, lg), `me` ring; hidden from screen readers |
-| `Panel` | `sk-panel`: named region with grab, head and Close, body; takes focus on open, gives it back, closes on Escape |
+| `Panel` | `sk-panel`: named region with grab, head, body and an optional foot; `size` (auto, tall, full); Close and/or Back (a step inside another panel); takes focus on open, gives it back without scrolling, Escape goes back or closes; `locked` turns Close, Back and Escape off while something must finish |
+| `NoteCard` | `sk-note`: avatar, who, meta, words with their line breaks, photo, `sk-linkref` chips, Reply (with the count) and Link; `mine`, `arrived` |
+| `ReplyItem` | `sk-reply`: one reply in a thread, a tinted block |
+| `LinkChip` | `sk-linkref`: "Links to <b>Altair</b>", not a button (the note being written) |
+| `Row` | `sk-row`: mark (star, link), title, quiet line, end; `selected` ticks it and sets `aria-pressed` |
+| `Tabs` | `sk-seg` as a tab list: one tab stop, arrow keys, Home and End, `aria-controls` its panel |
+| `SearchBox` | `sk-search__box` with a named search input |
+| `Composer` | `sk-composer`: named text area, the rule and what is left (`near` turns it gold), and what goes with the words |
+| `Attach` | `sk-attach`: a picked photo, its size and Take it off; `error` tints it |
+| `Empty` | `sk-empty`: an icon, what is not here, what to do |

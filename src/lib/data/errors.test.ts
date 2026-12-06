@@ -34,6 +34,37 @@ describe('toDataError', () => {
 		expect(toDataError('a string').code).toBe('unknown');
 	});
 
+	it('holds when to try again and what was wrong, when given', () => {
+		const e = new DataError('too-many', { nextAt: '2026-12-07T09:00:00.000Z' });
+		expect(e.nextAt).toBe('2026-12-07T09:00:00.000Z');
+		expect(new DataError('invalid', { problems: { text: 'text-empty' } }).problems).toEqual({
+			text: 'text-empty'
+		});
+		expect(new DataError('unknown').nextAt).toBeUndefined();
+	});
+
+	it('marks offline and unknown as an outcome nobody can know, every other code as a definite answer', () => {
+		const codes: DataErrorCode[] = [
+			'offline',
+			'unknown',
+			'not-signed-in',
+			'not-allowed',
+			'not-found',
+			'too-many',
+			'invalid',
+			'taken',
+			'linked',
+			'photo-unreadable'
+		];
+		expect(codes.filter((code) => new DataError(code).outcomeUnknown)).toEqual([
+			'offline',
+			'unknown'
+		]);
+		expect(toDataError(new TypeError('Failed to fetch')).outcomeUnknown).toBe(true);
+		expect(toDataError(aw(503, 'general_service_disabled')).outcomeUnknown).toBe(true);
+		expect(toDataError(aw(403, 'general_access_forbidden')).outcomeUnknown).toBe(false);
+	});
+
 	it('passes a DataError through unchanged', () => {
 		const e = new DataError('too-many');
 		expect(toDataError(e)).toBe(e);

@@ -5,7 +5,7 @@ row security. "Fn" means the row is written by an Appwrite Function with the
 server key; people have no create permission on that table.
 
 Places are keys: `star:<hip>` (a star with no HIP number: `star:<designation>`, its Gliese/CNS name, else HD, else HYG id, e.g. `star:gl406`), `gal:<id>` (`gal:mw` the Milky Way), `gen:s<level>.<cx>.<cy>.<cz>.<i>` or `gen:g<cx>.<cy>.<cz>.<i>` (generated star or galaxy), `st:<stationId>`. One parser: `src/lib/engine/places.ts` for the sky, `src/lib/data/places.ts` adds stations,
-up to 64 characters (`src/lib/data/places.ts`). Every column ending in `Id`
+up to 64 characters (`PLACE_KEY_MAX` in `src/lib/limits.ts`). Every column ending in `Id`
 holds an Appwrite id (36). Times are datetime columns.
 
 ## Tables
@@ -13,9 +13,9 @@ holds an Appwrite id (36). Times are datetime columns.
 | Table | Columns | Written by | Read by |
 |---|---|---|---|
 | `profiles` (row id = user id) | handle (3 to 20, a-z 0-9 _, unique), name (40), hue (0 to 359), ship (32), showPath | Fn `profiles` | any |
-| `notes` | authorId, place (64), placeName (80), text (280), photoId?, editedAt? | Fn `notes` | any (public place); station members (private station) |
+| `notes` (row id made by the app, once per draft) | authorId, place (64), placeName (80), text (280), photoId?, editedAt? | Fn `notes` | any (public place); station members (private station) |
 | `replies` | noteId, authorId, text (280) | Fn `notes` | same as its note |
-| `links` | fromNoteId, toNoteId? or toPlace? (64), authorId | Fn `notes` | same as the from note |
+| `links` (row id fixed by what it joins, below) | fromNoteId, toNoteId? or toPlace? (64), authorId | Fn `notes` | same as the from note |
 | `stations` | name (40), place (64), model (32), hue, visibility (public, private), founderId | Fn `stations` | any (public); members (private) |
 | `station_members` | stationId, userId, role (founder, member), joinedAt | Fn `stations` | members of that station |
 | `letters` (envelope) | stationId, fromId, toId, opensAt, openedAt? | Fn `letters` | writer and recipient |
@@ -54,7 +54,11 @@ from the caller.
 
 Encryption and antivirus on. A photo is written by the person (create
 permission for users) and attached by the function, which refuses a file the
-writer does not own or one already attached.
+writer does not own or one already attached. An upload made with a session and
+no permissions gets read, update and delete for its uploader alone; Fn `notes`
+reads `delete("user:<caller>")` on the file as "yours". Attaching replaces the
+file's permissions with `read("any")` only, so an attached photo has no delete
+right left and a second attach is refused.
 
 ## Limits (src/lib/limits.ts)
 
@@ -62,6 +66,9 @@ writer does not own or one already attached.
 |---|---|
 | Note and reply length | 280 characters |
 | Notes a day | 5 |
+| Links from one note | 3 |
+| Place name on a note | 80 characters |
+| Place key | 64 characters |
 | Photos per note or letter | 1 |
 | Photo size | 10 MB |
 | Photo long side after shrinking | 1600 px |
@@ -80,5 +87,58 @@ the config, but not yet deployed: deploying needs the user's approval
 takes the caller from `x-appwrite-user-id`, never the body, and its key may
 only read and write rows. A new profile row gets no row permissions: the
 table's `read("any")` lets anyone read it, and nobody can update or delete it
-except through the function. The other three functions come with their
-milestones.
+except through the function.
+
+Fn `notes` is written (`appwrite/functions/notes/`, the same layout and runtime
+as `profiles`) and listed in the config, but not yet deployed. It runs only for
+signed-in people, takes the author from `x-appwrite-user-id`, and its key may
+read and write rows and files. In M3 it leaves notes, replies and links on sky
+places only (a `st:` key is refused). Every row it writes carries
+`read("any")` and nothing else, so nobody can change or delete it directly.
+Notes a day is a rolling 24 hours; past it the function answers 429 with
+`nextAt`, when the oldest of those notes turns 24 hours old. A link is refused
+when it is already there, or the other note already links back (409), and past
+3 from one note (429). Reports come later. The other two functions come with
+their milestones.
+
+### Writing a note
+
+The app makes the note's id (`newNoteId()`, an Appwrite id) once per draft and
+sends it with every try of that draft. Fn `notes` writes in this order:
+
+1. Check the request, the note id included.
+2. A note with that id already there: the caller's is handed back with its
+   link as a success, writing nothing; someone else's is refused (403).
+3. Notes a day, then the photo (yours, or one made public for this same draft
+   by an earlier try), then the linked note.
+4. Write the link row, if any.
+5. Make the photo public: `read("any")` only, renamed
+   `note-<noteId>-by-<userId>.jpg` so a later try of the same draft knows it.
+6. Write the note row under the note id: the note is always written last.
+7. Count the caller's notes in the last 24 hours again. If parallel runs took
+   this note past 5 (oldest first), it is deleted, the rest is taken back and
+   the answer is 429 with `nextAt`.
+
+On any failure before the note is there, the run takes back what it wrote,
+newest first: the link row is deleted and the photo gets its name and rights
+back. A run killed at the timeout leaves no note, at most a link row from a
+note that does not exist and a photo made public; sending the same draft again
+reuses both and writes the note. Readers never break on such a link: "Linked
+here" leaves out a link whose note is not there.
+
+### Link row ids
+
+A link row's id is fixed by what it joins, so a duplicate, or a link back the
+other way, collides in Appwrite itself (409 on create) instead of in a check
+two runs can pass at once:
+
+- note to note: `n` and the first 35 hex characters of the SHA-256 of the two
+  note ids, sorted and joined with `|` (the same id whichever way round);
+- note to place: `p` and the first 35 hex characters of the SHA-256 of
+  `<fromNoteId>|<place>`.
+
+A collision is refused as `linked` (409), except when a try of the same draft
+finds the link row its earlier try wrote (same from note, same author, no note
+yet): that row is reused. After writing a link, Fn `notes` counts the links
+from that note again; one that parallel runs took past 3 (oldest first) is
+deleted and refused (429).

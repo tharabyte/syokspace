@@ -9,7 +9,10 @@
 
 Appwrite is replaced at the `src/lib/data/` boundary in component and
 end-to-end tests: a test passes stub data modules, so no test talks to the real
-project. The rules for writing tests are in `.ai/rules/testing.md`.
+project. The data modules' own tests (`src/lib/data/*.test.ts`) replace the
+one client, `src/lib/data/client.ts`, with recording fakes (`vi.mock`), so they
+check the calls each module makes without reaching Appwrite or mocking the SDK.
+The rules for writing tests are in `.ai/rules/testing.md`.
 
 ## Permissions
 
@@ -21,10 +24,16 @@ never reaches Appwrite. Only `npm run test:permissions` runs it.
   `PUBLIC_APPWRITE_PROJECT_ID`, defaults from `src/env.ts`). The Free plan
   allows one database, so there is no separate test database; the tests make
   their own throwaway users and rows and remove them afterwards.
-- It needs `APPWRITE_API_KEY` in the environment: a develop-project key with
-  `users.read`, `users.write`, `rows.read` and `rows.write`. Without it the
+- It needs `APPWRITE_API_KEY`, read from the gitignored `.env.develop` in the
+  project root (chmod 600; a value set in the shell wins): a develop-project key with
+  `users.read`, `users.write`, `rows.read`, `rows.write`, `files.read` and
+  `files.write` (the notes tests upload photos and remove them afterwards). Without it the
   suite is skipped and says how to run it. The key is never printed.
 - Each test person is made with the server key (`Users`), gets a session of
   their own and acts through a client holding only that session, as the app does.
-- Fn `profiles` must be deployed first; a test calls it as each person.
+- The notes tests also send one draft twice under the same note id, try
+  another person's note id, and ask for the same link twice at once: they
+  check the deployed Fn `notes`, so redeploy it after changing it.
+- Fn `profiles` and Fn `notes` must be deployed first; a test calls them as
+  each person.
 

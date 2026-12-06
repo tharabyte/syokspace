@@ -13,6 +13,11 @@
 	import Search from '@lucide/svelte/icons/search';
 	import CircleAlert from '@lucide/svelte/icons/circle-alert';
 	import X from '@lucide/svelte/icons/x';
+	import Link from '@lucide/svelte/icons/link';
+	import Reply from '@lucide/svelte/icons/reply';
+	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+	import ImageIcon from '@lucide/svelte/icons/image';
+	import LocateFixed from '@lucide/svelte/icons/locate-fixed';
 
 	const LINE: Record<Exclude<IconName, 'spark'>, Component<LucideProps>> = {
 		ship: Navigation2,
@@ -24,7 +29,12 @@
 		check: Check,
 		search: Search,
 		alert: CircleAlert,
-		close: X
+		close: X,
+		link: Link,
+		reply: Reply,
+		back: ChevronLeft,
+		image: ImageIcon,
+		place: LocateFixed
 	};
 
 	let { name, size = 18 }: { name: IconName; size?: number } = $props();

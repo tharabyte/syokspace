@@ -2,8 +2,10 @@
 import {
 	HANDLE_MAX_CHARS,
 	HANDLE_MIN_CHARS,
+	LINKS_PER_NOTE,
 	NAME_MAX_CHARS,
 	NOTE_MAX_CHARS,
+	NOTES_PER_DAY,
 	PHOTO_MAX_BYTES
 } from '#lib/limits.ts';
 
@@ -18,9 +20,11 @@ const HUE_NAMES: Record<number, string> = {
 	90: 'Lime'
 };
 
-const mb = (bytes: number) => `${Math.round((bytes / 1024 / 1024) * 10) / 10} MB`;
+const mb = (bytes: number) => `${Math.max(0.1, Math.round((bytes / 1024 / 1024) * 10) / 10)} MB`;
 const count = (n: number) => Math.round(n).toLocaleString('en-US');
 const characters = (n: number) => (n === 1 ? '1 character' : `${count(n)} characters`);
+const plural = (n: number, one: string, many: string) =>
+	n === 1 ? `1 ${one}` : `${count(n)} ${many}`;
 
 export const messages = {
 	brand: 'syokspace',
@@ -162,5 +166,108 @@ export const messages = {
 	photoTooBig: (bytes: number) =>
 		`That photo is ${mb(bytes)}. Photos can be up to ${mb(PHOTO_MAX_BYTES)}.`,
 	charactersLeft: (left: number) => `${left} left`,
-	charactersLeftOf: (text: string) => `${NOTE_MAX_CHARS - [...text].length} left`
+	charactersLeftOf: (text: string) => `${NOTE_MAX_CHARS - [...text].length} left`,
+	/** A photo's size as people read it: 2.1 MB. */
+	megabytes: mb,
+
+	// a place's notes (3.1, 3.8)
+	starIn: (constellation: string) => `Star in ${constellation}`,
+	star: 'Star',
+	galaxy: 'Galaxy',
+	notesCount: (n: number) => plural(n, 'note', 'notes'),
+	whichNotes: 'Which notes',
+	recent: 'Recent',
+	linkedHere: 'Linked here',
+	moreNotes: 'More notes',
+	loadingNotes: 'Finding the notes here',
+	notesNotLoaded: 'The notes did not load.',
+	noNotesHere: 'Nobody has left a note here yet.',
+	noNotesHereBody: 'Write one, and everyone who flies past can read it.',
+	nothingLinkedHere: 'No notes from other places link here yet.',
+	writeANote: 'Write a note',
+
+	// a note (NoteCard)
+	aTraveller: 'A traveller',
+	handleOf: (handle: string) => `@${handle}`,
+	onPlace: (place: string) => `on ${place}`,
+	justNow: 'just now',
+	/** Time since, short: 5m, 2h, 1d, 1w, 3mo, 2y. */
+	timeAgo: (n: number, unit: 'm' | 'h' | 'd' | 'w' | 'mo' | 'y') => `${n}${unit}`,
+	photoBy: (name: string) => `Photo by ${name}`,
+	reply: 'Reply',
+	replyCount: (n: number) => plural(n, 'reply', 'replies'),
+	link: 'Link',
+	/** The target is shown in bold where it sits in this sentence. */
+	linksTo: (target: string) => `Links to ${target}`,
+	theirNote: (name: string) => `${name}'s note`,
+	yourNote: 'your note',
+	aNote: 'a note',
+	aPlace: 'a place',
+	theirNoteOn: (name: string, place: string) => `${name}'s note on ${place}`,
+	yourNoteOn: (place: string) => `Your note on ${place}`,
+	/** The same, inside a sentence. */
+	yourNoteOnInline: (place: string) => `your note on ${place}`,
+	quoted: (text: string) => `\u201c${text}\u201d`,
+
+	// a note and its replies (3.3)
+	back: 'Back',
+	aNoteOn: (place: string) => `A note on ${place}`,
+	noteOn: (place: string) => `Note on ${place}`,
+	noteGone: 'This note is not here any more.',
+	moreReplies: 'More replies',
+	linkedFrom: 'Linked from',
+	replyTo: (name: string) => `Reply to ${name}`,
+	addAReply: 'Add a reply',
+	replyTooLong: (length: number) =>
+		`That reply is ${characters(length)}. Replies can be up to ${NOTE_MAX_CHARS}.`,
+	replyNotSent: 'That reply did not go. Check it and try again.',
+
+	// write a note (3.2, 3.4)
+	onPlaceTitle: (place: string) => `On ${place}`,
+	yourNoteLabel: 'Your note',
+	charactersOver: (over: number) => `${count(over)} over`,
+	photo: 'Photo',
+	takeThePhotoOff: 'Take the photo off',
+	takeTheLinkOff: 'Take the link off',
+	photoNotAPicture: 'That file is not a photo. Pick a jpg, png, webp or heic.',
+	photoUnreadable: 'This browser cannot open that photo. Try a jpg or png.',
+	everyoneCanRead: (place: string) => `Everyone who flies past ${place} can read it.`,
+	postNote: 'Post note',
+	posting: 'Posting',
+	notesADay: (time: string) =>
+		`You can leave ${NOTES_PER_DAY} notes a day. The next one can go up at ${time}.`,
+	noteNotPosted: 'That note did not post. Check it and try again.',
+	/** A post that may have gone up: the line dropped or the server did not answer. */
+	noteMaybePosted: 'We could not tell if your note went up. Post again; it will not go up twice.',
+	/** The note a new note links to was taken down. */
+	linkedNoteGone: 'The note you linked to is gone.',
+	noteLeftOn: (place: string) => `Note left on ${place}.`,
+	tapAStarToWrite: 'Tap a star, or fly close to one, to write there.',
+
+	// linking (3.5 to 3.9)
+	linkTo: (target: string) => `Link to ${target}`,
+	aNewNote: 'A new note',
+	linkNextNoteBody:
+		'Fly anywhere and write. Your next note links back to this one, and a dotted line joins the two places.',
+	linkMyNextNote: 'Link my next note',
+	orANoteYouWrote: 'Or a note you wrote',
+	searchYourNotes: 'Search your notes',
+	linkedDone: 'Linked.',
+	alreadyLinked: 'Those two notes are already linked.',
+	tooManyLinks: `That note already has ${LINKS_PER_NOTE} links, the most one note can make.`,
+	linkNotMade: 'The link did not go through. Try again.',
+	notesYouWriteShowHere: 'Notes you write show up here.',
+	nothingFound: (query: string) => `Nothing found for ${query}.`,
+	/** The carried note is shown in bold where it sits in this sentence. */
+	nextNoteLinksTo: (target: string) => `Your next note links to ${target}`,
+	drop: 'Drop',
+	linkThisNoteTo: 'Link this note to',
+	searchPlacesAndNotes: 'Search places and your notes',
+	pickedUp: 'Picked up',
+	placesYouPassed: 'Places you passed',
+	yourNotes: 'Your notes',
+	places: 'Places',
+	noLink: 'No link',
+	done: 'Done',
+	nothingToLinkYet: 'Places you pass and notes you write show up here.'
 } as const;

@@ -60,6 +60,22 @@ describe('FlyingHud', () => {
 		expect(onToastAction).toHaveBeenCalledOnce();
 	});
 
+	it('shows a link you carry in the links colour, its target in bold', async () => {
+		const screen = await render(FlyingHud, {
+			target: frame(),
+			props: {
+				...props(),
+				toast: {
+					text: { before: 'Your next note links to ', strong: "Aina's note on Vega", after: '' },
+					action: 'Drop',
+					variant: 'link'
+				}
+			}
+		});
+		await expect.element(screen.getByRole('status')).toHaveClass('sk-toast--link');
+		expect(screen.container.querySelector('.sk-toast b')?.textContent).toBe("Aina's note on Vega");
+	});
+
 	it('makes room for an open panel: on a phone the sheet covers the HUD', async () => {
 		const panel = createRawSnippet(() => ({
 			render: () => `<section class="sk-panel" aria-label="You"><button>Sign out</button></section>`

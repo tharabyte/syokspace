@@ -1,15 +1,17 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { CATALOGUE } from '#lib/catalogue.ts';
 	import type { Me } from '#lib/data/account.ts';
 	import { messages } from '#lib/i18n/messages.ts';
 	import { suggestHandle, type ProfileInput } from '#lib/profile.ts';
 	import FlyingHud from '#lib/screens/FlyingHud.svelte';
 	import LoadingScreen from '#lib/screens/LoadingScreen.svelte';
+	import NotesPanel from '#lib/screens/NotesPanel.svelte';
 	import ProfileDialog from '#lib/screens/ProfileDialog.svelte';
 	import SignInDialog from '#lib/screens/SignInDialog.svelte';
 	import WelcomeScreen from '#lib/screens/WelcomeScreen.svelte';
 	import YouPanel from '#lib/screens/YouPanel.svelte';
+	import { NotesSession } from '#lib/state/notes.svelte.ts';
 	import { Session } from '#lib/state/session.svelte.ts';
 	import { SkySession } from '#lib/state/sky.svelte.ts';
 	import { dataErrorWords } from '#lib/state/words.ts';
@@ -18,6 +20,19 @@
 	let labels: HTMLDivElement;
 	let sky = $state<SkySession>();
 	const session = new Session();
+	const notes = new NotesSession({
+		sky: () => sky,
+		me: () =>
+			session.status === 'ready' && session.me && session.profile
+				? {
+						id: session.me.id,
+						name: session.profile.name,
+						handle: session.profile.handle,
+						hue: session.profile.hue
+					}
+				: null,
+		askSignIn: () => openSignIn()
+	});
 
 	/** The sign-in dialog: closed (null), asking, or the link sent to an address. */
 	let signIn = $state<{
@@ -40,12 +55,36 @@
 		sky = engine;
 		void engine.start();
 		void session.check();
+		notes.start();
 		const resize = () => engine.resize();
 		addEventListener('resize', resize);
 		return () => {
 			removeEventListener('resize', resize);
+			notes.dispose();
 			engine.dispose();
 		};
+	});
+
+	// a place tapped in the sky opens its notes; empty sky closes them
+	$effect(() => {
+		const selected = sky?.phase === 'flying' ? sky.selected : null;
+		untrack(() => notes.follow(selected));
+	});
+
+	// one panel at a time: notes opening put You away
+	$effect(() => {
+		if (notes.view) untrack(() => (youOpen = false));
+	});
+
+	const writing = $derived(notes.view?.kind === 'write' || notes.view?.kind === 'pick');
+
+	/** The line under the top bar: a passing message, else the link you carry (not while writing). */
+	const toast = $derived.by(() => {
+		if (notes.toast) return { text: notes.toast };
+		if (sky?.toast) return { text: sky.toast.text };
+		const carry = notes.carryText();
+		if (carry && !writing) return { text: carry, action: messages.drop, variant: 'link' as const };
+		return undefined;
 	});
 
 	// dialogs open over the sky once it is up: the welcome screen or the flying HUD
@@ -91,18 +130,22 @@
 
 	/** You: your panel when signed in, the way to sign in for a guest. */
 	function you() {
-		if (session.status === 'ready') youOpen = !youOpen;
-		else openSignIn();
+		if (session.status !== 'ready') return openSignIn();
+		if (notes.view) notes.close();
+		youOpen = !youOpen;
 	}
 
 	async function signOut() {
 		leaving = { busy: true };
 		const code = await session.signOut();
 		leaving = code ? { busy: false, error: messages.signOutFailed } : { busy: false };
-		if (!code) youOpen = false;
+		if (!code) {
+			youOpen = false;
+			notes.signedOut();
+		}
 	}
 
-	// Notes, Write and Sound arrive in later milestones.
+	// Notes (the feed) and Sound arrive in later milestones.
 	const later = () => {};
 </script>
 
@@ -110,6 +153,10 @@
 	<title>{messages.brand}</title>
 	<meta name="description" content={messages.tagline} />
 </svelte:head>
+
+{#snippet notesPanel()}
+	<NotesPanel {notes} />
+{/snippet}
 
 {#snippet youPanel()}
 	{#if session.profile}
@@ -155,16 +202,20 @@
 			<FlyingHud
 				where={sky.where}
 				flight={sky.flight}
-				active={sky.autopilot ? 'somewhere' : undefined}
+				{toast}
+				active={writing ? 'write' : sky.autopilot ? 'somewhere' : undefined}
 				onSteer={(x: number, y: number) => sky?.steer(x, y)}
 				onThrottle={(v: number) => sky?.setThrottle(v)}
 				onStop={() => sky?.stop()}
 				onSomewhere={() => sky?.somewhere()}
 				onNotes={later}
-				onWrite={later}
+				onWrite={() => notes.startWrite()}
 				onSound={later}
 				onYou={you}
-				panel={youOpen && session.profile ? youPanel : undefined}
+				onToastAction={() => {
+					if (!notes.toast && !sky?.toast) notes.drop();
+				}}
+				panel={notes.view ? notesPanel : youOpen && session.profile ? youPanel : undefined}
 			/>
 		{/if}
 

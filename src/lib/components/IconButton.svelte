@@ -10,6 +10,7 @@
 		dot = false,
 		size = 18,
 		class: extra = '',
+		disabled = false,
 		onclick
 	}: {
 		icon: IconName;
@@ -23,6 +24,7 @@
 		size?: number;
 		/** Layout helpers only (sk-tablet-up), never a restyle. */
 		class?: string;
+		disabled?: boolean;
 		onclick: () => void;
 	} = $props();
 </script>
@@ -31,6 +33,7 @@
 	type="button"
 	class={['sk-iconbtn', variant === 'glass' && 'sk-iconbtn--glass', on && 'sk-iconbtn--on', extra]}
 	aria-label={label}
+	{disabled}
 	{onclick}
 >
 	<Icon name={icon} {size} />{#if dot}<span class="sk-iconbtn__dot"></span>{/if}

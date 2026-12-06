@@ -15,14 +15,29 @@
 			"Bash(npm run test:unit *)",
 			"Bash(npm run test:e2e)",
 			"Bash(npx vitest run *)",
-			"Bash(npx playwright test *)"
+			"Bash(npx playwright test *)",
+			"Bash(npm run functions:sync)"
 		],
 		"deny": [
+			"Read(**/.env)",
+			"Read(**/.env.*)",
+			"Edit(**/.env)",
+			"Edit(**/.env.*)",
+			"Write(**/.env)",
+			"Write(**/.env.*)",
 			"Bash(git push *)",
 			"Bash(git reset --hard *)",
 			"Bash(git clean *)",
-			"Read(**/.env.develop)",
-			"Read(**/.env.production)"
+			"Bash(cat .env*)",
+			"Bash(head .env*)",
+			"Bash(tail .env*)",
+			"Bash(less .env*)",
+			"Bash(more .env*)",
+			"Bash(grep * .env*)",
+			"Bash(env)",
+			"Bash(printenv*)",
+			"Bash(source .env*)",
+			"Bash(. .env*)"
 		]
 	}
 }

@@ -6,9 +6,10 @@ import {
 	parsePlace as parseSkyPlace,
 	type Place as SkyPlace
 } from '#lib/engine/places.ts';
+import { PLACE_KEY_MAX } from '#lib/limits.ts';
 
-/** Longest place key; the size of every `place` column in appwrite/. */
-export const PLACE_KEY_MAX = 64;
+/** Longest place key; the size of every `place` column in appwrite/ (src/lib/limits.ts). */
+export { PLACE_KEY_MAX };
 
 export type Place = SkyPlace | { kind: 'station'; id: string };
 

@@ -8,6 +8,25 @@ export { formatDistance } from './units.ts';
 
 export type FlightMode = 'still' | 'cruise' | 'autopilot';
 
+export type PlaceKind = 'star' | 'galaxy' | 'generated-star' | 'generated-galaxy';
+
+/** What the sky knows about a place, for the screens. */
+export interface PlaceInfo {
+	key: PlaceKey;
+	/** as labels show it */
+	name: string;
+	kind: PlaceKind;
+	/** full name, e.g. 'Lyra', for real stars that have one */
+	constellation: string | null;
+	lyFromSun: number;
+}
+
+/** A dotted line between two places, drawn in the link colour. */
+export interface LinkLine {
+	from: PlaceKey;
+	to: PlaceKey;
+}
+
 export interface EngineEvents {
 	/** step 0..6, in the order of messages.loaderSteps; fraction 0..1 within the step */
 	progress: { step: number; fraction: number };
@@ -50,6 +69,20 @@ export interface Engine {
 	flyToSomewhere(): PlaceKey;
 	select(key: PlaceKey | null): void;
 	placeName(key: PlaceKey): string | null;
+	/** null for a key the sky does not know (or before the sky has loaded) */
+	describe(key: PlaceKey): PlaceInfo | null;
+	/**
+	 * Named real stars and galaxies whose name holds `query`, ignoring case and accents: names
+	 * starting with it first, then names containing it; brighter (as seen from the Sun) first
+	 * within each. At most `limit` (default 8); [] for a blank query or before the sky has loaded.
+	 */
+	findPlaces(query: string, limit?: number): PlaceInfo[];
+	/**
+	 * Draws dotted lines between places in the link colour, replacing the last set; [] clears.
+	 * Unknown keys and lines from a place to itself are skipped. Lines given before the sky has
+	 * loaded are drawn once it has.
+	 */
+	showLinks(lines: LinkLine[]): void;
 	resize(): void;
 	dispose(): void;
 }

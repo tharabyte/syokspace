@@ -19,4 +19,19 @@ describe('Toast', () => {
 		await screen.getByRole('button', { name: 'Stop' }).click();
 		expect(onAction).toHaveBeenCalledOnce();
 	});
+
+	it('carries a link: cyan, with its target in bold inside the sentence', async () => {
+		const screen = await render(Toast, {
+			text: { before: 'Your next note links to ', strong: "Aina's note on Vega", after: '' },
+			variant: 'link',
+			action: 'Drop',
+			onAction: () => {}
+		});
+		const status = screen.getByRole('status');
+		await expect.element(status).toHaveClass('sk-toast--link');
+		await expect
+			.element(status)
+			.toHaveTextContent("Your next note links to Aina's note on Vega Drop");
+		expect(screen.container.querySelector('b')?.textContent).toBe("Aina's note on Vega");
+	});
 });

@@ -14,6 +14,9 @@ describe('limits match docs/data-model.md', () => {
 	it.each([
 		['Note and reply length', `${limits.NOTE_MAX_CHARS} characters`],
 		['Notes a day', `${limits.NOTES_PER_DAY}`],
+		['Links from one note', `${limits.LINKS_PER_NOTE}`],
+		['Place name on a note', `${limits.PLACE_NAME_MAX_CHARS} characters`],
+		['Place key', `${limits.PLACE_KEY_MAX} characters`],
 		['Photos per note or letter', `${limits.PHOTOS_PER_NOTE}`],
 		['Photo size', `${limits.PHOTO_MAX_BYTES / 1024 / 1024} MB`],
 		['Photo long side after shrinking', `${limits.PHOTO_MAX_SIDE_PX} px`],

@@ -28,8 +28,12 @@
 		/** "Near Vega" and its second line, already in words. */
 		where: { near: string; sub?: string };
 		flight: { mode: FlightMode; reading: string; throttle: number };
-		/** A short line under the top bar, with one action at most. */
-		toast?: { text: string; action?: string };
+		/** A short line under the top bar, with one action at most; `link` for a link you carry. */
+		toast?: {
+			text: string | { before: string; strong: string; after: string };
+			action?: string;
+			variant?: 'plain' | 'link';
+		};
 		/** The Dock item running now (Somewhere during autopilot). */
 		active?: 'notes' | 'somewhere' | 'write';
 		youNew?: boolean;
@@ -43,7 +47,7 @@
 		onSound: () => void;
 		onYou: () => void;
 		onToastAction?: () => void;
-		/** An open panel (You): a sheet over the HUD on phone, beside it from tablet. */
+		/** An open panel (You, notes): a sheet over the HUD on phone, beside it from tablet. */
 		panel?: Snippet;
 	} = $props();
 </script>
@@ -54,7 +58,12 @@
 	{#if toast}
 		<div class="sk-toastbar">
 			<span class="part hit">
-				<Toast text={toast.text} action={toast.action} onAction={onToastAction} />
+				<Toast
+					text={toast.text}
+					variant={toast.variant}
+					action={toast.action}
+					onAction={onToastAction}
+				/>
 			</span>
 		</div>
 	{/if}

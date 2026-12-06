@@ -15,6 +15,14 @@ describe('generated styles', () => {
 		expect(read('./sk.css')).toBe(compileComponents(read('../../../design/sk.css')));
 	});
 
+	it('writes -webkit-backdrop-filter before backdrop-filter, so the build keeps both', () => {
+		// The production CSS minifier (Lightning CSS) keeps only the later of the two
+		// when the standard one comes first, and Chrome then draws no frosted glass.
+		const css = read('./sk.css');
+		expect(css).toMatch(/-webkit-backdrop-filter/);
+		expect(css).not.toMatch(/(?<!-webkit-)backdrop-filter:[^;]+;\s*-webkit-backdrop-filter/);
+	});
+
 	it('keeps no rule that only dresses the design system previews', () => {
 		// a rule whose selector list starts with .sk-stage comes right after a closing brace
 		expect(read('./sk.css')).not.toMatch(/\}\s*\.sk-stage/);

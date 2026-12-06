@@ -14,4 +14,12 @@ describe('engine palette', () => {
 		expect(p.ice.getHexString()).toBe('8fe3ff');
 		expect(p.sky.getHexString()).toBe('02030a');
 	});
+
+	// Fails if link lines in the sky stop following the --link token (they would not match the
+	// link chips and actions in the screens).
+	it('takes the link colour from --link', () => {
+		const p = paletteFrom((t) => (t === '--link' ? '#123456' : ''));
+		expect(p.link.getHexString()).toBe('123456');
+		expect(paletteFrom(() => '').link.getHexString()).toBe('6fcdee');
+	});
 });

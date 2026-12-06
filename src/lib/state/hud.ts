@@ -8,6 +8,8 @@ export interface WhereReport {
 	nearKey: string | null;
 	lyFromSun: number;
 	region: string;
+	/** another traveller's ship is near */
+	othersNear?: boolean;
 }
 
 /** The Sun's key: near it, the distance from the Sun says nothing new. */
@@ -17,6 +19,8 @@ export interface FlightReport {
 	mode: 'still' | 'cruise' | 'autopilot';
 	speedLyPerSec: number;
 	target: { key: string; name: string; lyToGo: number } | null;
+	/** the ship you follow, if any */
+	following?: { id: string } | null;
 }
 
 const MODE: Record<FlightReport['mode'], FlightMode> = {
@@ -26,10 +30,11 @@ const MODE: Record<FlightReport['mode'], FlightMode> = {
 };
 
 export function hudWhere(where: WhereReport): { near: string; sub: string } {
-	if (where.nearKey === SUN) return { near: messages.nearTheSun, sub: where.region };
+	const others = where.othersNear ? messages.othersNearby : null;
+	if (where.nearKey === SUN) return { near: messages.nearTheSun, sub: others ?? where.region };
 	return {
 		near: where.near ? messages.near(where.near) : messages.openSpace,
-		sub: messages.fromTheSun(formatDistance(where.lyFromSun))
+		sub: others ?? messages.fromTheSun(formatDistance(where.lyFromSun))
 	};
 }
 
@@ -37,6 +42,7 @@ export function hudFlight(
 	flight: FlightReport,
 	throttle: number
 ): { mode: FlightMode; reading: string; throttle: number } {
+	if (flight.following) return { mode: 'following', reading: messages.steerToLetGo, throttle };
 	const reading =
 		flight.mode === 'autopilot' && flight.target
 			? messages.toGo(formatDistance(flight.target.lyToGo))

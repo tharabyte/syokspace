@@ -9,6 +9,7 @@
 	import { messages } from '#lib/i18n/messages.ts';
 	import type { LinkChoice, NotesSession, PlaceInfo, PlaceTab } from '#lib/state/notes.svelte.ts';
 	import { ago } from '#lib/state/noteWords.ts';
+	import type { Watching } from '#lib/state/watching.svelte.ts';
 	import LinkNote from './LinkNote.svelte';
 	import LinkPick from './LinkPick.svelte';
 	import NoteThread from './NoteThread.svelte';
@@ -16,7 +17,7 @@
 	import WriteNote from './WriteNote.svelte';
 	import type { RowModel } from './types.ts';
 
-	let { notes }: { notes: NotesSession } = $props();
+	let { notes, watching }: { notes: NotesSession; watching?: Watching } = $props();
 
 	const view = $derived(notes.view);
 	const under = $derived(notes.place);
@@ -65,6 +66,8 @@
 				more={!!place.next}
 				loadingMore={place.loadingMore}
 				onTab={(tab: PlaceTab) => notes.setTab(tab)}
+				watched={watching?.has(place.key) ?? false}
+				onWatch={watching ? () => void watching.toggle(place.key) : undefined}
 				onMore={() => notes.moreNotes()}
 				onRetry={() => notes.retry()}
 				onClose={() => notes.close()}

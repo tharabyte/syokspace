@@ -61,3 +61,23 @@ describe('hudFlight', () => {
 		});
 	});
 });
+
+describe('others flying', () => {
+	it('says others are flying nearby instead of the distance from the Sun', () => {
+		expect(
+			hudWhere({
+				near: 'Vega',
+				nearKey: 'star:91262',
+				lyFromSun: 25.04,
+				region: 'Milky Way',
+				othersNear: true
+			})
+		).toEqual({ near: 'Near Vega', sub: 'Others flying nearby' });
+	});
+
+	it('words following a ship, and how to let go', () => {
+		expect(
+			hudFlight({ mode: 'autopilot', speedLyPerSec: 2, target: null, following: { id: 'aina' } }, 0)
+		).toEqual({ mode: 'following', reading: 'Steer to let go', throttle: 0 });
+	});
+});

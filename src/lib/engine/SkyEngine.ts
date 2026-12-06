@@ -51,6 +51,7 @@ import {
 	type ScreenPoint
 } from './coords.ts';
 import { joinUrl, loadGalaxies, loadStars, starName } from './data.ts';
+import { Detail } from './detail.ts';
 import { Emitter } from './events.ts';
 import { describePlace, lyBetween, PlaceFinder } from './find.ts';
 import { Flight } from './flight.ts';
@@ -82,6 +83,8 @@ import {
 } from './shaders.ts';
 import { GUEST_LIVERY, ShipView, visualSpeed01 } from './ship.ts';
 import { GUEST_SHIP } from './shipModel.ts';
+import { FOLLOW_KEY, Follow, NEARBY_PC, Ships, type ShipMark } from './ships.ts';
+import { ShipTags } from './shipTags.ts';
 import { pickAmong, pickSomewhere, type Somewhere } from './somewhere.ts';
 import { CellStream } from './stream.ts';
 import { lyFromPc } from './units.ts';
@@ -166,6 +169,14 @@ export class SkyEngine implements Engine {
 	private input: Input | null = null;
 	private labels: LabelLayer | null = null;
 	private links: LinkLayer | null = null;
+	private shipTags: ShipTags | null = null;
+	private readonly detail = new Detail();
+	/** the pixel ratio at full detail: the device's, at most 2 */
+	private fullPixelRatio = 1;
+	private readonly ships = new Ships();
+	private readonly following = new Follow();
+	private readonly shipAt = new Vector3();
+	private readonly shipVel = new Vector3();
 	/** the lines last asked for, kept so lines asked for before the sky loaded are drawn once it has */
 	private linkLines: LinkLine[] = [];
 	private finder: PlaceFinder | null = null;
@@ -314,6 +325,7 @@ export class SkyEngine implements Engine {
 	}
 
 	setThrottle(value: number): void {
+		this.letGo();
 		this.flight.takeControl();
 		this.target = null;
 		this.flight.throttle = MathUtils.clamp(Number.isFinite(value) ? value : 0, 0, 1);
@@ -325,6 +337,7 @@ export class SkyEngine implements Engine {
 	}
 
 	stop(): void {
+		this.letGo();
 		this.flight.stop();
 		this.target = null;
 		this.emitFlight(true);
@@ -333,6 +346,7 @@ export class SkyEngine implements Engine {
 	flyTo(key: PlaceKey): void {
 		const info = this.universe?.resolve(key);
 		if (!info || !this.universe) return;
+		this.letGo();
 		this.target = info;
 		this.flight.flyTo(key, info.pos, this.universe.arriveDistance(info));
 		this.emitFlight(true);
@@ -380,6 +394,36 @@ export class SkyEngine implements Engine {
 		this.links?.set(this.linkLines, this.placePosition);
 	}
 
+	showShips(ships: ShipMark[]): void {
+		this.ships.set(ships);
+	}
+
+	follow(id: string | null): void {
+		if (id === null) {
+			this.letGo();
+			return;
+		}
+		if (!this.ships.has(id) || this.following.id === id) return;
+		this.following.stop(this.flight);
+		this.target = null;
+		this.following.start(id);
+		this.emitFlight(true);
+	}
+
+	shipState(): { p: [number, number, number]; v: [number, number, number] } | null {
+		if (!this.ready) return null;
+		const f = this.flight;
+		const v = f.forward(this.v1).multiplyScalar(f.speed);
+		return { p: [f.pos.x, f.pos.y, f.pos.z], v: [v.x, v.y, v.z] };
+	}
+
+	/** Stops following a ship, if you were. */
+	private letGo() {
+		if (this.following.id === null) return;
+		this.following.stop(this.flight);
+		this.emitFlight(true);
+	}
+
 	private readonly placePosition = (key: PlaceKey) => this.universe?.resolve(key)?.pos ?? null;
 
 	resize(): void {
@@ -405,6 +449,7 @@ export class SkyEngine implements Engine {
 		this.resizer?.disconnect();
 		this.input?.dispose();
 		this.labels?.dispose();
+		this.shipTags?.dispose();
 		this.links?.dispose();
 		this.links = null;
 		this.linkLines = [];
@@ -442,7 +487,8 @@ export class SkyEngine implements Engine {
 		});
 		this.renderer = r;
 		// phones: never more than two device pixels per CSS pixel
-		r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+		this.fullPixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+		r.setPixelRatio(this.fullPixelRatio);
 		r.setClearColor(palette.sky, 1);
 		r.autoClear = false;
 		// tone mapping happens once, at the end of the postprocessing chain
@@ -595,9 +641,11 @@ export class SkyEngine implements Engine {
 		this.composer.addPass(new EffectPass(this.camera, bloom, tone));
 
 		this.labels = new LabelLayer(this.labelRoot);
+		this.shipTags = new ShipTags(this.labelRoot, (id) => this.follow(id));
 		this.input = new Input(this.canvas, this.ship.look, {
 			tap: (x, y) => this.tap(x, y),
 			control: () => {
+				this.letGo();
 				if (!this.flight.autopilot) return;
 				this.flight.takeControl();
 				this.target = null;
@@ -735,8 +783,11 @@ export class SkyEngine implements Engine {
 		const composer = this.composer;
 		const u = this.universe;
 		if (!r || !ship || !composer || !u) return;
-		const dt = Math.min(0.05, Math.max(0, (now - this.lastT) / 1000));
+		const frameMs = now - this.lastT;
+		const dt = Math.min(0.05, Math.max(0, frameMs / 1000));
 		this.lastT = now;
+		const scale = this.detail.frame(frameMs);
+		if (scale !== null) this.setDetail(scale);
 		const f = this.flight;
 
 		if (now - this.envAt > SURROUNDINGS_MS) {
@@ -745,10 +796,18 @@ export class SkyEngine implements Engine {
 		}
 
 		this.input?.apply(dt, f);
+		const fo = this.following;
+		if (fo.id !== null) {
+			if (this.ships.position(fo.id, Date.now(), this.shipAt)) {
+				this.ships.velocity(fo.id, this.shipVel);
+				fo.before(f, this.shipAt, this.shipVel);
+			} else this.letGo(); // they landed
+		}
 		const arriving = f.autopilot && !f.autopilot.reached ? f.autopilot.key : null;
 		const arrived = f.step(dt) === 'arrived';
+		if (fo.id !== null) fo.after(f, this.shipAt, this.shipVel, dt);
 		ship.update(dt, f);
-		if (arrived && arriving) {
+		if (arrived && arriving && arriving !== FOLLOW_KEY) {
 			const name = this.target?.key === arriving ? this.target.name : (u.name(arriving) ?? '');
 			this.events.emit('arrive', { key: arriving, name });
 			this.emitFlight(true);
@@ -810,11 +869,21 @@ export class SkyEngine implements Engine {
 		if (this.ready) {
 			if (now - this.whereAt >= EVENT_MS) this.emitWhere(false);
 			const sent = this.sentFlight;
-			const apKey = f.autopilot && !f.autopilot.reached ? f.autopilot.key : null;
+			const apKey = this.placeAutopilot()?.key ?? null;
 			if (sent && (sent.mode !== f.mode || (sent.target?.key ?? null) !== apKey))
 				this.emitFlight(true);
 			else if (now - this.flightAt >= EVENT_MS) this.emitFlight(false);
 		}
+	}
+
+	/** Draws at `scale` of the full pixel ratio (slow frames lower it; see detail.ts). */
+	private setDetail(scale: number) {
+		const r = this.renderer;
+		if (!r || !this.composer) return;
+		r.setPixelRatio(this.fullPixelRatio * scale);
+		this.pixelRatio.value = r.getPixelRatio();
+		if (this.size.w && this.size.h) this.composer.setSize(this.size.w, this.size.h, false);
+		this.events.emit('detail', { scale, frameMs: this.detail.frameMs });
 	}
 
 	private setFov(fov: number) {
@@ -1344,6 +1413,18 @@ export class SkyEngine implements Engine {
 		const sy = (-c.y * 0.5 + 0.5) * h;
 		const hw = Math.abs(e.x - c.x) * 0.5 * w + 12;
 		L.commit(sx, sy, ship.ready ? hw : -1e9, ship.ready ? hw * 0.36 : -1e9);
+
+		const T = this.shipTags;
+		if (T) {
+			T.begin();
+			const followId = this.following.id;
+			const list = this.ships.closest(eye, Date.now(), followId);
+			for (let k = 0; k < list.length; k++) {
+				const o = list[k];
+				if (onScreen(o.now.x, o.now.y, o.now.z)) T.place(o, sp.x, sp.y, o.id === followId);
+			}
+			T.commit();
+		}
 	}
 
 	// ---------- events ----------
@@ -1355,6 +1436,7 @@ export class SkyEngine implements Engine {
 		const was = this.sentWhere;
 		const nearKey = near ? nb.key : null;
 		const nearName = near ? nb.name : null;
+		const othersNear = this.ships.anyWithin(this.flight.pos, NEARBY_PC, Date.now());
 		if (
 			!force &&
 			was &&
@@ -1362,6 +1444,7 @@ export class SkyEngine implements Engine {
 			was.nearKey === nearKey &&
 			was.region === this.region.name &&
 			was.regionKey === this.region.key &&
+			was.othersNear === othersNear &&
 			Math.abs(was.lyFromSun - lyFromSun) <= Math.max(1e-4, lyFromSun * 1e-3)
 		)
 			return;
@@ -1371,7 +1454,8 @@ export class SkyEngine implements Engine {
 			nearKey,
 			lyFromSun,
 			region: this.region.name,
-			regionKey: this.region.key
+			regionKey: this.region.key,
+			othersNear
 		};
 		this.events.emit('where', this.sentWhere);
 	}
@@ -1379,7 +1463,8 @@ export class SkyEngine implements Engine {
 	private emitFlight(force: boolean) {
 		const f = this.flight;
 		const mode: FlightMode = f.mode;
-		const ap = f.autopilot && !f.autopilot.reached ? f.autopilot : null;
+		const ap = this.placeAutopilot();
+		const following = this.following.id;
 		const speedLyPerSec = lyFromPc(f.speed);
 		const lyToGo = ap ? lyFromPc(f.distanceToGo()) : 0;
 		const was = this.sentFlight;
@@ -1388,6 +1473,7 @@ export class SkyEngine implements Engine {
 			was &&
 			was.mode === mode &&
 			was.target?.key === ap?.key &&
+			(was.following?.id ?? null) === following &&
 			was.throttle === f.throttle &&
 			close(was.speedLyPerSec, speedLyPerSec) &&
 			close(was.target?.lyToGo ?? 0, lyToGo)
@@ -1400,8 +1486,15 @@ export class SkyEngine implements Engine {
 			target: ap
 				? { key: ap.key, name: this.target?.name ?? this.universe?.name(ap.key) ?? '', lyToGo }
 				: null,
-			throttle: f.throttle
+			throttle: f.throttle,
+			following: following ? { id: following } : null
 		};
 		this.events.emit('flight', this.sentFlight);
+	}
+
+	/** The autopilot flying to a place (not chasing a ship), until it has arrived. */
+	private placeAutopilot() {
+		const ap = this.flight.autopilot;
+		return ap && !ap.reached && ap.key !== FOLLOW_KEY ? ap : null;
 	}
 }

@@ -41,6 +41,17 @@ describe('TopBar while flying', () => {
 			.toHaveAttribute('aria-pressed', 'true');
 	});
 
+	it('shows Sound pressed while music plays, and not pressed otherwise', async () => {
+		const screen = await render(TopBar, { ...handlers(), soundOn: true });
+		await expect
+			.element(screen.getByRole('button', { name: 'Sound' }))
+			.toHaveAttribute('aria-pressed', 'true');
+		const off = await render(TopBar, handlers());
+		await expect
+			.element(off.getByRole('button', { name: 'Sound' }).last())
+			.toHaveAttribute('aria-pressed', 'false');
+	});
+
 	it('calls back for Notes, Take me somewhere, Sound and You', async () => {
 		const h = handlers();
 		const screen = await render(TopBar, h);

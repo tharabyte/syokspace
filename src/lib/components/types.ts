@@ -17,7 +17,8 @@ export type IconName =
 	| 'reply'
 	| 'back'
 	| 'image'
-	| 'place';
+	| 'place'
+	| 'bell';
 
 /** What the ship is doing, as the FlightPad words it. */
-export type FlightMode = 'cruising' | 'still' | 'autopilot';
+export type FlightMode = 'cruising' | 'still' | 'autopilot' | 'following';

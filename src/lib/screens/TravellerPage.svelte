@@ -1,7 +1,7 @@
 <script lang="ts">
-	// 5.1 A traveller, as far as M4 goes: who they are, since when they fly,
-	// and their notes, newest first. A note opens at its place. Follow ship
-	// (M5) and Write a letter (M6) come later; profiles have no bio.
+	// 5.1 A traveller: who they are, since when they fly, Follow ship while
+	// they fly, and their notes, newest first. A note opens at its place.
+	// Write a letter (M6) comes later; profiles have no bio.
 	import Avatar from '#lib/components/Avatar.svelte';
 	import Button from '#lib/components/Button.svelte';
 	import Empty from '#lib/components/Empty.svelte';
@@ -21,7 +21,8 @@
 		onClose,
 		onOpen,
 		onMore,
-		onRetry
+		onRetry,
+		onFollow
 	}: {
 		name: string;
 		hue: number;
@@ -34,6 +35,8 @@
 		onOpen: (id: string) => void;
 		onMore: () => void;
 		onRetry: () => void;
+		/** Given only while their ship is in the sky. */
+		onFollow?: () => void;
 	} = $props();
 </script>
 
@@ -45,8 +48,13 @@
 			<span class="sk-quiet">{line}</span>
 		</div>
 	{/snippet}
-	<section class="list" aria-label={messages.notes} aria-busy={notes.loading}>
-		<span class="sk-eyebrow" aria-hidden="true">{messages.notes}</span>
+	{#if onFollow}
+		<Button variant="primary" block onclick={onFollow}>
+			<Icon name="ship" size={16} />{messages.followShip}
+		</Button>
+	{/if}
+	<section class="list" aria-label={messages.notesBy(name)} aria-busy={notes.loading}>
+		<span class="sk-eyebrow" aria-hidden="true">{messages.notesBy(name)}</span>
 		{#each notes.rows as row (row.id)}
 			<Row
 				mark="star"

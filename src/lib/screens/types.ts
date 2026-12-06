@@ -27,3 +27,6 @@ export type RowModel = {
 
 /** A list that loads: what it has, whether it is still loading, what went wrong. */
 export type Loading = { loading: boolean; error: string | null };
+
+/** Which list You shows. */
+export type YouTab = 'updates' | 'notes';

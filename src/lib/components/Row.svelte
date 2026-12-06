@@ -12,8 +12,8 @@
 		selected,
 		onclick
 	}: {
-		/** What the row is, by colour: a place (gold), a link (cyan). */
-		mark: 'star' | 'link';
+		/** What the row is, by colour: a place (gold), a link (cyan), a reply (blue). */
+		mark: 'star' | 'link' | 'reply';
 		icon: IconName;
 		title: string;
 		sub?: string;

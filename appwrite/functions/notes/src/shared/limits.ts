@@ -29,3 +29,8 @@ export const NAME_MAX_CHARS = 40;
 export const HANDLE_MIN_CHARS = 3;
 /** Longest handle, in characters (a-z, 0-9 and _). */
 export const HANDLE_MAX_CHARS = 20;
+/**
+ * Places one person can watch. Checked in the UI only: watches are written
+ * straight from the browser, and Appwrite cannot count a person's rows.
+ */
+export const WATCHES_MAX = 100;

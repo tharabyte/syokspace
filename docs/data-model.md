@@ -48,6 +48,39 @@ search matches whole words and the start of a word, in any case ("tan",
 "Rey", "mar" find Mei Lin Tan, Daniel Reyes, Leo Marsh); it does not match
 inside a word. A count of notes at a place counts only notes you may read.
 
+## Reading for Updates
+
+You, Updates (5.2) reads with what is already allowed; it adds no index.
+Each read takes the newest 30 (`UPDATES_READ`), the ids 50 at a time.
+
+| Read | Query | Index |
+|---|---|---|
+| Your notes (`listNotesBy`) | `equal('authorId', you)`, newest first, 100 | `by_author` |
+| Replies to them (`repliesToMany`) | `equal('noteId', [50 at most])`, newest first | `by_note` |
+| Links to them (`linksToMany`) | `equal('toNoteId', [50 at most])`, newest first | `by_to_note` |
+| New notes where you watch (`notesAtMany`) | `equal('place', [50 at most])`, newest first | `by_place` |
+
+Your own replies, links and notes are left out in the read
+(`notEqual('authorId', you)`), so they never crowd out others'. While you fly, new rows in
+notes, replies and links arrive live and read Updates again after 1.5 s.
+When you last looked is kept in the browser (`syokspace:updates-seen:<id>`);
+anything newer lights the dot on You.
+
+## Presence (other travellers)
+
+Not a table: Appwrite Presences. Someone signed in and flying keeps one
+presence, its id their user id, status `flying`, metadata `{ p, v }` (where
+their ship is, parsecs from the Sun, and its velocity, parsecs a second),
+read `Role.users()`. It is sent over the live connection
+(`realtime.upsertPresence`), so it goes when the tab closes; signing out
+deletes it first. It is told every 2 s while the ship moves and every 15 s
+while it holds still; others carry each ship on from its last report and drop
+it after 45 s unheard.
+
+Appwrite gives guests no presence read or write, so guests neither see nor
+show ships. Names and colours come from `profiles`, never from the presence.
+Checked on develop by `tests/permissions/presences.test.ts`.
+
 ## Functions
 
 The Free plan allows 1 database, 3 buckets and 5 functions. The rule-bound
@@ -91,6 +124,7 @@ right left and a second attach is refused.
 | Photo long side after shrinking | 1600 px |
 | Letter length | 1000 characters |
 | Station members | 30 |
+| Places one person watches | 100 (checked in the app only: Appwrite cannot count a person's rows; all are read at once) |
 
 ## Status
 Schema written in `appwrite/appwrite.config.json` and held to this page and

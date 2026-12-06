@@ -45,8 +45,10 @@ describe('TravellerPage', () => {
 	it('lists their notes by place, quoted, with how long ago, and opens one', async () => {
 		const p = props();
 		const screen = await render(TravellerPage, p);
-		const list = screen.getByRole('region', { name: 'Notes' });
-		await expect.element(list.getByText('Notes', { exact: true })).toHaveClass('sk-eyebrow');
+		const list = screen.getByRole('region', { name: 'Notes by Aina' });
+		await expect
+			.element(list.getByText('Notes by Aina', { exact: true }))
+			.toHaveClass('sk-eyebrow');
 		const vega = list.getByRole('button', { name: /Vega/ });
 		await expect.element(vega.getByText('2h')).toHaveClass('sk-row__end');
 		await vega.click();
@@ -77,5 +79,21 @@ describe('TravellerPage', () => {
 		const failed = await render(TravellerPage, q);
 		await failed.getByRole('button', { name: 'Try again' }).click();
 		expect(q.onRetry).toHaveBeenCalled();
+	});
+
+	it('offers Follow ship while they fly, and follows', async () => {
+		const onFollow = vi.fn();
+		const screen = await render(TravellerPage, props({ onFollow }));
+		const follow = screen.getByRole('button', { name: 'Follow ship' });
+		await expect.element(follow).toHaveClass('sk-btn--primary');
+		await follow.click();
+		expect(onFollow).toHaveBeenCalledOnce();
+	});
+
+	it('has no Follow ship while they are not flying', async () => {
+		const screen = await render(TravellerPage, props());
+		await expect
+			.element(screen.getByRole('button', { name: 'Follow ship' }))
+			.not.toBeInTheDocument();
 	});
 });

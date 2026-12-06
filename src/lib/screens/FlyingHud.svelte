@@ -14,6 +14,7 @@
 		toast,
 		active,
 		youNew = false,
+		soundOn = false,
 		onSteer,
 		onThrottle,
 		onStop,
@@ -38,6 +39,8 @@
 		/** The Dock item running now (Somewhere during autopilot). */
 		active?: 'notes' | 'somewhere' | 'write';
 		youNew?: boolean;
+		/** Music is on. */
+		soundOn?: boolean;
 		/** Thumb stick, below desktop: x right, y up, -1..1; 0, 0 on release. */
 		onSteer: (x: number, y: number) => void;
 		onThrottle: (value: number) => void;
@@ -59,6 +62,7 @@
 <div class={['sk-app', 'screen', panel && 'sk-app--panel']}>
 	<TopBar
 		{youNew}
+		{soundOn}
 		notesOn={active === 'notes'}
 		{search}
 		{onNotes}

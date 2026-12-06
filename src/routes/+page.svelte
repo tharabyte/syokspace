@@ -16,6 +16,7 @@
 	import TravellerPage from '#lib/screens/TravellerPage.svelte';
 	import WelcomeScreen from '#lib/screens/WelcomeScreen.svelte';
 	import YouPanel from '#lib/screens/YouPanel.svelte';
+	import type { YouTab } from '#lib/screens/types.ts';
 	import { FeedView, NEAR_YOU_LY, SomewherePlaces, type FeedTab } from '#lib/state/feed.svelte.ts';
 	import { SearchSession, type Found } from '#lib/state/find.svelte.ts';
 	import { NotesSession } from '#lib/state/notes.svelte.ts';
@@ -23,6 +24,10 @@
 	import { Session } from '#lib/state/session.svelte.ts';
 	import { SkySession } from '#lib/state/sky.svelte.ts';
 	import { TravellerView } from '#lib/state/traveller.svelte.ts';
+	import { Travellers } from '#lib/state/travellers.svelte.ts';
+	import { Music } from '#lib/state/music.svelte.ts';
+	import { Updates } from '#lib/state/updates.svelte.ts';
+	import { Watching } from '#lib/state/watching.svelte.ts';
 	import { dataErrorWords } from '#lib/state/words.ts';
 
 	let canvas: HTMLCanvasElement;
@@ -42,6 +47,25 @@
 				: null,
 		askSignIn: () => openSignIn()
 	});
+	/** Your user id once you are signed in and named, else null. */
+	const myId = () => (session.status === 'ready' && session.me ? session.me.id : null);
+	const watching = new Watching({
+		me: myId,
+		say: (text) => notes.say(text),
+		askSignIn: () => openSignIn()
+	});
+	const updates = new Updates({ me: myId, places: () => watching.places });
+	const music = new Music();
+	const travellers = new Travellers({
+		me: myId,
+		sky: {
+			showShips: (ships) => sky?.showShips(ships),
+			shipState: () => sky?.shipState() ?? null
+		}
+	});
+	/** You: which list shows, and your notes once the panel has opened. */
+	let youTab = $state<YouTab>('updates');
+	let mine = $state<TravellerView | null>(null);
 	const search = new SearchSession({ sky: () => sky });
 	const panels = new Panels({ notes: () => notes, search: () => search });
 	const somewherePlaces = new SomewherePlaces();
@@ -82,7 +106,16 @@
 		notes.start();
 		const resize = () => engine.resize();
 		addEventListener('resize', resize);
+		// music remembered as on waits for a tap before it may sound; on touch
+		// screens only the end of a tap counts as one, so pointerup, not pointerdown
+		const tap = () => music.resume();
+		addEventListener('pointerup', tap);
+		addEventListener('keydown', tap);
 		return () => {
+			removeEventListener('pointerup', tap);
+			removeEventListener('keydown', tap);
+			music.dispose();
+			updates.clear();
 			removeEventListener('resize', resize);
 			narrow.removeEventListener('change', measure);
 			search.dispose();
@@ -91,10 +124,21 @@
 		};
 	});
 
-	// a place tapped in the sky opens its notes; empty sky closes them
+	// a place tapped in the sky opens its notes, and lets go of a ship you follow; empty sky closes them
 	$effect(() => {
 		const selected = sky?.phase === 'flying' ? sky.selected : null;
-		untrack(() => notes.follow(selected));
+		untrack(() => {
+			if (selected) sky?.follow(null);
+			notes.follow(selected);
+		});
+	});
+
+	// others' ships in the sky, and yours to them, while you fly signed in (guests have no presence)
+	$effect(() => {
+		const flying = myId() !== null && sky?.phase === 'flying';
+		if (!flying) return;
+		untrack(() => travellers.start());
+		return () => void travellers.stop();
 	});
 
 	// one panel at a time: the notes panels opening put the rest away, and so do the search results
@@ -103,6 +147,37 @@
 	});
 	$effect(() => {
 		if (search.open) untrack(() => panels.searchOpened());
+	});
+
+	// signed in: your watches, then Updates, which listens while you fly; signed out: none
+	$effect(() => {
+		const id = myId();
+		untrack(() => {
+			if (id) {
+				void watching.load().then(() => updates.load());
+				updates.start();
+			} else {
+				watching.clear();
+				updates.clear();
+				mine = null;
+			}
+		});
+	});
+
+	// You open: Updates read again and seen, so the dot goes out; your notes read once
+	const youOpen = $derived(panels.side?.kind === 'you');
+	$effect(() => {
+		if (!youOpen) return;
+		untrack(() => {
+			void updates.load();
+			if (!mine && session.profile) {
+				mine = new TravellerView(session.profile);
+				void mine.load();
+			}
+		});
+	});
+	$effect(() => {
+		if (youOpen && updates.items) untrack(() => updates.seen());
 	});
 
 	const writing = $derived(notes.view?.kind === 'write' || notes.view?.kind === 'pick');
@@ -260,16 +335,22 @@
 
 	async function signOut() {
 		leaving = { busy: true };
+		// your ship leaves the sky while the session can still say so
+		await travellers.stop();
 		const code = await session.signOut();
 		leaving = code ? { busy: false, error: messages.signOutFailed } : { busy: false };
+		// still signed in: back in the sky
+		if (code && sky?.phase === 'flying') travellers.start();
 		if (!code) {
 			panels.closeSide();
 			notes.signedOut();
 		}
 	}
 
-	// Sound arrives in a later milestone.
-	const later = () => {};
+	/** An update opens the note it is about, at its place. */
+	function openUpdate(id: string) {
+		openNote(updates.items.find((item) => item.id === id)?.note);
+	}
 </script>
 
 <svelte:head>
@@ -278,7 +359,7 @@
 </svelte:head>
 
 {#snippet notesPanel()}
-	<NotesPanel {notes} />
+	<NotesPanel {notes} {watching} />
 {/snippet}
 
 {#snippet youPanel()}
@@ -287,6 +368,26 @@
 			name={session.profile.name}
 			handle={session.profile.handle}
 			hue={session.profile.hue}
+			tab={youTab}
+			updates={{
+				loading: updates.loading,
+				error: updates.error,
+				rows: updates.items.map(({ id, kind, title, sub, end }) => ({ id, kind, title, sub, end }))
+			}}
+			notes={{
+				loading: mine?.loading ?? true,
+				error: mine?.error ?? null,
+				rows: (mine?.notes ?? []).map((n) => mine!.row(n, notes.now))
+			}}
+			moreNotes={!!mine?.next}
+			loadingMore={mine?.loadingMore ?? false}
+			music={music.on}
+			onTab={(tab: YouTab) => (youTab = tab)}
+			onOpenUpdate={openUpdate}
+			onOpenNote={(id: string) => openNote(mine?.notes.find((n) => n.$id === id))}
+			onMoreNotes={() => mine?.more()}
+			onRetry={() => (youTab === 'updates' ? updates.load() : mine?.retry())}
+			onMusic={() => music.toggle()}
 			signingOut={leaving.busy}
 			error={leaving.error}
 			onClose={() => panels.closeSide()}
@@ -362,6 +463,12 @@
 			onOpen={(id: string) => openNote(traveller.notes.find((n) => n.$id === id))}
 			onMore={() => traveller.more()}
 			onRetry={() => traveller.retry()}
+			onFollow={travellers.isFlying(traveller.profile.$id)
+				? () => {
+						sky?.follow(traveller.profile.$id);
+						panels.closeSide();
+					}
+				: undefined}
 		/>
 	{/if}
 {/snippet}
@@ -410,7 +517,9 @@
 				onSomewhere={() => somewhere()}
 				onNotes={openFeed}
 				onWrite={() => notes.startWrite()}
-				onSound={later}
+				youNew={updates.fresh}
+				soundOn={music.on}
+				onSound={() => music.toggle()}
 				onYou={you}
 				onToastAction={() => toast?.run?.()}
 				search={findBar}

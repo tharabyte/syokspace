@@ -1,6 +1,6 @@
 // The one sky session: owns the engine and keeps what the screens show in runes state.
 // The engine is plain TypeScript; only reports cross into reactivity, never three.js objects.
-import type { Engine, EngineOptions, PlaceInfo } from '#lib/engine/api.ts';
+import type { Engine, EngineOptions, PlaceInfo, ShipMark } from '#lib/engine/api.ts';
 import { hudFlight, hudWhere, type FlightReport, type WhereReport } from './hud.ts';
 
 export type Phase = 'loading' | 'failed' | 'welcome' | 'flying';
@@ -24,12 +24,15 @@ export class SkySession {
 	selected = $state<{ key: string; name: string } | null>(null);
 	/** places passed this visit, newest first, each once, at most PASSED_MAX */
 	passed = $state<string[]>([]);
+	/** the user id of the traveller whose ship you follow; null when none */
+	following = $state<string | null>(null);
 	#where = $state<WhereReport>({ near: null, nearKey: null, lyFromSun: 0, region: '' });
 	#flight = $state<FlightReport>({ mode: 'still', speedLyPerSec: 0, target: null });
 
 	where = $derived(hudWhere(this.#where));
 	flight = $derived(hudFlight(this.#flight, this.throttle));
-	autopilot = $derived(this.#flight.mode === 'autopilot');
+	/** flying itself to a place; following steers too, but is not this */
+	autopilot = $derived(this.#flight.mode === 'autopilot' && !this.#flight.following);
 	/** the key of the place you are beside, if any */
 	nearKey = $derived(this.#where.nearKey);
 
@@ -37,6 +40,8 @@ export class SkySession {
 	#off: (() => void)[] = [];
 	#options: EngineOptions;
 	#load: LoadEngine;
+	/** the last ships given, kept for an engine that is still loading */
+	#ships: ShipMark[] = [];
 
 	constructor(options: EngineOptions, load: LoadEngine = loadEngine) {
 		this.#options = options;
@@ -50,6 +55,7 @@ export class SkySession {
 		this.progress = 0;
 		const engine = await this.#load(this.#options);
 		this.#engine = engine;
+		engine.showShips(this.#ships);
 		this.#off = [
 			engine.on('progress', (e) => {
 				this.step = e.step;
@@ -61,7 +67,13 @@ export class SkySession {
 				if (e.nearKey && e.nearKey !== this.#where.nearKey) this.#pass(e.nearKey);
 				this.#where = e;
 			}),
-			engine.on('flight', (e) => (this.#flight = e)),
+			engine.on('flight', (e) => {
+				this.#flight = e;
+				const following = e.following?.id ?? null;
+				// following takes the throttle and hands it back at 0: show what the engine has
+				if (following !== this.following) this.throttle = e.throttle;
+				this.following = following;
+			}),
 			engine.on('select', (e) => {
 				this.selected = e.key ? { key: e.key, name: e.name ?? this.#name(e.key) } : null;
 			}),
@@ -130,6 +142,22 @@ export class SkySession {
 		this.#engine?.showLinks(lines);
 	}
 
+	/** Other travellers' ships, replacing the last set (see Engine.showShips). */
+	showShips(ships: ShipMark[]): void {
+		this.#ships = ships;
+		this.#engine?.showShips(ships);
+	}
+
+	/** Follows a traveller's ship; null lets go. */
+	follow(id: string | null): void {
+		this.#engine?.follow(id);
+	}
+
+	/** Your ship's position and velocity, to tell others; null before the sky has loaded. */
+	shipState(): { p: [number, number, number]; v: [number, number, number] } | null {
+		return this.#engine?.shipState() ?? null;
+	}
+
 	#name(key: string): string {
 		return this.describe(key)?.name ?? key;
 	}
@@ -148,5 +176,6 @@ export class SkySession {
 		this.#flight = { mode: 'still', speedLyPerSec: 0, target: null };
 		this.selected = null;
 		this.passed = [];
+		this.following = null;
 	}
 }

@@ -45,7 +45,7 @@ test.describe('on a desktop', () => {
 		await expect(star).toBeHidden();
 		const her = page.getByRole('region', { name: 'Aina' });
 		await expect(her.getByText('@aina · flying since Nov 2026')).toBeVisible();
-		const notes = her.getByRole('region', { name: 'Notes' });
+		const notes = her.getByRole('region', { name: 'Notes by Aina' });
 		await notes.getByRole('button', { name: /Betelgeuse/ }).click();
 
 		const thread = page.getByRole('region', { name: 'A note on Betelgeuse' });

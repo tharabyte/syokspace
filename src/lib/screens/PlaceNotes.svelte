@@ -4,6 +4,7 @@
 	import Button from '#lib/components/Button.svelte';
 	import Empty from '#lib/components/Empty.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import IconButton from '#lib/components/IconButton.svelte';
 	import NoteCard from '#lib/components/NoteCard.svelte';
 	import Panel from '#lib/components/Panel.svelte';
 	import Tabs from '#lib/components/Tabs.svelte';
@@ -21,6 +22,7 @@
 		linked,
 		more = false,
 		loadingMore = false,
+		watched = false,
 		onTab,
 		onMore,
 		onRetry,
@@ -28,7 +30,8 @@
 		onWrite,
 		onReply,
 		onLink,
-		onOpenLink
+		onOpenLink,
+		onWatch
 	}: {
 		name: string;
 		/** "Star in Lyra". */
@@ -41,6 +44,8 @@
 		/** More notes are there to load. */
 		more?: boolean;
 		loadingMore?: boolean;
+		/** You watch this place: the bell shows pressed. */
+		watched?: boolean;
 		onTab: (tab: Tab) => void;
 		onMore: () => void;
 		onRetry: () => void;
@@ -49,6 +54,8 @@
 		onReply: (id: string) => void;
 		onLink: (id: string) => void;
 		onOpenLink: (id: string, index: number) => void;
+		/** Watch the place, or stop; left out, there is no bell. */
+		onWatch?: () => void;
 	} = $props();
 
 	const uid = $props.id();
@@ -113,6 +120,15 @@
 		<Button variant="primary" block onclick={onWrite}>
 			<Icon name="pen" size={16} />{messages.writeANote}
 		</Button>
+		{#if onWatch}
+			<IconButton
+				icon="bell"
+				size={16}
+				label={messages.watchPlace(name)}
+				pressed={watched}
+				onclick={onWatch}
+			/>
+		{/if}
 	{/snippet}
 </Panel>
 

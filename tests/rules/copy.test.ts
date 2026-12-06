@@ -8,6 +8,7 @@ const CAPITALISED_NAME = /\b(Syokspace|SyokSpace|SYOKSPACE|Tharabyte|TharaByte|T
 // Arguments to render each message that is a function.
 const SAMPLE_ARGS: Record<string, unknown[]> = {
 	hueName: [40],
+	followName: ['Aina'],
 	fromTheSun: ['25 ly'],
 	photoTooBig: [14_900_000],
 	charactersLeft: [12],
@@ -32,6 +33,7 @@ const SAMPLE_ARGS: Record<string, unknown[]> = {
 	onPlace: ['Deneb'],
 	timeAgo: [2, 'h'],
 	photoBy: ['Mei'],
+	notesBy: ['Aina'],
 	replyCount: [3],
 	linksTo: ['Altair'],
 	theirNote: ['Aina'],
@@ -53,7 +55,12 @@ const SAMPLE_ARGS: Record<string, unknown[]> = {
 	nextNoteLinksTo: ["Aina's note on Vega"],
 	noNotesNear: [50],
 	foundSummary: [2, true],
-	flyingSince: ['Nov 2026']
+	flyingSince: ['Nov 2026'],
+	watchPlace: ['Vega'],
+	repliedOn: ['Mei', 'Vega'],
+	linkedYourNote: ['Daniel'],
+	fromANoteOn: ['Altair'],
+	wroteOn: ['Aina', 'Vega']
 };
 
 function rendered(): (readonly [string, string])[] {

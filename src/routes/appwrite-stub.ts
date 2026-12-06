@@ -220,6 +220,28 @@ export async function stubAppwrite(page: Page, options: { signedIn?: boolean } =
 			return found ? json(200, found) : refuse(404, 'row_not_found');
 		}
 
+		// watches are the one table people write straight from the browser
+		const watches = /^\/tablesdb\/[^/]+\/tables\/watches\/rows$/.test(path);
+		if (method === 'POST' && watches) {
+			if (!state.signedIn) return refuse(401, 'user_unauthorized');
+			const input = body as { rowId: string; data: { place: string } };
+			const watch = row({ $id: input.rowId, place: input.data.place });
+			(state.tables.watches ??= []).push(watch);
+			return json(201, watch);
+		}
+		if (method === 'DELETE' && one?.[1] === 'watches') {
+			state.tables.watches = (state.tables.watches ?? []).filter((r) => r.$id !== one[2]);
+			return route.fulfill({ status: 204, headers: cors });
+		}
+
+		// nobody else is flying
+		if (method === 'GET' && path === '/presences')
+			return state.signedIn
+				? json(200, { total: 0, presences: [] })
+				: refuse(401, 'general_unauthorized_scope');
+		if (method === 'DELETE' && path.startsWith('/presences/'))
+			return route.fulfill({ status: 204, headers: cors });
+
 		if (method === 'POST' && path === '/storage/buckets/photos/files') {
 			const id = `pic${state.photos.size + 1}`;
 			state.photos.add(id);

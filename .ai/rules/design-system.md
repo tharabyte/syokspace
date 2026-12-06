@@ -59,7 +59,7 @@ has its link and the sync steps. The repo holds copies, never forks.
 | `Icon` | Lucide line icon by name, or the filled spark; the only Lucide import |
 | `Brand` | `sk-brand`: the spark and the word, a link home |
 | `Button` | `sk-btn` with `variant` (primary, ghost, glass, quiet, danger), `size`, `block`; a glass button with `aria-pressed` true shows on (Notes while the feed is open) |
-| `IconButton` | `sk-iconbtn`: one icon, an `aria-label`, `glass`, `on`, `disabled` and a dot for something new |
+| `IconButton` | `sk-iconbtn`: one icon, an `aria-label`, `glass`, `on`, `disabled` and a dot for something new; `pressed` sets `aria-pressed` and turns it gold (`sk-iconbtn--on`: watching, music on) |
 | `TopBar` | `sk-top`: `arrive` (brand, and Sign in when `onSignIn` is given) or `fly` (brand, search, Notes, Take me somewhere, sound, you); `search` takes the live field, `notesOn` presses Notes |
 | `WhereCard` | `sk-where`: the nearest place and one second line |
 | `FlightPad` | `sk-flight`: throttle gauge (a slider: drag or arrow keys), mode in words, reading, Stop |
@@ -75,7 +75,8 @@ has its link and the sync steps. The repo holds copies, never forks.
 | `NoteCard` | `sk-note`: avatar, who, meta, words with their line breaks, photo, `sk-linkref` chips, Reply (with the count) and Link; `mine`, `arrived`; `onOpen` makes the words open the note (the feed) |
 | `ReplyItem` | `sk-reply`: one reply in a thread, a tinted block |
 | `LinkChip` | `sk-linkref`: "Links to <b>Altair</b>", not a button (the note being written) |
-| `Row` | `sk-row`: mark (star, link), title, quiet line, end; `selected` ticks it and sets `aria-pressed` |
+| `Row` | `sk-row`: mark (star, link, reply), title, quiet line, end; `selected` ticks it and sets `aria-pressed` |
+| `Toggle` | `sk-toggle`: a switch (`role="switch"`, `aria-checked`) with its label and a quiet hint, words on the left (Music) |
 | `Tabs` | `sk-seg` as a tab list: one tab stop, arrow keys, Home and End, `aria-controls` its panel |
 | `SearchBox` | `sk-search__box` with a named search input |
 | `SearchField` | `sk-search`: the top bar's combobox, `/` focuses it; arrow keys, Enter, Escape; holds the floating results |

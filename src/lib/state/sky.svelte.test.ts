@@ -53,6 +53,12 @@ function fakeEngine(startResult: 'ready' | 'failed' = 'ready') {
 			Object.values(PLACES).filter((p) => query && p.name.toLowerCase().includes(query))
 		),
 		showLinks: vi.fn(),
+		showShips: vi.fn(),
+		follow: vi.fn(),
+		shipState: vi.fn(() => ({
+			p: [1, 2, 3] as [number, number, number],
+			v: [0, 0, -1] as [number, number, number]
+		})),
 		resize: vi.fn(),
 		dispose: vi.fn()
 	} satisfies Engine;
@@ -112,13 +118,15 @@ describe('SkySession', () => {
 			nearKey: 'star:91262',
 			lyFromSun: 25,
 			region: 'Milky Way',
-			regionKey: null
+			regionKey: null,
+			othersNear: false
 		});
 		emit('flight', {
 			mode: 'autopilot',
 			speedLyPerSec: 3,
 			throttle: 1,
-			target: { key: 'star:97649', name: 'Altair', lyToGo: 14 }
+			target: { key: 'star:97649', name: 'Altair', lyToGo: 14 },
+			following: null
 		});
 		expect(sky.where).toEqual({ near: 'Near Vega', sub: '25 ly from the Sun' });
 		expect(sky.flight.reading).toBe('14 ly to go');
@@ -135,7 +143,8 @@ describe('SkySession', () => {
 			nearKey: 'star:91262',
 			lyFromSun: 25,
 			region: 'Milky Way',
-			regionKey: null
+			regionKey: null,
+			othersNear: false
 		});
 		expect(engine.dispose).toHaveBeenCalled();
 		expect(sky.where.near).toBe('Open space');
@@ -179,7 +188,8 @@ describe('SkySession', () => {
 			nearKey: 'star:91262',
 			lyFromSun: 25,
 			region: '',
-			regionKey: null
+			regionKey: null,
+			othersNear: false
 		});
 		expect(sky.nearKey).toBe('star:91262');
 	});
@@ -190,7 +200,14 @@ describe('SkySession', () => {
 		const sky = new SkySession(options, () => Promise.resolve(engine));
 		await sky.start();
 		const where = (nearKey: string | null) =>
-			emit('where', { near: nearKey, nearKey, lyFromSun: 1, region: '', regionKey: null });
+			emit('where', {
+				near: nearKey,
+				nearKey,
+				lyFromSun: 1,
+				region: '',
+				regionKey: null,
+				othersNear: false
+			});
 		where('star:1');
 		where('star:1');
 		where(null);
@@ -257,5 +274,73 @@ describe('SkySession', () => {
 		expect(sky.selected).toBeNull();
 		expect(sky.nearKey).toBeNull();
 		expect(sky.passed).toEqual([]);
+	});
+
+	it('passes ships and following through, and knows whose ship you follow', async () => {
+		const { engine, emit } = fakeEngine();
+		const sky = new SkySession(options, () => Promise.resolve(engine));
+		await sky.start();
+		const ship = { id: 'aina', name: 'Aina', hue: 200, p: [0, 0, 0], v: [0, 0, 0], at: 0 } as const;
+		sky.showShips([{ ...ship, p: [0, 0, 0], v: [0, 0, 0] }]);
+		expect(engine.showShips).toHaveBeenCalledWith([expect.objectContaining({ id: 'aina' })]);
+		sky.follow('aina');
+		expect(engine.follow).toHaveBeenCalledWith('aina');
+		emit('flight', {
+			mode: 'autopilot',
+			speedLyPerSec: 1,
+			target: null,
+			throttle: 0,
+			following: { id: 'aina' }
+		});
+		expect(sky.following).toBe('aina');
+		expect(sky.flight.mode).toBe('following');
+		expect(sky.shipState()).toEqual({ p: [1, 2, 3], v: [0, 0, -1] });
+		sky.dispose();
+		expect(sky.following).toBeNull();
+	});
+
+	// Fails if the ships sent before the sky loads are lost: presence can arrive first.
+	it('keeps ships given before the engine exists, and hands them over when it does', async () => {
+		const { engine } = fakeEngine();
+		let resolve: (e: Engine) => void = () => {};
+		const sky = new SkySession(options, () => new Promise<Engine>((r) => (resolve = r)));
+		const started = sky.start();
+		sky.showShips([{ id: 'aina', name: 'Aina', hue: 200, p: [0, 0, 0], v: [0, 0, 0], at: 0 }]);
+		expect(sky.shipState()).toBeNull();
+		resolve(engine);
+		await started;
+		expect(engine.showShips).toHaveBeenCalledWith([expect.objectContaining({ id: 'aina' })]);
+	});
+
+	// Fails if the throttle still shows the old setting after following hands the controls back.
+	it('shows the engine throttle when following starts or ends', async () => {
+		const { engine, emit } = fakeEngine();
+		const sky = new SkySession(options, () => Promise.resolve(engine));
+		await sky.start();
+		sky.setThrottle(0.6);
+		const flight = (following: { id: string } | null) =>
+			emit('flight', { mode: 'cruise', speedLyPerSec: 1, target: null, throttle: 0, following });
+		flight({ id: 'aina' });
+		expect(sky.throttle).toBe(0);
+		sky.setThrottle(0.4);
+		flight({ id: 'aina' });
+		expect(sky.throttle).toBe(0.4);
+		flight(null);
+		expect(sky.throttle).toBe(0);
+	});
+
+	// Fails if the dock shows Take me somewhere pressed while you ride along behind a ship.
+	it('is not on autopilot while following, though the engine steers', async () => {
+		const { engine, emit } = fakeEngine();
+		const sky = new SkySession(options, () => Promise.resolve(engine));
+		await sky.start();
+		emit('flight', {
+			mode: 'autopilot',
+			speedLyPerSec: 1,
+			target: null,
+			throttle: 0,
+			following: { id: 'aina' }
+		});
+		expect(sky.autopilot).toBe(false);
 	});
 });

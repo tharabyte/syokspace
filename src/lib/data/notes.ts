@@ -38,6 +38,8 @@ const LINKED_HERE_NOTES = 100;
 export const REPLY_COUNT_ROWS = 5000;
 /** Note rows (place only) read at once to count the notes at a chunk of places; past it, place by place. */
 export const NOTE_COUNT_ROWS = 5000;
+/** Rows each read for You, Updates takes: the newest are all it shows. */
+export const UPDATES_READ = 30;
 
 const NOTES = { databaseId: DATABASE_ID, tableId: TABLES.notes };
 const REPLIES = { databaseId: DATABASE_ID, tableId: TABLES.replies };
@@ -94,16 +96,20 @@ export async function listNotes(
 	return { notes: list.rows, total: list.total, next: nextCursor(list.rows, NOTES_PAGE) };
 }
 
-/** The notes one person left, newest first, NOTES_PAGE at a time (index by_author). */
+/**
+ * The notes one person left, newest first, NOTES_PAGE at a time (index
+ * by_author), or `limit` at a time (at most 100) when given.
+ */
 export async function listNotesBy(
 	authorId: string,
-	options: { cursor?: string } = {}
+	options: { cursor?: string; limit?: number } = {}
 ): Promise<NotePage> {
+	const page = options.limit ?? NOTES_PAGE;
 	const queries = [Query.equal('authorId', authorId), Query.orderDesc('$createdAt')];
 	if (options.cursor) queries.push(Query.cursorAfter(options.cursor));
-	queries.push(Query.limit(NOTES_PAGE));
+	queries.push(Query.limit(page));
 	const list = await read(() => tablesDB.listRows<NoteRow>({ ...NOTES, queries }));
-	return { notes: list.rows, total: list.total, next: nextCursor(list.rows, NOTES_PAGE) };
+	return { notes: list.rows, total: list.total, next: nextCursor(list.rows, page) };
 }
 
 /** One note, or null when it is not there. */
@@ -209,6 +215,52 @@ export function replyCounts(noteIds: string[]): Promise<Map<string, number>> {
  */
 export function countNotesAt(places: string[]): Promise<Map<string, number>> {
 	return countBy(NOTES, 'place', places, NOTE_COUNT_ROWS);
+}
+
+/**
+ * The newest rows of a table whose `column` holds any of `values`: one read
+ * of UPDATES_READ per 50 values, merged newest first and cut to UPDATES_READ.
+ */
+async function newestIn<T extends Models.Row>(
+	table: { databaseId: string; tableId: string },
+	column: string,
+	values: string[],
+	notBy?: string
+): Promise<T[]> {
+	const lists = await Promise.all(
+		chunks(values).map((chunk) =>
+			read(() =>
+				tablesDB.listRows<T>({
+					...table,
+					queries: [
+						Query.equal(column, chunk),
+						...(notBy ? [Query.notEqual('authorId', notBy)] : []),
+						Query.orderDesc('$createdAt'),
+						Query.limit(UPDATES_READ)
+					]
+				})
+			)
+		)
+	);
+	return lists
+		.flatMap((list) => list.rows)
+		.sort((a, b) => Date.parse(b.$createdAt) - Date.parse(a.$createdAt))
+		.slice(0, UPDATES_READ);
+}
+
+/** The newest replies to any of these notes, newest first, none by `notBy` (for Updates). */
+export function repliesToMany(noteIds: string[], notBy?: string): Promise<ReplyRow[]> {
+	return newestIn<ReplyRow>(REPLIES, 'noteId', noteIds, notBy);
+}
+
+/** The newest links to any of these notes, newest first, none by `notBy` (for Updates). */
+export function linksToMany(noteIds: string[], notBy?: string): Promise<LinkRow[]> {
+	return newestIn<LinkRow>(LINKS, 'toNoteId', noteIds, notBy);
+}
+
+/** The newest notes at any of these places, newest first, none by `notBy` (for Updates). */
+export function notesAtMany(places: string[], notBy?: string): Promise<NoteRow[]> {
+	return newestIn<NoteRow>(NOTES, 'place', places, notBy);
 }
 
 /** The links many notes make, oldest first within each read: one read per 50 notes. */
@@ -370,6 +422,49 @@ export function watchNotes(
 			else if (is(event, 'delete')) onGone?.(event.payload.$id);
 		},
 		[Query.equal('place', [place])]
+	);
+	subscription.catch((e: unknown) => {
+		if (!stopped) onError?.(toDataError(e));
+	});
+	return () => {
+		stopped = true;
+		subscription.then((s) => s.unsubscribe()).catch(() => undefined);
+	};
+}
+
+/** Something new written anywhere you may read: a note, a reply or a link. */
+export type Arrival =
+	| { kind: 'note'; row: NoteRow }
+	| { kind: 'reply'; row: ReplyRow }
+	| { kind: 'link'; row: LinkRow };
+
+/**
+ * Calls `onArrival` for each note, reply and link written from now on that
+ * you may read, until the returned function is called. Updates sorts out
+ * which concern you. `onError` hears when the live updates could not start.
+ */
+export function watchArrivals(
+	onArrival: (arrival: Arrival) => void,
+	onError?: (error: DataError) => void
+): () => void {
+	let stopped = false;
+	const create = (table: string) => Channel.tablesdb(DATABASE_ID).table(table).row().create();
+	const kinds: [string, Arrival['kind']][] = [
+		[TABLES.notes, 'note'],
+		[TABLES.replies, 'reply'],
+		[TABLES.links, 'link']
+	];
+	const subscription = realtime.subscribe(
+		kinds.map(([table]) => create(table)),
+		(event: RealtimeResponseEvent<Models.Row>) => {
+			if (stopped) return;
+			for (const [table, kind] of kinds) {
+				const made = event.events.some(
+					(name) => name.includes(`.tables.${table}.rows.`) && name.endsWith('.create')
+				);
+				if (made) return onArrival({ kind, row: event.payload } as Arrival);
+			}
+		}
 	);
 	subscription.catch((e: unknown) => {
 		if (!stopped) onError?.(toDataError(e));

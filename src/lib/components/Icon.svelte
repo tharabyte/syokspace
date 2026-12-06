@@ -18,6 +18,7 @@
 	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
 	import ImageIcon from '@lucide/svelte/icons/image';
 	import LocateFixed from '@lucide/svelte/icons/locate-fixed';
+	import Bell from '@lucide/svelte/icons/bell';
 
 	const LINE: Record<Exclude<IconName, 'spark'>, Component<LucideProps>> = {
 		ship: Navigation2,
@@ -34,7 +35,8 @@
 		reply: Reply,
 		back: ChevronLeft,
 		image: ImageIcon,
-		place: LocateFixed
+		place: LocateFixed,
+		bell: Bell
 	};
 
 	let { name, size = 18 }: { name: IconName; size?: number } = $props();

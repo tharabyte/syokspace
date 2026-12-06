@@ -19,6 +19,8 @@
 				youNew?: boolean;
 				/** The Notes feed is open: Notes shows pressed. */
 				notesOn?: boolean;
+				/** Music is on: Sound shows pressed. */
+				soundOn?: boolean;
 				/** The live search field (SearchField); without it the field is drawn but inert. */
 				search?: Snippet;
 				onNotes: () => void;
@@ -86,6 +88,7 @@
 					variant="glass"
 					class="sk-tablet-up"
 					label={messages.sound}
+					pressed={props.soundOn ?? false}
 					onclick={props.onSound}
 				/>
 				<IconButton

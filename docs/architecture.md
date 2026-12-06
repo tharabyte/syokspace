@@ -70,6 +70,24 @@ Realtime subscriptions on notes, replies and letters for the places and
 stations on screen. A subscription is opened by `data/` and closed when its
 screen goes.
 
+Updates (`state/updates.svelte.ts`) listens to new notes, replies and links
+while you are signed in. Other travellers (`state/travellers.svelte.ts`)
+listen to presences while you fly signed in, and tell yours: positions go
+straight to the sky (`engine/ships.ts` carries them on, `engine/shipTags.ts`
+tags the closest 12); only the ids of those flying enter runes state, for the
+Follow ship button. Following is the autopilot chasing the ship, then riding
+along a little behind it; steering, the throttle, Stop, flying to a place or
+opening one lets go.
+
+## Frame time
+`engine/detail.ts` smooths each frame's length. Slower than about 45 frames a
+second for 2 s lowers the pixel ratio a step (1, 0.8, 0.65, 0.5 of the
+device's, itself at most 2); quicker than about 58 for 6 s raises it a step.
+A step down that leaves frames no quicker (a device capped at 30 frames a
+second) is undone and not tried again; a step up that is slow again within
+10 s is not tried again either, so detail settles rather than see-saws. The
+engine reports each change as a `detail` event.
+
 ## Photos
 Picked on the device, checked (one per note or letter, up to 10 MB, jpg, png,
 webp, heic), shrunk to 1600px on the long side, then uploaded to the `photos`

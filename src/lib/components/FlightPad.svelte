@@ -22,7 +22,8 @@
 	const MODE = {
 		cruising: messages.modeCruising,
 		still: messages.modeStill,
-		autopilot: messages.modeAutopilot
+		autopilot: messages.modeAutopilot,
+		following: messages.modeFollowing
 	} as const;
 	const STEP = 0.1;
 	// a full drag from empty to full, in CSS pixels of pointer travel

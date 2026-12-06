@@ -2,8 +2,10 @@
 // listens to its events and sends it commands; nothing else touches it.
 import { SkyEngine } from './SkyEngine.ts';
 import type { PlaceKey } from './places.ts';
+import type { ShipMark } from './ships.ts';
 
 export type { PlaceKey } from './places.ts';
+export type { ShipMark } from './ships.ts';
 export { formatDistance } from './units.ts';
 
 export type FlightMode = 'still' | 'cruise' | 'autopilot';
@@ -41,6 +43,8 @@ export interface EngineEvents {
 		/** the galaxy or region you are in: "The solar system", "Milky Way", "Intergalactic space" */
 		region: string;
 		regionKey: PlaceKey | null;
+		/** another traveller's ship is within about 33 ly */
+		othersNear: boolean;
 	};
 	/** on every change of mode or target, and at most 4 per second while moving */
 	flight: {
@@ -49,10 +53,14 @@ export interface EngineEvents {
 		target: { key: PlaceKey; name: string; lyToGo: number } | null;
 		/** 0..1 */
 		throttle: number;
+		/** the traveller whose ship you follow (tap their tag, or follow()); null when none */
+		following: { id: string } | null;
 	};
 	/** a place was picked in the sky (null: empty sky). Not sent for select() calls. */
 	select: { key: PlaceKey | null; name: string | null };
 	arrive: { key: PlaceKey; name: string };
+	/** frames ran slow (or quick again) for a while: the sky is now drawn at `scale` of full detail */
+	detail: { scale: number; frameMs: number };
 }
 
 export interface Engine {
@@ -90,6 +98,19 @@ export interface Engine {
 	 * loaded are drawn once it has.
 	 */
 	showLinks(lines: LinkLine[]): void;
+	/**
+	 * Other travellers' ships, replacing the last set; [] clears. Each is carried on from where
+	 * it was last heard at its speed, and tagged in the sky (the closest few). Tapping a tag
+	 * follows that ship.
+	 */
+	showShips(ships: ShipMark[]): void;
+	/**
+	 * Follows a ship given to showShips: the autopilot chases it, then you ride along. Steering,
+	 * the throttle, stop() and flyTo() let go, as does null, or the ship going.
+	 */
+	follow(id: string | null): void;
+	/** Your ship: position (pc from the Sun) and velocity (pc/s); null before ready. */
+	shipState(): { p: [number, number, number]; v: [number, number, number] } | null;
 	resize(): void;
 	dispose(): void;
 }

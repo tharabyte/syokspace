@@ -54,12 +54,29 @@ describe('PlaceNotes', () => {
 		await expect.element(cards[0]).toHaveClass('sk-note--arrived');
 	});
 
-	it('has Write a note in its foot, and no share button', async () => {
-		const p = props();
+	it('has Write a note and the watch bell in its foot, and no share button', async () => {
+		const onWatch = vi.fn();
+		const p = props({ onWatch });
 		const screen = await render(PlaceNotes, p);
 		await screen.getByRole('button', { name: 'Write a note' }).click();
 		expect(p.onWrite).toHaveBeenCalledOnce();
-		expect(document.querySelectorAll('.sk-panel__foot button')).toHaveLength(1);
+		const bell = screen.getByRole('button', { name: 'Watch Vega' });
+		await expect.element(bell).toHaveAttribute('aria-pressed', 'false');
+		await bell.click();
+		expect(onWatch).toHaveBeenCalledOnce();
+		expect(document.querySelectorAll('.sk-panel__foot button')).toHaveLength(2);
+	});
+
+	it('shows the bell pressed and lit while you watch the place', async () => {
+		const screen = await render(PlaceNotes, props({ watched: true, onWatch: vi.fn() }));
+		const bell = screen.getByRole('button', { name: 'Watch Vega' });
+		await expect.element(bell).toHaveAttribute('aria-pressed', 'true');
+		await expect.element(bell).toHaveClass('sk-iconbtn--on');
+	});
+
+	it('has no bell where watching is not offered', async () => {
+		const screen = await render(PlaceNotes, props());
+		expect(screen.getByRole('button', { name: 'Watch Vega' }).elements()).toHaveLength(0);
 	});
 
 	it('acts on a note by its id', async () => {

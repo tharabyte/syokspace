@@ -46,7 +46,49 @@
 <svelte:head><title>{messages.brand} screens</title></svelte:head>
 
 {#snippet you()}
-	<YouPanel name="Rin" handle="rin" hue={40} onClose={noop} onSignOut={noop} />
+	<YouPanel
+		name="Rin"
+		handle="rin"
+		hue={40}
+		tab="updates"
+		updates={{
+			loading: false,
+			error: null,
+			rows: [
+				{
+					id: 'r',
+					kind: 'reply',
+					title: 'Mei replied on Vega',
+					sub: '\u201cTry Cameron Highlands if you ever can.\u201d',
+					end: '40m'
+				},
+				{
+					id: 'n',
+					kind: 'note',
+					title: 'Aina wrote on Vega',
+					sub: '\u201cSaw this one from a rooftop in Ipoh.\u201d',
+					end: '2h'
+				},
+				{
+					id: 'l',
+					kind: 'link',
+					title: 'Daniel linked your note',
+					sub: 'From a note on Altair',
+					end: '5h'
+				}
+			]
+		}}
+		notes={{ loading: false, error: null, rows: [] }}
+		music={true}
+		onTab={noop}
+		onOpenUpdate={noop}
+		onOpenNote={noop}
+		onMoreNotes={noop}
+		onRetry={noop}
+		onMusic={noop}
+		onClose={noop}
+		onSignOut={noop}
+	/>
 {/snippet}
 
 {#snippet screen(name: Name)}

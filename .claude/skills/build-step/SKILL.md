@@ -30,11 +30,10 @@ only when the user asks, never by an agent.
 7. **Implement** task by task, test first per `.ai/rules/testing.md`, running
    affected tests after each.
 8. **Sync artifacts** (checklist below) in the same change.
-9. **Gates (end of M2):** `npm run check` 0 errors; `npm run lint` clean; Vitest
-776 tests in 57 files (node and Chromium); `npm run build` ok; Playwright 8 tests.
-`npm run test:permissions` runs on request with a key (`docs/testing.md`).
+9. **Gates (end of M5):** `npm run check` 0 errors; `npm run lint` clean; Vitest
+1559 tests in 105 files (node and Chromium); `npm run build` ok; Playwright 19 tests;
+`npm run test:permissions` 34 tests against develop (needs the key; `docs/testing.md`).
 
 **Open problems:**
 - HEIC photos may not decode in Chromium when shrinking (M3).
-- The engine does not yet lower detail on slow frames (deferred to M5, `docs/decisions.md`).
 - Google's consent `prompt` is stuck on `consent` (the console refuses `select_account`); set it through the API once sign-in works.

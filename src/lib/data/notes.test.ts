@@ -41,6 +41,11 @@ const {
 	postNote,
 	postReply,
 	replyCounts,
+	UPDATES_READ,
+	linksToMany,
+	notesAtMany,
+	repliesToMany,
+	watchArrivals,
 	watchNotes
 } = await import('./notes.ts');
 
@@ -156,6 +161,18 @@ describe('reading notes', () => {
 				Query.orderDesc('$createdAt'),
 				Query.cursorAfter('n19'),
 				Query.limit(NOTES_PAGE)
+			]
+		});
+	});
+
+	it("lists more of one person's notes at once when asked", async () => {
+		await listNotesBy('user-rin', { limit: 100 });
+		expect(fake.listRows).toHaveBeenCalledWith({
+			...NOTES,
+			queries: [
+				Query.equal('authorId', 'user-rin'),
+				Query.orderDesc('$createdAt'),
+				Query.limit(100)
 			]
 		});
 	});
@@ -636,5 +653,113 @@ describe('watching a place', () => {
 		handler({ events: ['tablesdb.x.tables.notes.rows.n1.create'], payload: noteRow('n1') });
 		expect(seen).toEqual([]);
 		await vi.waitFor(() => expect(unsubscribe).toHaveBeenCalledOnce());
+	});
+});
+
+describe('reads for Updates', () => {
+	const at = (h: number) => `2026-12-06T${String(h).padStart(2, '0')}:00:00.000+00:00`;
+
+	it('reads nothing for no notes and no places', async () => {
+		expect(await repliesToMany([])).toEqual([]);
+		expect(await linksToMany([])).toEqual([]);
+		expect(await notesAtMany([])).toEqual([]);
+		expect(fake.listRows).not.toHaveBeenCalled();
+	});
+
+	it('reads the newest replies to many notes, newest first, UPDATES_READ a read', async () => {
+		fake.listRows.mockResolvedValue({ total: 1, rows: [{ $id: 'r', noteId: 'a' }] });
+		await repliesToMany(['a', 'b', 'a']);
+		expect(fake.listRows).toHaveBeenCalledWith({
+			...REPLIES,
+			queries: [
+				Query.equal('noteId', ['a', 'b']),
+				Query.orderDesc('$createdAt'),
+				Query.limit(UPDATES_READ)
+			]
+		});
+	});
+
+	it('reads the newest links to many notes', async () => {
+		await linksToMany(['a']);
+		expect(fake.listRows).toHaveBeenCalledWith({
+			...LINKS,
+			queries: [
+				Query.equal('toNoteId', ['a']),
+				Query.orderDesc('$createdAt'),
+				Query.limit(UPDATES_READ)
+			]
+		});
+	});
+
+	it('reads the newest notes at many places, merged newest first and cut to UPDATES_READ', async () => {
+		const places = Array.from({ length: 60 }, (_, i) => `star:${i}`);
+		fake.listRows
+			.mockResolvedValueOnce({ total: 1, rows: [noteRow('old', 'star:1', at(1))] })
+			.mockResolvedValueOnce({ total: 1, rows: [noteRow('new', 'star:55', at(9))] });
+		const notes = await notesAtMany(places);
+		expect(notes.map((n) => n.$id)).toEqual(['new', 'old']);
+		expect(fake.listRows).toHaveBeenCalledTimes(2);
+		expect(fake.listRows).toHaveBeenNthCalledWith(1, {
+			...NOTES,
+			queries: [
+				Query.equal('place', places.slice(0, 50)),
+				Query.orderDesc('$createdAt'),
+				Query.limit(UPDATES_READ)
+			]
+		});
+	});
+
+	// Fails if your own rows are cut after the read, where they can crowd out everyone else's.
+	it('leaves out what one person wrote in the read itself', async () => {
+		await repliesToMany(['a'], 'rin');
+		await linksToMany(['a'], 'rin');
+		await notesAtMany(['star:1'], 'rin');
+		for (const call of fake.listRows.mock.calls)
+			expect((call[0] as { queries: string[] }).queries).toContain(
+				Query.notEqual('authorId', 'rin')
+			);
+	});
+
+	it('words a failed read as a DataError', async () => {
+		fake.listRows.mockRejectedValue(new TypeError('Failed to fetch'));
+		expect((await refusal(notesAtMany(['star:1']))).code).toBe('offline');
+	});
+});
+
+describe('watching for arrivals', () => {
+	type Handler = (event: { events: string[]; payload: unknown }) => void;
+	const event = (table: string, id: string, what: string) =>
+		`tablesdb.${DATABASE_ID}.tables.${table}.rows.${id}.${what}`;
+
+	it('listens for new notes, replies and links, and says which each is', async () => {
+		const unsubscribe = vi.fn(() => Promise.resolve());
+		fake.subscribe.mockResolvedValue({ unsubscribe });
+		const seen: string[] = [];
+		const stop = watchArrivals((a) => seen.push(`${a.kind}:${a.row.$id}`));
+		const [channels, handler] = fake.subscribe.mock.calls[0] as [unknown[], Handler];
+		const create = (table: string) =>
+			String(Channel.tablesdb(DATABASE_ID).table(table).row().create());
+		expect(channels.map(String)).toEqual([
+			create(TABLES.notes),
+			create(TABLES.replies),
+			create(TABLES.links)
+		]);
+		handler({ events: [event(TABLES.notes, 'n1', 'create')], payload: { $id: 'n1' } });
+		handler({ events: [event(TABLES.replies, 'r1', 'create')], payload: { $id: 'r1' } });
+		handler({ events: [event(TABLES.links, 'l1', 'create')], payload: { $id: 'l1' } });
+		handler({ events: [event(TABLES.notes, 'n2', 'update')], payload: { $id: 'n2' } });
+		expect(seen).toEqual(['note:n1', 'reply:r1', 'link:l1']);
+		stop();
+		handler({ events: [event(TABLES.notes, 'n3', 'create')], payload: { $id: 'n3' } });
+		expect(seen).toHaveLength(3);
+		await vi.waitFor(() => expect(unsubscribe).toHaveBeenCalledOnce());
+	});
+
+	it('words a subscription that could not start', async () => {
+		fake.subscribe.mockRejectedValue(new TypeError('Failed to fetch'));
+		const onError = vi.fn<(e: DataError) => void>();
+		watchArrivals(() => undefined, onError);
+		await vi.waitFor(() => expect(onError).toHaveBeenCalledOnce());
+		expect(onError.mock.calls[0][0].code).toBe('offline');
 	});
 });

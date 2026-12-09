@@ -63,11 +63,23 @@ export type LetterData = {
 };
 export type BodyData = { letterId: string; text: string; photoId: string | null };
 
+export type PostData = { writerId: string; kind: 'letter' };
+
 export type LettersStore = {
 	/** Every member row of a station. */
 	membersOf(stationId: string): Promise<StoredRow[]>;
 	/** Up to `limit` of this writer's letters made after `since`, newest first. */
 	recentLettersBy(fromId: string, since: string, limit: number): Promise<StoredRow[]>;
+	/** Up to `limit` of this writer's letter records (posts) made after `since`, newest first. */
+	recentPostsBy(writerId: string, since: string, limit: number): Promise<StoredRow[]>;
+	/** The record of a letter sent, by the letter's id, or null. */
+	getPost(id: string): Promise<StoredRow | null>;
+	/** Writes the record of a letter under its id, readable by no client; null when the id is taken. */
+	createPost(id: string, data: PostData): Promise<StoredRow | null>;
+	/** Deletes a record; one already gone counts as done. */
+	deletePost(id: string): Promise<void>;
+	/** Deletes this writer's letter records made at or before `before` (a page of them). */
+	prunePosts(writerId: string, before: string): Promise<void>;
 	getLetter(id: string): Promise<StoredRow | null>;
 	/** Writes an envelope under this id; null when the id is taken. */
 	createLetter(id: string, data: LetterData, permissions: string[]): Promise<StoredRow | null>;
@@ -125,6 +137,29 @@ const byAge = (a: StoredRow, b: StoredRow) =>
 		? a.$id.localeCompare(b.$id)
 		: Date.parse(a.$createdAt) - Date.parse(b.$createdAt);
 
+/**
+ * The writer's letters in the day, newest first, up to `limit`: the records of
+ * letters sent (which outlive a letter taken back, D-046) and the letters
+ * still there (sent before records existed), each id once at its earliest time.
+ */
+async function lettersInDay(
+	store: LettersStore,
+	userId: string,
+	since: string,
+	limit: number
+): Promise<StoredRow[]> {
+	const [letters, posts] = await Promise.all([
+		store.recentLettersBy(userId, since, limit),
+		store.recentPostsBy(userId, since, limit)
+	]);
+	const byId = new Map<string, StoredRow>();
+	for (const row of [...letters, ...posts]) {
+		const there = byId.get(row.$id);
+		if (!there || Date.parse(row.$createdAt) < Date.parse(there.$createdAt)) byId.set(row.$id, row);
+	}
+	return [...byId.values()].sort((a, b) => byAge(b, a)).slice(0, limit);
+}
+
 /** When the next letter is allowed, from the letters already in the day, newest first. */
 function lettersFull(newestFirst: StoredRow[]): Answer {
 	const nextAt = new Date(Date.parse(newestFirst[LETTERS_PER_DAY - 1].$createdAt) + DAY_MS);
@@ -180,7 +215,10 @@ async function send(userId: string, body: Record<string, unknown>, deps: Deps): 
 	if (!inStation(rows, toId)) return invalid({ toId: 'not-member' });
 
 	const since = new Date(now().getTime() - DAY_MS).toISOString();
-	const recent = await store.recentLettersBy(userId, since, LETTERS_PER_DAY);
+	// This draft's own record, left by a run cut short, is not another letter.
+	const recent = (await lettersInDay(store, userId, since, LETTERS_PER_DAY + 1)).filter(
+		(r) => r.$id !== letterId
+	);
 	if (recent.length >= LETTERS_PER_DAY) return lettersFull(recent);
 
 	// Check the photo and a body left by an earlier try before the first write.
@@ -208,6 +246,14 @@ async function send(userId: string, body: Record<string, unknown>, deps: Deps): 
 	let letter: StoredRow | null = null;
 	let written: StoredRow | null;
 	try {
+		// The record first, so a letter is never there uncounted; under the
+		// letter's id, so a try of the same draft finds its own and counts it once.
+		if (await store.createPost(letterId, { writerId: userId, kind: 'letter' })) {
+			undos.push({ what: `delete post ${letterId}`, step: () => store.deletePost(letterId) });
+		} else {
+			const there = await store.getPost(letterId);
+			if (!there || there.writerId !== userId) return NOT_ALLOWED;
+		}
 		if (left) {
 			written = await store.updateBody(letterId, { data: bodyData });
 		} else {
@@ -255,7 +301,7 @@ async function send(userId: string, body: Record<string, unknown>, deps: Deps): 
 	// Count the day again: parallel runs may each have passed the first count.
 	let day: StoredRow[] = [];
 	try {
-		day = await store.recentLettersBy(userId, since, RECOUNT_READ);
+		day = await lettersInDay(store, userId, since, RECOUNT_READ);
 	} catch (e) {
 		deps.logError(`letters: kept letter ${letterId} without counting again: ${message(e)}`);
 	}
@@ -264,8 +310,15 @@ async function send(userId: string, body: Record<string, unknown>, deps: Deps): 
 		[...day].sort(byAge).findIndex((r) => r.$id === letterId) >= LETTERS_PER_DAY
 	) {
 		await store.deleteLetter(letterId);
+		await store.deletePost(letterId);
 		await undoAll(undos, deps);
 		return lettersFull(day.filter((r) => r.$id !== letterId));
+	}
+	// Records older than a day count nothing any more.
+	try {
+		await store.prunePosts(userId, since);
+	} catch (e) {
+		deps.logError(`letters: kept old records of ${userId}: ${message(e)}`);
 	}
 	return { status: 200, body: { letter, body: written } };
 }

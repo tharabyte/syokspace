@@ -71,6 +71,8 @@ function setup(over: Partial<NotesDeps> = {}) {
 		linksTo: vi.fn(() => Promise.resolve([])),
 		linkedHere: vi.fn(() => Promise.resolve([])),
 		newNoteId: vi.fn(() => 'note-1'),
+		deleteNote: vi.fn(() => Promise.resolve({ removed: false })),
+		repliesToMany: vi.fn(() => Promise.resolve([])),
 		postNote: vi.fn(),
 		postReply: vi.fn(),
 		linkNotes: vi.fn(),

@@ -4,7 +4,7 @@ import { DataError } from './errors.ts';
 import { LINKS_PER_NOTE } from '../limits.ts';
 import { isAppwriteId } from '../note.ts';
 import { DATABASE_ID, FUNCTIONS, TABLES } from './ids.ts';
-import type { LinkRow, NoteRow } from './types.ts';
+import type { LinkRow, NoteRow, ReplyRow } from './types.ts';
 
 // The one Appwrite client (./client.ts) is replaced by recording fakes, so
 // these tests see exactly which calls notes.ts makes and never reach Appwrite.
@@ -12,9 +12,11 @@ const fake = vi.hoisted(() => ({
 	listRows: vi.fn(),
 	getRow: vi.fn(),
 	createExecution: vi.fn(),
-	subscribe: vi.fn()
+	subscribe: vi.fn(),
+	me: vi.fn()
 }));
 vi.mock('./client.ts', () => ({
+	account: { get: fake.me },
 	tablesDB: { listRows: fake.listRows, getRow: fake.getRow },
 	functions: { createExecution: fake.createExecution },
 	realtime: { subscribe: fake.subscribe }
@@ -24,7 +26,10 @@ const {
 	NOTES_PAGE,
 	NOTE_COUNT_ROWS,
 	countNotesAt,
+	deleteNote,
+	deleteReply,
 	getNote,
+	isRemoved,
 	getNotes,
 	linkNotes,
 	REPLY_COUNT_ROWS,
@@ -34,8 +39,10 @@ const {
 	linksTo,
 	linksToPlace,
 	listNotes,
+	listMyReplies,
 	listNotesBy,
 	listRecentNotes,
+	MY_REPLIES_PAGE,
 	listReplies,
 	newNoteId,
 	postNote,
@@ -566,6 +573,42 @@ describe('writing through Fn notes', () => {
 		expect((await refusal(linkNotes({ fromNoteId: 'a', toNoteId: 'b' }))).code).toBe('too-many');
 	});
 
+	// D-045: deleting your note or reply; a removed note takes no new reply or link.
+	it('deletes your note, saying whether it went or stays as a removed note', async () => {
+		fake.createExecution.mockResolvedValueOnce(ran(200, { noteId: 'a', removed: true }));
+		expect(await deleteNote('a')).toEqual({ removed: true });
+		expect(asked().body).toEqual({ action: 'delete', noteId: 'a' });
+		fake.createExecution.mockResolvedValueOnce(ran(200, { noteId: 'a', removed: false }));
+		expect(await deleteNote('a')).toEqual({ removed: false });
+	});
+
+	it('takes a note already gone (404) as deleted: a retry after a run cut short', async () => {
+		fake.createExecution.mockResolvedValueOnce(ran(404, { error: 'not-found' }));
+		expect(await deleteNote('a')).toEqual({ removed: false });
+		fake.createExecution.mockResolvedValueOnce(ran(403, { error: 'not-allowed' }));
+		expect((await refusal(deleteNote('a'))).code).toBe('not-allowed');
+	});
+
+	it('deletes your reply, saying whether the removed note it was under went too', async () => {
+		fake.createExecution.mockResolvedValueOnce(ran(200, { replyId: 'r', noteGone: true }));
+		expect(await deleteReply('r')).toEqual({ noteGone: true });
+		expect(asked().body).toEqual({ action: 'deleteReply', replyId: 'r' });
+		fake.createExecution.mockResolvedValueOnce(ran(404, { error: 'not-found' }));
+		expect(await deleteReply('r')).toEqual({ noteGone: false });
+	});
+
+	it('words a reply or link to a removed note as removed', async () => {
+		fake.createExecution.mockResolvedValueOnce(ran(409, { error: 'removed' }));
+		expect((await refusal(postReply({ noteId: 'a', text: 'Hi' }))).code).toBe('removed');
+		fake.createExecution.mockResolvedValueOnce(ran(409, { error: 'removed' }));
+		expect((await refusal(linkNotes({ fromNoteId: 'b', toNoteId: 'a' }))).code).toBe('removed');
+	});
+
+	it('tells a removed note by its removed column alone', () => {
+		expect(isRemoved({ ...noteRow('a'), removed: true })).toBe(true);
+		expect(isRemoved(noteRow('a'))).toBe(false);
+	});
+
 	it('says when the outcome is unknown, so the same note can be sent again', async () => {
 		fake.createExecution.mockResolvedValueOnce({
 			status: 'failed',
@@ -645,6 +688,32 @@ describe('watching a place', () => {
 		handler({ events: [event('n1', 'delete')], payload: noteRow('n1') });
 		handler({ events: [event('n2', 'create')], payload: noteRow('n2') });
 		expect(seen).toEqual(['n2']);
+	});
+
+	it('with onRemoved, also listens for changed notes and hands on one that became a removed note', () => {
+		fake.subscribe.mockResolvedValue({ unsubscribe: () => Promise.resolve() });
+		const removed: string[] = [];
+		watchNotes(
+			'star:91262',
+			() => undefined,
+			undefined,
+			undefined,
+			(n) => removed.push(n.$id)
+		);
+		const [channels, handler] = fake.subscribe.mock.calls[0] as [unknown[], Handler];
+		const row = () => Channel.tablesdb(DATABASE_ID).table(TABLES.notes).row();
+		expect(channels.map(String)).toEqual([
+			String(row().create()),
+			String(row().delete()),
+			String(row().update())
+		]);
+		handler({ events: [event('n1', 'update')], payload: { ...noteRow('n1'), removed: true } });
+		handler({ events: [event('n2', 'update')], payload: noteRow('n2') });
+		handler({
+			events: [event('n3', 'update')],
+			payload: { ...noteRow('n3', 'gal:mw'), removed: true }
+		});
+		expect(removed).toEqual(['n1']);
 	});
 
 	it('stops: no note is handed on after, and the subscription is closed', async () => {
@@ -761,5 +830,89 @@ describe('watching for arrivals', () => {
 		watchArrivals(() => undefined, onError);
 		await vi.waitFor(() => expect(onError).toHaveBeenCalledOnce());
 		expect(onError.mock.calls[0][0].code).toBe('offline');
+	});
+});
+
+// You > Your notes (Mockup 3.12): the caller's own replies, each with its note.
+describe('listMyReplies', () => {
+	const reply = (id: string, noteId: string) =>
+		({
+			$id: id,
+			$createdAt: '2026-12-06',
+			noteId,
+			authorId: 'user-rin',
+			text: 'Hi'
+		}) as unknown as ReplyRow;
+
+	beforeEach(() => {
+		fake.me.mockReset();
+		fake.listRows.mockReset();
+	});
+
+	it('lists the signed-in person’s replies newest first, each with its note, removed or not', async () => {
+		fake.me.mockResolvedValue({ $id: 'user-rin' });
+		const replies = [reply('r1', 'n1'), reply('r2', 'n2'), reply('r3', 'n1')];
+		const removed = { ...noteRow('n2'), text: '', authorId: '_gone', removed: true } as NoteRow;
+		fake.listRows
+			.mockResolvedValueOnce({ total: 3, rows: replies })
+			.mockResolvedValueOnce({ total: 2, rows: [noteRow('n1'), removed] });
+		const page = await listMyReplies();
+		expect(fake.listRows.mock.calls[0][0]).toEqual({
+			...REPLIES,
+			queries: [
+				Query.equal('authorId', 'user-rin'),
+				Query.orderDesc('$createdAt'),
+				Query.limit(MY_REPLIES_PAGE)
+			]
+		});
+		expect(fake.listRows.mock.calls[1][0]).toEqual({
+			...NOTES,
+			queries: [Query.equal('$id', ['n1', 'n2']), Query.limit(2)]
+		});
+		expect(page).toEqual({
+			replies: [
+				{ reply: replies[0], note: noteRow('n1') },
+				{ reply: replies[1], note: removed },
+				{ reply: replies[2], note: noteRow('n1') }
+			],
+			total: 3,
+			next: null
+		});
+		expect(isRemoved(page.replies[1].note!)).toBe(true);
+	});
+
+	it('pages on from a cursor, and says where the next page starts on a full one', async () => {
+		fake.me.mockResolvedValue({ $id: 'user-rin' });
+		const replies = Array.from({ length: MY_REPLIES_PAGE }, (_, i) => reply(`r${i}`, 'n1'));
+		fake.listRows
+			.mockResolvedValueOnce({ total: MY_REPLIES_PAGE + 1, rows: replies })
+			.mockResolvedValueOnce({ total: 1, rows: [noteRow('n1')] });
+		const page = await listMyReplies({ cursor: 'r-before' });
+		expect((fake.listRows.mock.calls[0][0] as { queries: string[] }).queries).toEqual([
+			Query.equal('authorId', 'user-rin'),
+			Query.orderDesc('$createdAt'),
+			Query.cursorAfter('r-before'),
+			Query.limit(MY_REPLIES_PAGE)
+		]);
+		expect(page.next).toBe(`r${MY_REPLIES_PAGE - 1}`);
+	});
+
+	it('gives a reply whose note is no longer there a null note, and reads no notes for none', async () => {
+		fake.me.mockResolvedValue({ $id: 'user-rin' });
+		fake.listRows
+			.mockResolvedValueOnce({ total: 1, rows: [reply('r1', 'gone')] })
+			.mockResolvedValueOnce({ total: 0, rows: [] });
+		expect((await listMyReplies()).replies).toEqual([{ reply: reply('r1', 'gone'), note: null }]);
+		fake.listRows.mockReset().mockResolvedValueOnce({ total: 0, rows: [] });
+		expect(await listMyReplies()).toEqual({ replies: [], total: 0, next: null });
+		expect(fake.listRows).toHaveBeenCalledTimes(1);
+	});
+
+	it('answers not-signed-in for a guest, reading nothing', async () => {
+		fake.me.mockRejectedValue(
+			new AppwriteException('no session', 401, 'general_unauthorized_scope')
+		);
+		await expect(listMyReplies()).rejects.toMatchObject({ code: 'not-signed-in' });
+		expect(fake.listRows).not.toHaveBeenCalled();
 	});
 });

@@ -56,9 +56,11 @@
 		onWrite,
 		onReply,
 		onLink,
+		onNoteMore,
 		onOpenLink,
 		onOpenPerson,
 		onLeave,
+		onHandOver,
 		onFlyHere
 	}: {
 		name: string;
@@ -90,9 +92,13 @@
 		onWrite: () => void;
 		onReply: (id: string) => void;
 		onLink: (id: string) => void;
+		/** More on a note of yours: asks to delete it. */
+		onNoteMore?: (id: string) => void;
 		onOpenLink: (id: string, index: number) => void;
 		onOpenPerson: (userId: string) => void;
 		onLeave: () => void;
+		/** Its keeper, with another member in it: Hand over this station shows at the foot of People. */
+		onHandOver?: () => void;
 		/** Flies to it; left out once you are there, and there is no Fly here. */
 		onFlyHere?: () => void;
 	} = $props();
@@ -212,6 +218,7 @@
 					{...card}
 					onReply={() => onReply(card.id)}
 					onLink={() => onLink(card.id)}
+					onMore={onNoteMore && card.mine ? () => onNoteMore(card.id) : undefined}
 					onOpenLink={(i: number) => onOpenLink(card.id, i)}
 				/>
 			{/each}
@@ -262,6 +269,17 @@
 					/>
 				{/each}
 			</div>
+			{#if onHandOver}
+				<hr class="sk-divider" />
+				<Row
+					mark="station"
+					icon="handOver"
+					title={messages.handOverStation}
+					sub={messages.handOverStationSub}
+					go
+					onclick={onHandOver}
+				/>
+			{/if}
 			{#if canLeave}
 				<div class="start">
 					<Button variant="quiet" onclick={onLeave}>{messages.leaveStation}</Button>

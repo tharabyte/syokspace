@@ -40,8 +40,13 @@ function fakeStore(
 		replies?: StoredRow[];
 		links?: StoredRow[];
 		photos?: Record<string, string[]>;
-		race?: { on: 'createStation' | 'createMember' | 'setStationReads'; run: () => void };
+		race?: {
+			on: 'createStation' | 'createMember' | 'setStationReads' | 'setFounder' | 'updateMember';
+			run: () => void;
+		};
 		failOn?: string;
+		/** The write with this number (from 0) throws instead of landing, as a run cut short. */
+		cutAt?: number;
 	} = {}
 ) {
 	const profiles = new Set([ANA, RIN, CAI, DOV]);
@@ -55,6 +60,11 @@ function fakeStore(
 	};
 	const photos = new Map(Object.entries(seed.photos ?? {}));
 	const writes: Write[] = [];
+	/** Records a write; the one numbered cutAt throws instead of landing. */
+	const record = (w: Write) => {
+		writes.push(w);
+		if (seed.cutAt === writes.length - 1) throw new Error(`cut at ${w.op} ${w.table} ${w.id}`);
+	};
 	const row = (id: string, data: object, permissions: string[]): StoredRow => ({
 		$id: id,
 		$createdAt: NOW.toISOString(),
@@ -75,22 +85,29 @@ function fakeStore(
 			Promise.resolve(profiles.has(id) ? { $id: id, $createdAt: ago(500), hue: 220 } : null),
 		getStation: (id) => copy(stations.get(id)),
 		createStation: (id, data, permissions) => {
-			writes.push({ op: 'create', table: 'stations', id, data, permissions });
+			record({ op: 'create', table: 'stations', id, data, permissions });
 			if (seed.race?.on === 'createStation') seed.race.run();
 			if (stations.has(id)) return Promise.resolve(null);
 			stations.set(id, row(id, data, permissions));
 			return copy(stations.get(id));
 		},
 		deleteStation: (id) => {
-			writes.push({ op: 'delete', table: 'stations', id });
+			record({ op: 'delete', table: 'stations', id });
 			stations.delete(id);
 			return Promise.resolve();
 		},
 		setStationReads: (id, permissions) => {
-			writes.push({ op: 'reads', table: 'stations', id, permissions });
+			record({ op: 'reads', table: 'stations', id, permissions });
 			fail('setStationReads');
 			if (seed.race?.on === 'setStationReads') seed.race.run();
 			stations.get(id)!.$permissions = [...permissions];
+			return Promise.resolve();
+		},
+		setFounder: (id, founderId) => {
+			record({ op: 'update', table: 'stations', id, data: { founderId } });
+			fail('setFounder');
+			stations.get(id)!.founderId = founderId;
+			if (seed.race?.on === 'setFounder') seed.race.run();
 			return Promise.resolve();
 		},
 		stationsFoundedBy: (userId) =>
@@ -109,15 +126,16 @@ function fakeStore(
 					.map((m) => ({ ...m }))
 			),
 		createMember: (id, data, permissions) => {
-			writes.push({ op: 'create', table: 'station_members', id, data, permissions });
+			record({ op: 'create', table: 'station_members', id, data, permissions });
 			if (seed.race?.on === 'createMember') seed.race.run();
 			if (members.has(id)) return Promise.resolve(null);
 			members.set(id, row(id, data, permissions));
 			return copy(members.get(id));
 		},
 		updateMember: (id, { data, permissions }) => {
-			writes.push({ op: 'update', table: 'station_members', id, data, permissions });
+			record({ op: 'update', table: 'station_members', id, data, permissions });
 			fail('updateMember');
+			if (seed.race?.on === 'updateMember') seed.race.run();
 			const there = members.get(id);
 			// as Appwrite answers a row deleted meanwhile
 			if (!there) return Promise.reject(Object.assign(new Error('row_not_found'), { code: 404 }));
@@ -126,14 +144,14 @@ function fakeStore(
 			return Promise.resolve({ ...there });
 		},
 		setMemberReads: (id, permissions) => {
-			writes.push({ op: 'update', table: 'station_members', id, permissions });
+			record({ op: 'update', table: 'station_members', id, permissions });
 			fail('setMemberReads');
 			const there = members.get(id);
 			if (there) there.$permissions = [...permissions];
 			return Promise.resolve();
 		},
 		deleteMember: (id) => {
-			writes.push({ op: 'delete', table: 'station_members', id });
+			record({ op: 'delete', table: 'station_members', id });
 			members.delete(id);
 			return Promise.resolve();
 		},
@@ -145,13 +163,13 @@ function fakeStore(
 			return Promise.resolve(all.slice(start, start + BOARD_PAGE).map((r) => ({ ...r })));
 		},
 		setBoardReads: (table, id, permissions) => {
-			writes.push({ op: 'reads', table, id, permissions });
+			record({ op: 'reads', table, id, permissions });
 			fail(`setBoardReads:${table}`);
 			board[table].get(id)!.$permissions = [...permissions];
 			return Promise.resolve();
 		},
 		setPhotoReads: (id, permissions) => {
-			writes.push({ op: 'reads', table: 'photos', id, permissions });
+			record({ op: 'reads', table: 'photos', id, permissions });
 			photos.set(id, [...permissions]);
 			return Promise.resolve();
 		}
@@ -706,8 +724,8 @@ describe('Fn people /stations: accept, decline and leave', () => {
 		expect(writes).toEqual([]);
 	});
 
-	// A hand-over cut short (Fn people /account, D-044) names the new founder in
-	// founderId before their row says founder: they are the founder already.
+	// A hand-over cut short (handOver, D-045) names the new founder in founderId
+	// before their row says founder: they are the founder already.
 	it('whoever founderId names is the founder, whatever their row says: they invite and cannot leave', async () => {
 		const fake = privateStation();
 		fake.stations.get('st-1')!.founderId = RIN;
@@ -812,5 +830,210 @@ describe('Fn people /stations: accept, decline and leave', () => {
 		expect(await call({ action: 'leave', stationId: 'st-x' }, fake.store, { userId: DOV })).toEqual(
 			{ status: 404, body: { error: 'not-found' } }
 		);
+	});
+});
+
+// D-045: the founder hands their station to one of its members.
+describe('Fn people /stations: handOver', () => {
+	/** A private station: ana founds, rin and dov are members, cai is invited; a note on its board. */
+	function world(extra: { stations?: StoredRow[] } = {}) {
+		const everyone = [readFor(ANA), readFor(RIN), readFor(CAI), readFor(DOV)];
+		const people = [readFor(ANA), readFor(RIN), readFor(DOV)];
+		return fakeStore({
+			stations: [
+				{ ...station('st-1', 'private'), $permissions: everyone },
+				...(extra.stations ?? [])
+			],
+			members: [
+				member('st-1', ANA, 'founder', everyone),
+				member('st-1', RIN, 'member', everyone),
+				member('st-1', DOV, 'member', everyone),
+				member('st-1', CAI, 'invited', everyone)
+			],
+			notes: [
+				{ $id: 'n-1', $createdAt: ago(5), $permissions: people, place: 'st:st-1', photoId: null }
+			]
+		});
+	}
+	const hand = (userId: string) => ({ action: 'handOver', stationId: 'st-1', userId });
+	const roles = (fake: ReturnType<typeof world>): Record<string, string> =>
+		Object.fromEntries(
+			[...fake.members.values()]
+				.filter((m) => m.stationId === 'st-1')
+				.map((m) => [String(m.userId), String(m.role)])
+		);
+
+	it('names the member as founder and makes the old founder a member; the same people read the same', async () => {
+		const fake = world();
+		const readsBefore = JSON.stringify(
+			[...fake.members.values(), fake.stations.get('st-1'), fake.board.notes.get('n-1')].map((r) =>
+				sorted(r?.$permissions)
+			)
+		);
+		const answer = await call(hand(RIN), fake.store);
+		expect(answer.status).toBe(200);
+		expect(answer.body.station).toMatchObject({ $id: 'st-1', founderId: RIN });
+		expect(fake.stations.get('st-1')!.founderId).toBe(RIN);
+		expect(roles(fake)).toEqual({
+			[ANA]: 'member',
+			[RIN]: 'founder',
+			[DOV]: 'member',
+			[CAI]: 'invited'
+		});
+		expect(
+			JSON.stringify(
+				[...fake.members.values(), fake.stations.get('st-1'), fake.board.notes.get('n-1')].map(
+					(r) => sorted(r?.$permissions)
+				)
+			)
+		).toBe(readsBefore);
+	});
+
+	it('writes founderId first, then the new founder’s row, then the old founder’s', async () => {
+		const { store, writes } = world();
+		await call(hand(RIN), store);
+		expect(writes.map((w) => `${w.op} ${w.table} ${w.id} ${JSON.stringify(w.data)}`)).toEqual([
+			`update stations st-1 ${JSON.stringify({ founderId: RIN })}`,
+			`update station_members ${memberRowId('st-1', RIN)} ${JSON.stringify({ role: 'founder' })}`,
+			`update station_members ${memberRowId('st-1', ANA)} ${JSON.stringify({ role: 'member' })}`
+		]);
+	});
+
+	it('afterwards the new founder invites and cannot leave; the old one leaves and cannot invite', async () => {
+		const fake = world();
+		await call(hand(RIN), fake.store);
+		const eve = await call({ action: 'invite', stationId: 'st-1', userId: EVE }, fake.store, {
+			userId: ANA
+		});
+		expect(eve).toEqual({ status: 403, body: { error: 'not-allowed' } });
+		expect(await call({ action: 'leave', stationId: 'st-1' }, fake.store, { userId: RIN })).toEqual(
+			{
+				status: 403,
+				body: { error: 'founder-stays' }
+			}
+		);
+		expect(
+			(await call({ action: 'leave', stationId: 'st-1' }, fake.store, { userId: ANA })).status
+		).toBe(200);
+	});
+
+	it('is the founder’s alone (403): a member cannot hand it on', async () => {
+		const { store, writes } = world();
+		expect(await call(hand(DOV), store, { userId: RIN })).toEqual({
+			status: 403,
+			body: { error: 'not-allowed' }
+		});
+		expect(writes).toEqual([]);
+	});
+
+	it('goes only to a member: not an invited person, a stranger or the founder (400 not-member)', async () => {
+		const { store, writes } = world();
+		for (const who of [CAI, EVE, ANA])
+			expect(await call(hand(who), store)).toEqual({
+				status: 400,
+				body: { error: 'invalid', problems: { userId: 'not-member' } }
+			});
+		expect(writes).toEqual([]);
+	});
+
+	it('refuses bad ids, naming them, and answers 404 for a station that is not there', async () => {
+		const { store, writes } = world();
+		expect(await call({ action: 'handOver', stationId: '', userId: '' }, store)).toEqual({
+			status: 400,
+			body: { error: 'invalid', problems: { stationId: 'station', userId: 'user' } }
+		});
+		expect(await call({ action: 'handOver', stationId: 'st-x', userId: RIN }, store)).toEqual({
+			status: 404,
+			body: { error: 'not-found' }
+		});
+		expect(writes).toEqual([]);
+	});
+
+	it(`refuses a member who already founded ${STATIONS_FOUNDED_MAX} (409 over-limit), writing nothing`, async () => {
+		const theirs = Array.from({ length: STATIONS_FOUNDED_MAX }, (_, i) =>
+			station(`rin-${i}`, 'public', RIN)
+		);
+		const { store, writes, stations } = world({ stations: theirs });
+		expect(await call(hand(RIN), store)).toEqual({ status: 409, body: { error: 'over-limit' } });
+		expect(writes).toEqual([]);
+		expect(stations.get('st-1')!.founderId).toBe(ANA);
+	});
+
+	it('takes founderId back when parallel runs took the member past the limit', async () => {
+		const theirs = Array.from({ length: STATIONS_FOUNDED_MAX - 1 }, (_, i) =>
+			station(`rin-${i}`, 'public', RIN)
+		);
+		const fake = world({ stations: theirs });
+		fake.seed.race = {
+			on: 'setFounder',
+			run: () => {
+				fake.seed.race = undefined;
+				fake.stations.set('rin-late', station('rin-late', 'public', RIN));
+			}
+		};
+		expect(await call(hand(RIN), fake.store)).toEqual({
+			status: 409,
+			body: { error: 'over-limit' }
+		});
+		expect(fake.stations.get('st-1')!.founderId).toBe(ANA);
+		expect(roles(fake)[ANA]).toBe('founder');
+		expect(roles(fake)[RIN]).toBe('member');
+	});
+
+	it('takes everything back when the member left while it ran (400 not-member)', async () => {
+		const fake = world();
+		fake.seed.race = {
+			on: 'setFounder',
+			run: () => {
+				fake.seed.race = undefined;
+				fake.members.delete(memberRowId('st-1', RIN));
+			}
+		};
+		expect(await call(hand(RIN), fake.store)).toEqual({
+			status: 400,
+			body: { error: 'invalid', problems: { userId: 'not-member' } }
+		});
+		expect(fake.stations.get('st-1')!.founderId).toBe(ANA);
+		expect(roles(fake)[ANA]).toBe('founder');
+	});
+
+	it('sent again once done, hands back the station and writes nothing', async () => {
+		const fake = world();
+		await call(hand(RIN), fake.store);
+		const after = fake.writes.length;
+		const again = await call(hand(RIN), fake.store);
+		expect(again.status).toBe(200);
+		expect(again.body.station).toMatchObject({ founderId: RIN });
+		expect(fake.writes).toHaveLength(after);
+	});
+
+	const snapshot = (fake: ReturnType<typeof world>) =>
+		JSON.stringify(
+			[fake.stations, fake.members, fake.board.notes].map((m) =>
+				[...m.values()]
+					.map((r) => ({ ...r, $permissions: sorted(r.$permissions) }))
+					.sort((a, b) => a.$id.localeCompare(b.$id))
+			)
+		);
+
+	it('cut at every write, then sent again, ends where an uncut run does', async () => {
+		const clean = world();
+		await call(hand(RIN), clean.store);
+		const want = snapshot(clean);
+		expect(clean.writes.length).toBeGreaterThan(0);
+		for (let cutAt = 0; cutAt < clean.writes.length; cutAt++) {
+			const fake = world();
+			fake.seed.cutAt = cutAt;
+			expect((await call(hand(RIN), fake.store)).status, `cut at ${cutAt}`).toBe(500);
+			// whoever founderId names is the founder: never nobody, and the old one cannot leave yet
+			expect([ANA, RIN]).toContain(fake.stations.get('st-1')!.founderId);
+			expect(
+				(await call({ action: 'leave', stationId: 'st-1' }, fake.store, { userId: ANA })).status,
+				`leave after a cut at ${cutAt}`
+			).toBe(403);
+			fake.seed.cutAt = undefined;
+			expect((await call(hand(RIN), fake.store)).status, `again after ${cutAt}`).toBe(200);
+			expect(snapshot(fake), `again after ${cutAt}`).toBe(want);
+		}
 	});
 });

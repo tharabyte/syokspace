@@ -13,7 +13,9 @@ export const TABLES = {
 	letters: 'letters',
 	letterBodies: 'letter_bodies',
 	watches: 'watches',
-	reports: 'reports'
+	reports: 'reports',
+	/** Server-only records of when each note and letter was posted (D-046). */
+	posts: 'posts'
 } as const;
 
 export type TableId = (typeof TABLES)[keyof typeof TABLES];
@@ -43,11 +45,11 @@ export const PEOPLE_PATHS = {
 } as const;
 
 /**
- * The writer a kept letter names once its writer deleted their account
- * (D-044): not an Appwrite id, so no one signing up later can be it. It has
- * no profile, so the app names it "Someone no longer here". Fn people
- * (/account) writes the same value (a test holds them equal).
+ * The writer a kept letter (D-044) or a removed note (D-045) names once its
+ * writer has gone: not an Appwrite id, so no one signing up later can be it.
+ * It has no profile, so the app names it "Someone no longer here". Defined
+ * once in src/lib/note.ts, which Fn notes and Fn people copy.
  */
-export const NO_LONGER_HERE = '_gone';
+export { NO_LONGER_HERE } from '../note.ts';
 
 export type FunctionId = (typeof FUNCTIONS)[keyof typeof FUNCTIONS];

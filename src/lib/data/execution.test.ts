@@ -63,6 +63,21 @@ describe('readExecution', () => {
 		]);
 	});
 
+	// D-045: removed notes, hand-over and Delete my account refusals each have a name.
+	it('words a removed note, a builder past the limit and a station to hand over first by name', () => {
+		expect(codeOf(() => readExecution(run(409, { error: 'removed' })))).toBe('removed');
+		expect(codeOf(() => readExecution(run(409, { error: 'over-limit' })))).toBe('over-limit');
+		const e = errorOf(() =>
+			readExecution(run(409, { error: 'hand-over-first', stationIds: ['st-1', 'st-2', 7] }))
+		);
+		expect([e.code, e.stationIds, e.outcomeUnknown]).toEqual([
+			'hand-over-first',
+			['st-1', 'st-2'],
+			false
+		]);
+		expect(errorOf(() => readExecution(run(409, { error: 'removed' }))).stationIds).toBeUndefined();
+	});
+
 	it('carries when the next note is allowed on too-many', () => {
 		const e = errorOf(() =>
 			readExecution(run(429, { error: 'too-many', nextAt: '2026-12-07T09:00:00.000Z' }))

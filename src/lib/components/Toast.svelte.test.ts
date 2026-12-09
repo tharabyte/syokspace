@@ -34,4 +34,18 @@ describe('Toast', () => {
 			.toHaveTextContent("Your next note links to Aina's note on Vega Drop");
 		expect(screen.container.querySelector('b')?.textContent).toBe("Aina's note on Vega");
 	});
+
+	it('marks a station event with the station, in ice', async () => {
+		const screen = await render(Toast, {
+			text: { before: 'Rin handed you ', strong: 'Rooftop watchers', after: '. You keep it now.' },
+			variant: 'station',
+			action: 'Open',
+			onAction: () => {}
+		});
+		await expect
+			.element(screen.getByRole('status'))
+			.toHaveTextContent('Rin handed you Rooftop watchers. You keep it now. Open');
+		const svg = screen.container.querySelector('svg') as SVGElement;
+		expect(svg.style.color).toBe('var(--ice)');
+	});
 });

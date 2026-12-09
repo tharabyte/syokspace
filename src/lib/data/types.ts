@@ -21,6 +21,13 @@ export type NoteRow = Models.Row & {
 	text: string;
 	photoId: string | null;
 	editedAt: string | null;
+	/**
+	 * A removed note (D-045): its writer deleted it, or their account, after
+	 * someone else replied. Its text is empty, its photo gone and its authorId
+	 * NO_LONGER_HERE; its replies stay. Null or missing on notes from before
+	 * the column: read it with isRemoved().
+	 */
+	removed?: boolean | null;
 };
 
 /** Words only: replies have no photo column. */

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { PIXEL, SUN, VEGA, notesRuns, row, stubAppwrite } from './appwrite-stub.ts';
+import { BETELGEUSE, PIXEL, SUN, VEGA, notesRuns, row, stubAppwrite } from './appwrite-stub.ts';
 
 // Notes on places, against the pretend Appwrite in appwrite-stub.ts.
 
@@ -181,5 +181,129 @@ test('the sixth note of the day says when the next one can go up', async ({ page
 	await write.getByRole('button', { name: 'Post note' }).click();
 	await expect(write.getByRole('alert')).toContainText(
 		/^You can leave 5 notes a day\. The next one can go up at .+\.$/
+	);
+});
+
+test('a removed note keeps its place and its replies, and replying is closed', async ({ page }) => {
+	const appwrite = await stubAppwrite(page, { signedIn: true });
+	const note = appwrite.state.tables.notes.find((n) => n.$id === 'n-aina')!;
+	Object.assign(note, { text: '', photoId: null, authorId: '_gone', removed: true });
+	await startFlying(page);
+	await tapBetelgeuse(page);
+
+	const star = page.getByRole('region', { name: 'Betelgeuse' });
+	const cards = star.getByRole('tabpanel', { name: 'Recent' }).getByRole('article');
+	await expect(cards).toHaveCount(2);
+	const removed = cards.first();
+	await expect(removed).toHaveAccessibleName('Removed note');
+	await expect(removed).toHaveText(/This note was removed\./);
+	await expect(removed.getByRole('button', { name: 'Link' })).toHaveCount(0);
+	await removed.getByRole('button', { name: '2 replies' }).click();
+
+	const thread = page.getByRole('region', { name: 'A note on Betelgeuse' });
+	await expect(thread.getByRole('heading', { level: 2, name: 'Note on Betelgeuse' })).toBeVisible();
+	await expect(thread.locator('.sk-reply__text')).toHaveText([
+		'Same light, every time.',
+		'It never gets old.'
+	]);
+	await expect(thread.getByText('Replies are closed.')).toBeVisible();
+	await expect(thread.getByRole('textbox')).toHaveCount(0);
+});
+
+test('you delete your notes: one with replies stays removed, one without goes', async ({
+	page
+}) => {
+	const appwrite = await stubAppwrite(page, { signedIn: true });
+	const t = appwrite.state.tables;
+	const mine = (id: string, text: string, minutesAgo: number) =>
+		row(
+			{
+				$id: id,
+				authorId: 'u1',
+				place: BETELGEUSE,
+				placeName: 'Betelgeuse',
+				text,
+				photoId: null,
+				editedAt: null
+			},
+			minutesAgo
+		);
+	t.notes.push(mine('n-asked', 'Anyone else see it flicker?', 10), mine('n-quiet', 'Just me.', 5));
+	t.replies.push(row({ $id: 'r9', noteId: 'n-asked', authorId: 'aina', text: 'Every night.' }, 8));
+	await startFlying(page);
+	await tapBetelgeuse(page);
+	const star = page.getByRole('region', { name: 'Betelgeuse' });
+	const recent = star.getByRole('tabpanel', { name: 'Recent' });
+
+	// nobody replied: it goes for good
+	await recent
+		.getByRole('article')
+		.filter({ hasText: 'Just me.' })
+		.getByRole('button', { name: 'More' })
+		.click();
+	const quiet = page.getByRole('dialog', { name: 'Delete your note?' });
+	await expect(quiet.getByText('Your note on Betelgeuse')).toBeVisible();
+	await expect(quiet.getByText('It goes for good, with its photo and its links.')).toBeVisible();
+	await quiet.getByRole('button', { name: 'Delete note' }).click();
+	await expect(quiet).toBeHidden();
+	await expect(page.getByRole('status').filter({ hasText: 'Your note is deleted.' })).toBeVisible();
+	await expect(recent.getByText('Just me.')).toHaveCount(0);
+	expect(t.notes.some((n) => n.$id === 'n-quiet')).toBe(false);
+
+	// Aina replied: it stays as a removed note, with her reply
+	await recent
+		.getByRole('article')
+		.filter({ hasText: 'Anyone else see it flicker?' })
+		.getByRole('button', { name: 'More' })
+		.click();
+	const asked = page.getByRole('dialog', { name: 'Delete your note?' });
+	await expect(asked.getByText(/It has replies, so they stay/)).toBeVisible();
+	await expect(asked.getByRole('article', { name: 'How it will show' })).toHaveText(
+		'This note was removed.'
+	);
+	await asked.getByRole('button', { name: 'Delete note' }).click();
+	await expect(asked).toBeHidden();
+	await expect(
+		page.getByRole('status').filter({ hasText: 'Your note is removed. Its replies stay.' })
+	).toBeVisible();
+	await expect(recent.getByText('Anyone else see it flicker?')).toHaveCount(0);
+	const removed = recent.getByRole('article', { name: 'Removed note' });
+	await expect(removed).toHaveCount(1);
+	await expect(removed.getByRole('button', { name: '1 reply' })).toBeVisible();
+	expect(t.notes.find((n) => n.$id === 'n-asked')).toMatchObject({
+		removed: true,
+		authorId: '_gone',
+		text: ''
+	});
+});
+
+test('Your notes lists your replies too, a reply to a removed note said so', async ({ page }) => {
+	const appwrite = await stubAppwrite(page, { signedIn: true });
+	const t = appwrite.state.tables;
+	Object.assign(
+		t.notes.find((n) => n.$id === 'n-aina')!,
+		{
+			text: '',
+			photoId: null,
+			authorId: '_gone',
+			removed: true
+		}
+	);
+	t.replies.push(
+		row({ $id: 'r-u1a', noteId: 'n-aina', authorId: 'u1', text: 'Bright one, straight up.' }, 20),
+		row({ $id: 'r-u1b', noteId: 'n-daniel', authorId: 'u1', text: 'Took the long way.' }, 40)
+	);
+	await startFlying(page);
+	await page.getByRole('button', { name: /^You/ }).click();
+	const you = page.getByRole('region', { name: 'You' });
+	await you.getByRole('tab', { name: 'Your notes' }).click();
+	const list = you.getByRole('tabpanel', { name: 'Your notes' });
+	await expect(list.getByRole('button')).toHaveText([
+		/Your reply to a removed note on Betelgeuse.*Bright one, straight up\./,
+		/Your reply to Daniel on Betelgeuse.*Took the long way\./
+	]);
+	await list.getByRole('button', { name: /Your reply to Daniel on Betelgeuse/ }).click();
+	await expect(page.getByRole('region', { name: 'A note on Betelgeuse' })).toContainText(
+		'Took the long way.'
 	);
 });

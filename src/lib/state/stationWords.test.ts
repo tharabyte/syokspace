@@ -20,7 +20,7 @@ describe('stationErrorWords', () => {
 
 	it.each([
 		['already-in', 'They are in this station already, or invited.'],
-		['founder-stays', 'You keep this station, so you cannot leave it yet.'],
+		['founder-stays', 'You keep this station. Hand it over to a member before you leave it.'],
 		['not-allowed', 'Only the people of this station can do that.'],
 		['not-found', 'That station is not here any more.'],
 		['offline', 'You are offline. Check your connection and try again.']
@@ -30,10 +30,16 @@ describe('stationErrorWords', () => {
 
 	it('says too many as stations founded when founding, a full station otherwise', () => {
 		expect(words(new DataError('too-many'), true)).toBe(
-			'You have founded 3 stations, the most one person can.'
+			'You keep 3 stations, the most anyone can.'
 		);
 		expect(words(new DataError('too-many'))).toBe(
 			'This station is full. Nobody more can be invited.'
+		);
+	});
+
+	it('words a hand-over to someone who is no longer a member', () => {
+		expect(words(new DataError('invalid', { problems: { userId: 'not-member' } }))).toBe(
+			'That person is not a member any more. Pick someone else.'
 		);
 	});
 

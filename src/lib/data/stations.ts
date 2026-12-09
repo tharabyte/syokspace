@@ -13,10 +13,11 @@ import type { StationMemberRow, StationRow } from './types.ts';
 // current as people come and go (docs/data-model.md, "Stations and letters").
 // Every failure is a DataError: 'invalid' (with `problems`: name 'name-empty'
 // or 'name-too-long', model 'model', visibility 'visibility', place 'place',
-// stationId 'station', userId 'user'), 'not-signed-in', 'not-allowed' (not
-// the founder, no profile, not invited), 'not-found' (leave and decline take
-// it as done), 'already-in' (in the
-// station or invited already), 'founder-stays' (the founder cannot leave yet),
+// stationId 'station', userId 'user' or 'not-member'), 'not-signed-in',
+// 'not-allowed' (not the founder, no profile, not invited), 'not-found'
+// (leave and decline take it as done), 'already-in' (in the station or
+// invited already), 'founder-stays' (the founder cannot leave: they hand it
+// over first), 'over-limit' (handed to someone who founded 3 already),
 // 'too-many' (3 stations founded, or 30 people in one), 'offline' or 'unknown'.
 // `outcomeUnknown` says whether a write may have happened anyway: send the
 // same request again (the same stationId for a draft) and it finishes the job.
@@ -180,6 +181,21 @@ export function declineInvite(stationId: string): Promise<void> {
 /** Leaves a station you are a member of. Throws 'founder-stays' for its founder. */
 export function leaveStation(stationId: string): Promise<void> {
 	return takeMeOut('leave', stationId);
+}
+
+/**
+ * Hands your station to one of its members (D-045): they become its founder
+ * and you a member. Hands back the station, its founderId theirs. Throws
+ * 'not-allowed' when it is not yours, 'invalid' with problems.userId
+ * 'not-member' when they are not a member (invited people are not),
+ * 'over-limit' when they founded STATIONS_FOUNDED_MAX already. Sent again
+ * after an unknown outcome it finishes the job, or hands back the station.
+ */
+export async function handOver(stationId: string, toUserId: string): Promise<StationRow> {
+	const { station } = (await runStations({ action: 'handOver', stationId, userId: toUserId })) as {
+		station: StationRow;
+	};
+	return station;
 }
 
 /**

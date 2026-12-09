@@ -2,7 +2,8 @@ import { DataError, type DataErrorCode } from './errors.ts';
 
 // Reads the answer of an Appwrite Function run in this app's shape: 200 with a
 // JSON body, or a status and `{ error }` that becomes a DataError code. Only
-// the fields the UI words are kept from a refusal: `nextAt` and `problems`.
+// the fields the UI words are kept from a refusal: `nextAt`, `problems` and
+// `stationIds`.
 
 /** The parts of a Models.Execution this reads. */
 export type ExecutionResult = {
@@ -26,10 +27,13 @@ const BY_ERROR: Record<string, DataErrorCode> = {
 	'already-in': 'already-in',
 	'founder-stays': 'founder-stays',
 	opened: 'opened',
-	'not-yet': 'not-yet'
+	'not-yet': 'not-yet',
+	removed: 'removed',
+	'over-limit': 'over-limit',
+	'hand-over-first': 'hand-over-first'
 };
 
-type Refusal = { error?: unknown; nextAt?: unknown; problems?: unknown };
+type Refusal = { error?: unknown; nextAt?: unknown; problems?: unknown; stationIds?: unknown };
 
 function refusalOf(body: string): Refusal {
 	try {
@@ -38,6 +42,10 @@ function refusalOf(body: string): Refusal {
 	} catch {
 		return {};
 	}
+}
+
+function idsOf(value: unknown): string[] | undefined {
+	return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : undefined;
 }
 
 function problemsOf(value: unknown): Record<string, string> | undefined {
@@ -56,7 +64,8 @@ export function readExecution(run: ExecutionResult): unknown {
 		throw new DataError(byError ?? BY_STATUS[status] ?? 'unknown', {
 			cause: run,
 			nextAt: typeof refusal.nextAt === 'string' ? refusal.nextAt : undefined,
-			problems: problemsOf(refusal.problems)
+			problems: problemsOf(refusal.problems),
+			stationIds: idsOf(refusal.stationIds)
 		});
 	}
 	try {

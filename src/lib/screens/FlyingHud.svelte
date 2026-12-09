@@ -33,11 +33,11 @@
 		/** "Near Vega" and its second line, already in words. */
 		where: { near: string; sub?: string };
 		flight: { mode: FlightMode; reading: string; throttle: number };
-		/** A short line under the top bar, with one action at most; `link` for a link you carry. */
+		/** A short line under the top bar, with one action at most; `link` for a link you carry, `station` for a station handed to you. */
 		toast?: {
 			text: string | { before: string; strong: string; after: string };
 			action?: string;
-			variant?: 'plain' | 'link';
+			variant?: 'plain' | 'link' | 'station';
 		};
 		/** The Dock item running now (Somewhere during autopilot). */
 		active?: 'notes' | 'somewhere' | 'write';

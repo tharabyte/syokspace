@@ -13,7 +13,7 @@ holds an Appwrite id (36). Times are datetime columns.
 | Table | Columns | Written by | Read by |
 |---|---|---|---|
 | `profiles` (row id = user id) | handle (3 to 20, a-z 0-9 _, unique), name (40), hue (0 to 359), ship (32), showPath | Fn `people` (/profiles) | any |
-| `notes` (row id made by the app, once per draft) | authorId, place (64), placeName (80), text (280), photoId?, editedAt? | Fn `notes` | any (sky place, public station); members (private station) |
+| `notes` (row id made by the app, once per draft) | authorId, place (64), placeName (80), text (280), photoId?, editedAt?, removed (default false; a removed note, below) | Fn `notes` | any (sky place, public station); members (private station) |
 | `replies` | noteId, authorId, text (280) | Fn `notes` | same as its note |
 | `links` (row id fixed by what it joins, below) | fromNoteId, toNoteId? or toPlace? (64), authorId (index `by_author`, for `/account`) | Fn `notes` | same as the from note |
 | `stations` (row id made by the app, once per draft) | name (40), place (64), model (32), hue (0 to 359), visibility (public, private), founderId | Fn `people` (/stations) | any (public); its members and invited people (private) |
@@ -22,6 +22,7 @@ holds an Appwrite id (36). Times are datetime columns.
 | `letter_bodies` (row id = its letter's id) | letterId, text (1000), photoId? | Fn `people` (/letters) | writer; the recipient once they open it |
 | `watches` | place (64) | the person | the person |
 | `reports` | targetType (note, reply), targetId, reporterId, reason (280) | Fn `notes` | admins (user label `admin`) |
+| `posts` (row id = the note's or letter's id) | writerId, kind (note, letter) | Fn `notes` (notes), Fn `people` (/letters) | nobody: the functions' key, to count notes and letters a day (D-046) |
 
 Station members are rows in `station_members` (members and invited people
 together up to 30, checked by Fn `people`), not Appwrite Teams: the Free
@@ -53,6 +54,7 @@ Each read takes the newest 30 (`UPDATES_READ`), the ids 50 at a time.
 | Read | Query | Index |
 |---|---|---|
 | Your notes (`listNotesBy`) | `equal('authorId', you)`, newest first, 100 | `by_author` |
+| Your replies (`listMyReplies`, You > Your notes) | `equal('authorId', you from the session)`, newest first, 20 a page, then their notes by id (place, `removed`) | `by_author` on `replies` |
 | Replies to them (`repliesToMany`) | `equal('noteId', [50 at most])`, newest first | `by_note` |
 | Links to them (`linksToMany`) | `equal('toNoteId', [50 at most])`, newest first | `by_to_note` |
 | New notes where you watch (`notesAtMany`) | `equal('place', [50 at most])`, newest first | `by_place` |
@@ -102,7 +104,7 @@ from the caller.
 
 | Function | Does | Was |
 |---|---|---|
-| `notes` | leave a note, reply, link two notes or a note and a place, report a note or a reply | post-note, post-reply, post-link, report |
+| `notes` | leave a note, reply, link two notes or a note and a place, delete your note (a removed note when others replied, D-045) or your reply, report a note or a reply | post-note, post-reply, post-link, report |
 | `people` | `/profiles`: create and change your profile (row id is the caller's id, handle checked, 3 to 20, a-z 0-9 _, and unique; the same call changes name, handle and colour later, and a handle you leave is free for others at once). `/stations`: found a station, invite someone, accept or decline an invitation, leave; keeps each station's reads current. `/letters`: send a letter, change it or take it back before it opens, open it once its day has come (on demand, no schedule). `/account`: delete your account and what goes with it (D-044, "Deleting an account" below) | profiles, stations, letters (each a function of its own until 2026-12-07) |
 
 ## Bucket
@@ -197,7 +199,8 @@ station: Fn `people` (/stations) never touches them.
 | `invite` | stationId, userId | the founder | the invitee's row (role invited, no joinedAt); refused when they have no profile, are in already (409), or members and invited would pass 30 (429) |
 | `accept` | stationId | the invited person | role member and joinedAt, then the reads |
 | `decline` | stationId | the invited person | the reads, then the row is deleted |
-| `leave` | stationId | a member (the founder cannot leave yet, 403) | the reads, then the row is deleted |
+| `leave` | stationId | a member (the founder cannot leave, 403 `founder-stays`: they hand it over first) | the reads, then the row is deleted |
+| `handOver` | stationId, userId | the founder, to a member of the station (D-045) | `founderId`, then the new founder's row (role founder), then the old founder's (role member), then the reads settled; refused when the caller is not the founder (403), the person is not a member (invited people are not; 400, problems.userId `not-member`), or they already founded 3 (409 `over-limit`) |
 
 The app makes the station id (`newStationId()`) once per draft. A member row's
 id is fixed by its station and person: `m` and the first 35 hex characters of
@@ -206,6 +209,18 @@ itself (the `station_user_unique` index holds the same). Every action sent again
 finishes the job or hands back what is there. After writing, Fn `people`
 (/stations) counts again: a station past 3 founded, or a row past 30 in a station (oldest
 first), made by parallel runs, is taken back and refused (429).
+
+A hand-over writes `founderId` first. Invite and leave go by `founderId`, so
+from then on the new founder invites and cannot leave, and the old one does
+neither until the hand-over is finished. It counts the new founder's stations
+again right after: past 3 (parallel hand-overs or founds), `founderId` goes
+back and it is refused (409 `over-limit`). Then the new founder's row says
+`founder` and the old one's `member`; the reads (the same people read the
+same rows, founder or member) are settled as after any change. Sent again,
+a hand-over whose `founderId` already names the person finishes the rows and
+answers 200, so a run cut anywhere is finished by sending it again. If the
+person left meanwhile (their row is gone), `founderId` and the old founder's
+row go back and it is refused (`not-member`).
 
 Station models are the five bundled in `static/models/stations/`, listed in
 `src/lib/station.ts` (`STATION_MODELS`), which both the app and Fn `people` read.
@@ -216,7 +231,7 @@ Station models are the five bundled in `static/models/stations/`, listed in
 |---|---|---|---|
 | `send` | letterId, stationId, toId, text, opensAt, photoId? | a member or the founder, to another member or the founder of the same station (else 400, problems.toId `not-member`) | the body (read: writer), the photo (read: writer), then the envelope (read: writer and recipient) |
 | `change` | letterId, text | the writer, until it is opened | the body's text |
-| `takeBack` | letterId | the writer, until it is opened | deletes the photo, the body, then the envelope |
+| `takeBack` | letterId | the writer, until it is opened | deletes the photo, the body, then the envelope; it still counts toward letters a day (D-046) |
 | `open` | letterId | the recipient, once its day has come | adds `read("user:<recipient>")` to the body and photo, then sets openedAt |
 
 `opensAt` is after now and at most 3650 days on: the start of the day the
@@ -233,33 +248,36 @@ POST JSON `{ "action": "delete" }`; the person is only the caller
 `deleteAccount()` (`src/lib/data/account.ts`). Answers 200 `{ deleted: true }`
 when everything is gone; 200 `{ more: true }` when a run stopped at its time
 budget with work left; 400 `invalid` (problems.action) for any other body; 401
-for a guest or a run without the caller's session; 500 `unknown` when a step
-fails (send it again).
+for a guest or a run without the caller's session; 409 `hand-over-first` with
+`stationIds` when you built a station that has another member (invited people
+do not count), before anything is deleted: hand each over first (`handOver`);
+500 `unknown` when a step fails (send it again).
 
 | Goes | Stays |
 |---|---|
-| your notes, every reply and link on them (others' too) and their photos | others' notes and replies elsewhere |
-| your replies, your links (a link from a note never written too), the reports you made | reports others made |
+| your notes nobody else replied to, with your replies on them, every link to and from them and their photos | others' notes and replies |
+| from a note of yours someone else replied to: its text, its photo and the links from it (a removed note, below) | that note as a removed note (text empty, no photo, writer `_gone`, `removed` true), the replies under it and others' links to it |
+| your replies (a removed note left with no reply goes too, with the links to it), your links (a link from a note never written too), the reports you made, your records of notes and letters posted (`posts`) | reports others made, others' records |
 | your watches (only rows carrying your own delete right) and your presence | watches anyone else made, even ones you can read |
 | letters to you, and letters you sent that are not yet opened: envelope, body, photo | letters you sent that were already opened: they stay with their recipient, readable by them alone; your reads on the envelope, body and photo are taken off and the envelope's `fromId` becomes `_gone` (`NO_LONGER_HERE`) |
 | your member rows and invitations, as a leave or decline takes them (reads first, row after, then settled) | the stations others built |
-| a station you built that nobody else is in (invited people do not count): its reads first, then its board (notes at `st:<id>` with their replies, links and photos), links to its place (`by_to_place`), everyone's watches on it, its member rows, and the station row last | a station you built that others are in: it passes to the member who joined it earliest (`joinedAt`), named in its `founderId` first, then their row becomes `founder`, and every read is rewritten and settled as `/stations` does. The new founder may then hold more than 3 founded (D-044) |
+| a station you built that nobody else is in (invited people do not count): its reads first, then its board (notes at `st:<id>` with their replies, links and photos), links to its place (`by_to_place`), everyone's watches on it, its member rows, and the station row last | a station you built that others are in: nothing is deleted while you have one (`hand-over-first`); you hand it over first (D-045) |
 | your profile, then your Appwrite account (Users API) | |
 
 Order, so a run cut short is finished by sending it again: the presence (best
 effort: it expires on its own, so a failure is logged and the run goes on),
-watches, notes, replies, links, reports, letters, stations, the profile, and
+watches, notes, replies, links, reports, records (`posts`), letters, stations, the profile, and
 last the account. Each step finds its rows again by whose they are (author,
 reporter, writer, recipient, member, founder), and a row goes only after what
-hangs on it: a note after its replies, links and photo, a letter after its
+hangs on it: a note after its replies, links and photo (a removed note's row
+changes last, in one write, so until then it is found again by its writer), a letter after its
 photo and body (a kept letter's envelope changes last, in one write), a
 station after its board and member rows. A closing station's reads go before
 anything else of it, so a cut never leaves it readable by people whose rows
-are gone. A station handed over names its new founder in `founderId` before
-their row says `founder`; `/stations` goes by `founderId` for invite and
-leave, so in between the new founder already invites and cannot leave, and
-the next run sets their row (it finds the station by the leaver's own row,
-still `founder`).
+are gone. Each run first checks the stations you built for another member and
+refuses (`hand-over-first`) before its first write; one that gains a member
+while the run works (an invitation accepted meanwhile) stops it there with the
+same answer.
 
 A run that is waited for (`async: false`) gets 30 s from Appwrite, whatever
 the function's own 60 s timeout. So `/account` stops before its next call
@@ -325,7 +343,8 @@ Fn `notes` is written (`appwrite/functions/notes/`, the same runtime as
 `people`, one area so no paths) and deployed to develop. It runs only for
 signed-in people, takes the author from `x-appwrite-user-id`, and its key may
 read and write rows and files. It leaves notes, replies and links on sky
-places and, for members, at stations (`st:<id>`). Every row it writes on a sky
+places and, for members, at stations (`st:<id>`). It deletes a writer's own note or reply,
+leaving a removed note when others replied (D-045, "Deleting a note"). Every row it writes on a sky
 place or a public station carries `read("any")` and nothing else, so nobody
 can change or delete it directly; at a private station it carries
 `read("user:<id>")` for each member and the founder instead.
@@ -367,6 +386,66 @@ back. A run killed at the timeout leaves no note, at most a link row from a
 note that does not exist and a photo made public; sending the same draft again
 reuses both and writes the note. Readers never break on such a link: "Linked
 here" leaves out a link whose note is not there.
+
+### Deleting a note (Fn notes, action `delete`, D-045)
+
+POST JSON `{ "action": "delete", "noteId" }`, by its writer only (403 for
+anyone else's note; a note at a station may be deleted after its writer left
+the station). Answers 200 `{ noteId, removed }`: `removed` false when the note
+was deleted, true when it became a removed note. A note that is not there
+answers 404 (the app takes it as done); a removed note answers 200 `removed`
+true, writing nothing.
+
+- **Nobody else replied** (the writer's own replies do not count): its
+  replies, the links to and from it (others' too), its photo, then the note.
+  After that it reads the note's replies again and deletes any that came in
+  meanwhile.
+- **Someone else replied**: a removed note. Its photo is deleted, then the
+  links from it and the writer's own links to it, and last the row changes in
+  one write: `text` empty, `photoId` null, `authorId` `_gone`
+  (`NO_LONGER_HERE`), `removed` true. Until that write the note is as it was
+  and still its writer's, so a run cut short shows nobody anything new and
+  sent again finishes; after it, nothing names the writer.
+
+A removed note keeps its place, its place name, its reads and every reply
+under it, which stay readable as before; others' links to it stay. When the
+last reply under it is deleted, the removed note goes too, with every link
+to it (below). A reply or
+a new link to a removed note is refused (409 `removed`). A reply checks its
+note again after it is written: if the note was deleted meanwhile, the reply
+is deleted and refused (404). Delete my account takes its notes the same way
+(D-044). A deleted or removed note still counts toward its writer's notes a
+day until 24 hours after it was posted (D-046, counting a day, below).
+
+### Deleting a reply (Fn notes, action `deleteReply`, D-045)
+
+POST JSON `{ "action": "deleteReply", "replyId" }`, by its writer only (403
+for anyone else's). Answers 200 `{ replyId, noteGone }`; 404 for a reply that
+is not there (the app takes it as done). When its note is a removed note and
+this is the last reply under it, the links to the note and the note go
+first, the reply last: cut short, the reply is still there to find, and sent
+again it goes (its note already gone). Otherwise the reply goes, and then the
+note is read again: a removed note left with no reply (two last replies
+deleted at once) goes with its links. Delete my account does the same for
+each removed note its replies were under.
+
+### Counting a day (D-046)
+
+Notes a day and letters a day survive deletion. Before writing a note (Fn
+`notes`) or a letter (Fn `people` /letters) the function writes a `posts` row
+under the same id, `{ writerId, kind }`, with no permissions: no client reads
+or writes it. The count for the last 24 hours is the posts rows of that
+writer and kind together with the notes or letters still there (`by_author`,
+`by_from`), each id once, so a note deleted, removed, or gone with a closed
+station, and a letter taken back or deleted with its recipient, still count
+until 24 hours after they were posted. A retry of the same draft finds its own
+posts row (the id collides) and never counts twice; the count leaves out the
+draft's own row. A posts row under that id written by someone else is refused
+(403). On a refusal before the note or letter is written, the row is taken
+back; on one past the limit after parallel runs, it is deleted with the note
+or letter. After a note or letter is written, the writer's rows of that kind
+older than 24 hours are deleted (a page at a time, best effort). Delete my
+account deletes the person's rows.
 
 ### Link row ids
 

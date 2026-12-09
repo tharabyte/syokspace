@@ -8,17 +8,21 @@
 // Action (POST, JSON body): { action: 'delete' }
 // Answers: 200 { deleted: true }; 200 { more: true } when a run stops at
 // BUDGET_MS with work left (the app sends it again at once); 400 invalid
-// (problems.action); 401; 405; 500 unknown, the cause only in the log.
+// (problems.action); 401; 405; 409 hand-over-first with stationIds, before
+// anything is deleted, while the caller built a station another member is in
+// (they hand it over first, D-045); 500 unknown, the cause only in the log.
 //
 // The order makes a run cut short safe to send again: every step finds its
 // rows again by whose they are (author, reporter, writer, recipient, member,
 // founder), a row is deleted only after what hangs on it (a note after its
 // replies, links and photo; a letter after its photo and body; a station after
-// its board and member rows), and the profile and then the account go last,
+// its board and member rows), a note someone else replied to becomes a removed
+// note in one last write (D-045), and the profile and then the account go last,
 // so the person can still send it again until everything else is gone. A run
 // out of time stops before its next store call, which is safe for the same
 // reason: it is a cut at a moment of the run's own choosing.
-import { stationPlace } from '../shared/station.ts';
+import { NO_LONGER_HERE, REMOVED_NOTE, isRemoved } from '../shared/note.ts';
+import { canWriteAt, stationPlace } from '../shared/station.ts';
 import {
 	memberRowId,
 	readFor,
@@ -30,6 +34,7 @@ import {
 } from '../stations/handler.ts';
 
 export type { StoredRow };
+export { NO_LONGER_HERE };
 
 /** Values in one `equal` query, as Fn people /stations reads a board. */
 export const VALUES_PER_QUERY = 50;
@@ -40,12 +45,6 @@ const AT_ONCE = 10;
  * gets 30 s, so this leaves time for the calls already under way to finish.
  */
 export const BUDGET_MS = 20_000;
-/**
- * The writer a kept letter names once its writer has gone: not an Appwrite id
- * (it starts with `_`), so nobody signing up later can take it, and it fits
- * the 36-character column. The app names it "Someone no longer here".
- */
-export const NO_LONGER_HERE = '_gone';
 
 export type AccountRequest = {
 	method: string;
@@ -64,6 +63,7 @@ export type AccountTable =
 	| 'replies'
 	| 'links'
 	| 'reports'
+	| 'posts'
 	| 'letters'
 	| 'letter_bodies'
 	| 'stations'
@@ -111,6 +111,18 @@ export type Deps = {
 
 /** A run that reached BUDGET_MS: it stops and answers more. */
 class OutOfTime extends Error {}
+
+/** Stations the caller built that another member is in: they hand these over first. */
+class HandOverFirst extends Error {
+	readonly stationIds: string[];
+	constructor(stationIds: string[]) {
+		super('hand over first');
+		this.stationIds = stationIds;
+	}
+}
+
+/** Whether a member row is someone other than `me` who is in (a member, or a founder). */
+const otherMember = (row: StoredRow, me: string) => row.userId !== me && canWriteAt(roleOf(row));
 
 /** The store with every call checking the clock first. */
 function timed<T extends object>(store: T, check: () => void): T {
@@ -166,7 +178,8 @@ const photoOf = (row: StoredRow | null) =>
 /**
  * Deletes notes with all that hangs on them: their replies, the links from
  * and to them, and their photos; each note after those, so a cut run finds it
- * again and finishes.
+ * again and finishes. For a closing station's board, and the caller's notes
+ * nobody else replied to.
  */
 async function deleteNotes(store: AccountStore, notes: StoredRow[]) {
 	for (const chunk of chunks(notes)) {
@@ -178,6 +191,89 @@ async function deleteNotes(store: AccountStore, notes: StoredRow[]) {
 		await inBatches(photos, (id) => store.deletePhoto(id));
 		await deleteAll(store, 'notes', chunk);
 	}
+}
+
+/**
+ * The caller's notes (D-045): one someone else replied to becomes a removed
+ * note (its photo and the caller's links from and to it go, then the row
+ * changes in one write, by which a cut run no longer finds it as theirs);
+ * one nobody else replied to goes with all on it.
+ */
+async function takeNotes(store: AccountStore, notes: StoredRow[], me: string) {
+	for (const chunk of chunks(notes)) {
+		const replies = await store.rowsWhere(
+			'replies',
+			'noteId',
+			chunk.map((n) => n.$id)
+		);
+		const answered = new Set(replies.filter((r) => r.authorId !== me).map((r) => String(r.noteId)));
+		const keep = chunk.filter((n) => answered.has(n.$id));
+		if (keep.length > 0) {
+			const ids = keep.map((n) => n.$id);
+			const photos = keep.map(photoOf).filter((p): p is string => p !== null);
+			await inBatches(photos, (id) => store.deletePhoto(id));
+			await deleteAll(store, 'links', await store.rowsWhere('links', 'fromNoteId', ids));
+			const to = await store.rowsWhere('links', 'toNoteId', ids);
+			await deleteAll(
+				store,
+				'links',
+				to.filter((l) => l.authorId === me)
+			);
+			await inBatches(keep, (n) => store.updateRow('notes', n.$id, { data: { ...REMOVED_NOTE } }));
+		}
+		await deleteNotes(
+			store,
+			chunk.filter((n) => !answered.has(n.$id))
+		);
+	}
+}
+
+/** Deletes removed notes nobody's reply is under: the links to them, then the notes. */
+async function dropRemoved(store: AccountStore, notes: StoredRow[]) {
+	if (notes.length === 0) return;
+	const ids = notes.map((n) => n.$id);
+	await deleteAll(store, 'links', await store.rowsWhere('links', 'toNoteId', ids));
+	await deleteAll(store, 'notes', notes);
+}
+
+/**
+ * The caller's replies. A removed note they were the last to reply under goes
+ * first (D-045), with the links to it, so a cut run still finds the replies by
+ * their writer; then the replies; then a removed note left with none (others'
+ * replies went meanwhile) goes too.
+ */
+async function deleteReplies(store: AccountStore, me: string) {
+	const mine = await store.rowsWhere('replies', 'authorId', [me]);
+	const noteIds = [...new Set(mine.map((r) => String(r.noteId)))].sort();
+	const removed: StoredRow[] = [];
+	for (const ids of chunks(noteIds))
+		removed.push(...(await store.rowsWhere('notes', '$id', ids)).filter((n) => isRemoved(n)));
+	const repliesUnder = async (notes: StoredRow[]) => {
+		const out: StoredRow[] = [];
+		for (const part of chunks(notes))
+			out.push(
+				...(await store.rowsWhere(
+					'replies',
+					'noteId',
+					part.map((n) => n.$id)
+				))
+			);
+		return out;
+	};
+	const othersUnder = (replies: StoredRow[]) =>
+		new Set(replies.filter((r) => r.authorId !== me).map((r) => String(r.noteId)));
+	const before = othersUnder(await repliesUnder(removed));
+	await dropRemoved(
+		store,
+		removed.filter((n) => !before.has(n.$id))
+	);
+	await deleteAll(store, 'replies', mine);
+	const still = removed.filter((n) => before.has(n.$id));
+	const left = new Set((await repliesUnder(still)).map((r) => String(r.noteId)));
+	await dropRemoved(
+		store,
+		still.filter((n) => !left.has(n.$id))
+	);
 }
 
 /** Deletes a letter: its photo, its body, then the envelope it is found by. */
@@ -218,23 +314,6 @@ async function deleteLetters(store: AccountStore, userId: string) {
 	);
 }
 
-/** Who passes a station on to: one a cut run already made founder, else the earliest to join. */
-function successorOf(rows: StoredRow[], userId: string): StoredRow | null {
-	const others = rows.filter((r) => r.userId !== userId);
-	const founder = others.find((r) => roleOf(r) === 'founder');
-	if (founder) return founder;
-	const members = others.filter((r) => roleOf(r) === 'member');
-	const joined = (r: StoredRow) =>
-		typeof r.joinedAt === 'string' ? Date.parse(r.joinedAt) : Number.POSITIVE_INFINITY;
-	members.sort(
-		(a, b) =>
-			joined(a) - joined(b) ||
-			Date.parse(a.$createdAt) - Date.parse(b.$createdAt) ||
-			a.$id.localeCompare(b.$id)
-	);
-	return members[0] ?? null;
-}
-
 /**
  * Closes a station nobody else is in. Its reads go first, so a cut run never
  * leaves it readable by people whose rows are gone; then its board, the links
@@ -260,37 +339,43 @@ async function closeStation(
 }
 
 /**
- * Takes the person out of one station: a station of theirs passes to its
- * earliest member, or closes when nobody else is in; any other is left as a
- * leave or decline leaves it, reads first, row after, then settled.
+ * Takes the person out of one station: a station of theirs closes when nobody
+ * else is in (invited people do not count); one someone joined meanwhile stops
+ * the run (HandOverFirst), as it is theirs to hand over. Any other is left as
+ * a leave or decline leaves it, reads first, row after, then settled.
  */
 async function leaveStation(deps: Deps, stationId: string, me: string) {
 	const { store, stations, logError } = deps;
 	const myRowId = memberRowId(stationId, me);
-	let station = await stations.getStation(stationId);
+	const station = await stations.getStation(stationId);
 	if (!station) {
 		await store.deleteRow('station_members', myRowId);
 		return;
 	}
 	if (station.founderId === me) {
 		const rows = await stations.membersOf(stationId);
-		const next = successorOf(rows, me);
-		if (!next) return closeStation(store, station, rows, me);
-		// founderId first: from then on the new founder invites and cannot
-		// leave (Fn people /stations goes by founderId), whatever their row says.
-		await store.updateRow('stations', stationId, { data: { founderId: next.userId } });
-		station = { ...station, founderId: next.userId };
+		if (rows.some((r) => otherMember(r, me))) throw new HandOverFirst([stationId]);
+		return closeStation(store, station, rows, me);
 	}
 	const mine = await stations.getMember(myRowId);
 	if (!mine) return settle(stations, stationId, true, logError);
-	// Her row still says founder: the station was handed over, by this run or
-	// one cut short. The new founder's row says so before hers goes.
-	if (roleOf(mine) === 'founder') {
-		const theirs = await stations.getMember(memberRowId(stationId, String(station.founderId)));
-		if (theirs && roleOf(theirs) !== 'founder')
-			await stations.updateMember(theirs.$id, { data: { role: 'founder' } });
-	}
 	await takeOut(stations, station, myRowId, logError);
+}
+
+/** The stations the caller built that another member is in, by id. */
+async function toHandOver(store: AccountStore, me: string): Promise<string[]> {
+	const founded = await store.rowsWhere('stations', 'founderId', [me]);
+	const out: string[] = [];
+	for (const part of chunks(founded)) {
+		const rows = await store.rowsWhere(
+			'station_members',
+			'stationId',
+			part.map((s) => s.$id)
+		);
+		for (const st of part)
+			if (rows.some((r) => r.stationId === st.$id && otherMember(r, me))) out.push(st.$id);
+	}
+	return out.sort();
 }
 
 async function leaveStations(deps: Deps, me: string) {
@@ -324,6 +409,9 @@ async function deleteWatches(store: AccountStore, me: string) {
 
 async function deleteAccount(deps: Deps, me: string): Promise<Answer> {
 	const { store, logError } = deps;
+	// Nothing goes while a station of theirs has someone in it to hand it to.
+	const shared = await toHandOver(store, me);
+	if (shared.length > 0) throw new HandOverFirst(shared);
 	// The presence goes on its own when it is not told again; a failure here
 	// must not keep the person from leaving.
 	try {
@@ -333,10 +421,12 @@ async function deleteAccount(deps: Deps, me: string): Promise<Answer> {
 		logError(`account: presence of ${me} left to expire: ${message(e)}`);
 	}
 	await deleteWatches(store, me);
-	await deleteNotes(store, await store.rowsWhere('notes', 'authorId', [me]));
-	await deleteAll(store, 'replies', await store.rowsWhere('replies', 'authorId', [me]));
+	await takeNotes(store, await store.rowsWhere('notes', 'authorId', [me]), me);
+	await deleteReplies(store, me);
 	await deleteAll(store, 'links', await store.rowsWhere('links', 'authorId', [me]));
 	await deleteAll(store, 'reports', await store.rowsWhere('reports', 'reporterId', [me]));
+	// Her records of notes and letters posted (D-046) count for her alone.
+	await deleteAll(store, 'posts', await store.rowsWhere('posts', 'writerId', [me]));
 	await deleteLetters(store, me);
 	await leaveStations(deps, me);
 	await store.deleteRow('profiles', me);
@@ -362,6 +452,8 @@ export async function handleAccount(req: AccountRequest, deps: Deps): Promise<An
 		return await deleteAccount(timedDeps, req.userId);
 	} catch (e) {
 		if (e instanceof OutOfTime) return { status: 200, body: { more: true } };
+		if (e instanceof HandOverFirst)
+			return { status: 409, body: { error: 'hand-over-first', stationIds: e.stationIds } };
 		deps.logError(`account: ${message(e)}`);
 		return { status: 500, body: { error: 'unknown' } };
 	}

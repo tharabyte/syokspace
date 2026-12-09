@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { createRawSnippet } from 'svelte';
 import { render } from 'vitest-browser-svelte';
 import ConfirmDialog from './ConfirmDialog.svelte';
 
@@ -40,5 +41,41 @@ describe('ConfirmDialog', () => {
 		await expect
 			.element(screen.getByRole('alert'))
 			.toHaveTextContent('You are offline. Check your connection and try again.');
+	});
+});
+
+describe('ConfirmDialog, other shapes', () => {
+	it('can carry an eyebrow, a primary action and no close mark (6.7)', async () => {
+		const screen = await render(
+			ConfirmDialog,
+			props({
+				eyebrow: 'Hand over',
+				title: 'Give Rooftop watchers to Siti?',
+				body: 'Siti will keep this station. You stay a member.',
+				confirm: 'Hand over',
+				cancel: 'Cancel',
+				variant: 'primary',
+				closeMark: false
+			})
+		);
+		await expect
+			.element(screen.getByText('Hand over', { exact: true }).first())
+			.toHaveClass('sk-eyebrow');
+		await expect
+			.element(screen.getByRole('button', { name: 'Hand over' }))
+			.toHaveClass('sk-btn--primary');
+		expect(screen.getByRole('button', { name: 'Close' }).elements()).toHaveLength(0);
+	});
+
+	it('shows what it will look like under the words (3.13)', async () => {
+		const preview = createRawSnippet(() => ({
+			render: () => '<article class="sk-note" aria-label="How it will show"></article>'
+		}));
+		const screen = await render(ConfirmDialog, props({ children: preview }));
+		const dialog = screen.getByRole('dialog').element();
+		const kids = [...dialog.children];
+		const words = kids.findIndex((k) => k.classList.contains('sk-muted'));
+		const shown = kids.findIndex((k) => k.getAttribute('aria-label') === 'How it will show');
+		expect(shown).toBe(words + 1);
 	});
 });

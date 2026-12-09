@@ -13,7 +13,9 @@
 		closeMark = true,
 		eyebrow,
 		onClose,
-		children
+		children,
+		body,
+		actions
 	}: {
 		/** The heading, which also names the dialog. */
 		title: string;
@@ -24,7 +26,12 @@
 		/** A line over the title: "Step 1 of 2". */
 		eyebrow?: string;
 		onClose?: () => void;
-		children: Snippet;
+		/** What leads, under the title (or everything, for a short dialog). */
+		children?: Snippet;
+		/** A long middle (sk-dialog__body) that scrolls while the title and actions stay. */
+		body?: Snippet;
+		/** The buttons at its foot (sk-dialog__actions), after the middle. */
+		actions?: Snippet;
 	} = $props();
 </script>
 
@@ -59,7 +66,9 @@
 						</span>
 					{/if}
 				</div>
-				{@render children()}
+				{@render children?.()}
+				{#if body}<div class="sk-dialog__body">{@render body()}</div>{/if}
+				{#if actions}<div class="sk-dialog__actions">{@render actions()}</div>{/if}
 			</Dialog.Content>
 		</Dialog.Positioner>
 	</div>

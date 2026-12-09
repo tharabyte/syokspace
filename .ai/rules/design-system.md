@@ -56,9 +56,9 @@ has its link and the sync steps. The repo holds copies, never forks.
 ## Inventory
 | Component | What it is |
 |---|---|
-| `Icon` | Lucide line icon by name, or the filled spark; the only Lucide import (stations: `station` hexagon; letters: `letter`, `letterOpen`, `lock`; `plus`, `next`, `down`, `calendar`; settings: `settings` gear, `keyboard`, `book`, `signIn`, `signOut`, `music`, `skip`, `muted`) |
+| `Icon` | Lucide line icon by name, or the filled spark; the only Lucide import (stations: `station` hexagon; letters: `letter`, `letterOpen`, `lock`; `plus`, `next`, `down`, `calendar`; settings: `settings` gear, `keyboard`, `book`, `signIn`, `signOut`, `music`, `skip`, `muted`; `more` dots; `handOver`, Lucide `arrow-right-left`, for handing over a station); `tint` ice colours a line icon (the station toast) |
 | `Brand` | `sk-brand`: the spark and the word, a link home; `onclick` takes a plain click (flies home) and leaves the link for no-JS and new tabs |
-| `Button` | `sk-btn` with `variant` (primary, ghost, glass, quiet, danger, quiet-danger: Delete my account), `size`, `block`; a glass button with `aria-pressed` true shows on (Notes while the feed is open) |
+| `Button` | `sk-btn` with `variant` (primary, ghost, glass, quiet, danger, quiet-danger: Delete my account), `size`, `block`; a glass button with `aria-pressed` true shows on (Notes while the feed is open); `reason` is a button that cannot be pressed yet: `aria-disabled="true"` (still focusable), clicks do nothing, and the `sk-reason` line right under it, named by `aria-describedby` |
 | `IconButton` | `sk-iconbtn`: one icon, an `aria-label`, `glass`, `on`, `disabled` and a dot for something new; `pressed` sets `aria-pressed` and turns it gold (`sk-iconbtn--on`: watching, music on) |
 | `TopBar` | `sk-top`: `arrive` (brand, and Sign in when `onSignIn` is given) or `fly` (brand, search, Notes, Take me somewhere, sound, Settings, you; Settings is there for guests too); `search` takes the live field, `notesOn` presses Notes; `onHome` makes the brand fly home; `muted` turns the sound button into Sound muted, unmute (the muted icon, not a toggle) |
 | `WhereCard` | `sk-where`: the nearest place and one second line |
@@ -66,13 +66,13 @@ has its link and the sync steps. The repo holds copies, never forks.
 | `Stick` | `sk-stick`: touch thumb stick, reports x and y in -1..1 while held, 0, 0 on release |
 | `Dock` | `sk-dock`: phone bar with Notes, Somewhere, Write |
 | `Loader` | `sk-loader`: orbit, name, one bar, steps done, now and pending; failed line and Try again |
-| `Toast` | `sk-toast`: one line (a part of it bold) and at most one action; `variant` link (`sk-toast--link`) for a link you carry |
-| `Dialog` | `sk-dialog` in a centred, blurred-scrim frame with the brand; Ark UI dialog: focus trapped, named by its `sk-h2` heading, Close and Escape when `closable`; `closeMark={false}` drops the X but keeps Escape; `eyebrow` sits over the title (Step 1 of 2) |
+| `Toast` | `sk-toast`: one line (a part of it bold) and at most one action; `variant` link (`sk-toast--link`) for a link you carry, station (the station mark in ice) for a station handed to you |
+| `Dialog` | `sk-dialog` in a centred, blurred-scrim frame with the brand; Ark UI dialog: focus trapped, named by its `sk-h2` heading, Close and Escape when `closable`; `closeMark={false}` drops the X but keeps Escape; `eyebrow` sits over the title (Step 1 of 2); `body` is a long middle (`sk-dialog__body`) that scrolls while the title and `actions` (`sk-dialog__actions`) stay |
 | `Field` | `sk-field`: label, input, hint; an error replaces the hint (`sk-field__error`) and sets `aria-invalid`, which turns the border `danger` |
 | `HuePicker` | `sk-hues`: radio group of the eight `HUES`, one tab stop, arrow keys, Home and End move and pick |
 | `Avatar` | `sk-avatar`: first letter in the person's hue, `size` (sm, md, lg), `me` ring; hidden from screen readers |
-| `Panel` | `sk-panel`: named region with grab, head, body and an optional foot; `size` (auto, tall, full); Close and/or Back (a step inside another panel); takes focus on open, gives it back without scrolling, Escape goes back or closes; `locked` turns Close, Back and Escape off while something must finish; with no head and `takeFocus` false it is a bare sheet (phone search results) |
-| `NoteCard` | `sk-note`: avatar, who, meta, words with their line breaks, photo, `sk-linkref` chips, Reply (with the count) and Link; `mine`, `arrived`; `onOpen` makes the words open the note (the feed) |
+| `Panel` | `sk-panel`: named region with grab, head, body and an optional foot; `size` (auto, tall, full); Close and/or Back (a step inside another panel); takes focus on open, gives it back without scrolling, Escape goes back or closes; `locked` turns Close, Back and Escape off while something must finish; with no head and `takeFocus` false it is a bare sheet (phone search results); `closed` puts `sk-panel__closed` (a lock and why, "Replies are closed.") in the foot's place |
+| `NoteCard` | `sk-note`: avatar, who, meta, words with their line breaks, photo, `sk-linkref` chips, Reply (with the count), Link and More (`onMore`, the dots, last); `mine`, `arrived`; `onOpen` makes the words open the note (the feed); `removed` is `sk-note--removed`: "This note was removed." and Reply only with its count, no head, photo, links, Link or More; `label` names a removed card (How it will show) |
 | `ReplyItem` | `sk-reply`: one reply in a thread, a tinted block |
 | `LinkChip` | `sk-linkref`: "Links to <b>Altair</b>", not a button (the note being written) |
 | `Row` | `sk-row`: mark (star, link, reply, station, letter) or a `person` `Avatar` in its place, title, quiet line, end; `role` adds an `sk-role` chip (Keeps it), `go` a chevron (opens a panel); `selected` ticks it and sets `aria-pressed`; mark `plain` is an icon with no tint (Settings rows); `action` puts a control in the end (Edit, Stop watching); with no `onclick` it is a plain `div`, not a button |
@@ -94,3 +94,8 @@ has its link and the sync steps. The repo holds copies, never forks.
 | `KeyList` | `sk-keys`: a `dl` of what each key, button or gesture does on one device; keys as `sk-kbd sk-kbd--cap`, gestures as `sk-keys__gesture` |
 | `Credit` | `sk-credit`: what we used, who made it and where from (a plain link), `changed` a quiet line that we converted it, and its licence (`sk-credit__licence`, a link to its text with `licenceHref`) |
 | `Bullets` | `sk-bullets`: a short plain list with dots; `danger` dots for what will be removed |
+
+Design-system classes not yet wrapped:
+| Class | What it is | Wrap in |
+|---|---|---|
+| `sk-menu` | a few actions under the button that owns them: `sk-menu` wraps the trigger (`aria-haspopup="menu"`, `aria-expanded`) and `sk-menu__list` (`role="menu"`, under the trigger with right edges lined up; `sk-menu__list--start` lines up the left); `sk-menu__item` (`role="menuitem"`, focus ring), `sk-menu__item--danger` for Delete, last; `sk-menu--end` pushes it to the end of its row. More shows only on your own note or reply, never someone else's or a removed note; no Report yet | `Menu` (focus to the first item on open, arrow keys, Escape gives focus back to the trigger) |

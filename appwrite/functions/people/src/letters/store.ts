@@ -13,6 +13,10 @@ export const LETTERS = { databaseId: DATABASE, tableId: 'letters' } as const;
 export const BODIES = { databaseId: DATABASE, tableId: 'letter_bodies' } as const;
 export const MEMBERS = { databaseId: DATABASE, tableId: 'station_members' } as const;
 export const PHOTOS = { bucketId: 'photos' } as const;
+/** Records of letters sent (D-046): no permissions, so only the function's key reads them. */
+export const POSTS = { databaseId: DATABASE, tableId: 'posts' } as const;
+/** Old records deleted per letter sent. */
+const PRUNE_PAGE = 100;
 
 /** Member rows read at once: more than STATION_MAX_MEMBERS, so every row comes back. */
 const MEMBERS_READ = 100;
@@ -23,7 +27,7 @@ export type LettersTables = Pick<
 >;
 export type LettersFiles = Pick<Storage, 'getFile' | 'updateFile' | 'deleteFile'>;
 
-type Where = typeof LETTERS | typeof BODIES;
+type Where = typeof LETTERS | typeof BODIES | typeof POSTS;
 
 const isMissing = (e: unknown) => e instanceof AppwriteException && e.code === 404;
 /** row_already_exists: a row with the requested id is there. */
@@ -62,6 +66,38 @@ export function lettersStore(tables: LettersTables, files: LettersFiles): Letter
 				Query.orderDesc('$createdAt'),
 				Query.limit(limit)
 			]),
+		recentPostsBy: (writerId, since, limit) =>
+			list(POSTS, [
+				Query.equal('writerId', writerId),
+				Query.equal('kind', 'letter'),
+				Query.createdAfter(since),
+				Query.orderDesc('$createdAt'),
+				Query.limit(limit)
+			]),
+		getPost: (id) => get(POSTS, id),
+		createPost: (id, data) => createUnder(POSTS, id, data, []),
+		async deletePost(id) {
+			try {
+				await tables.deleteRow({ ...POSTS, rowId: id });
+			} catch (e) {
+				if (!isMissing(e)) throw e;
+			}
+		},
+		async prunePosts(writerId, before) {
+			const old = await list(POSTS, [
+				Query.equal('writerId', writerId),
+				Query.equal('kind', 'letter'),
+				Query.createdBefore(before),
+				Query.limit(PRUNE_PAGE)
+			]);
+			for (const { $id } of old) {
+				try {
+					await tables.deleteRow({ ...POSTS, rowId: $id });
+				} catch (e) {
+					if (!isMissing(e)) throw e;
+				}
+			}
+		},
 		getLetter: (id) => get(LETTERS, id),
 		createLetter: (id, data, permissions) => createUnder(LETTERS, id, data, permissions),
 		async updateLetter(id, data) {

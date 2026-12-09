@@ -115,6 +115,10 @@
 						const note = notes.known.get(id);
 						if (note) notes.openLink(note, i);
 					}}
+					onNoteMore={(id: string) => {
+						const note = notes.known.get(id);
+						if (note) void notes.askDelete(note);
+					}}
 				/>
 			{/if}
 		{/key}
@@ -153,6 +157,7 @@
 				if (from) notes.openThread(from);
 			}}
 			onSend={() => notes.sendReply(thread)}
+			onMore={() => note && void notes.askDelete(note)}
 		/>
 	{:else if view?.kind === 'write'}
 		{@const draft = view.draft}

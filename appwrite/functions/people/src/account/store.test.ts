@@ -65,6 +65,7 @@ describe('the account store on TablesDB, Storage, Users and the caller’s sessi
 			'replies',
 			'links',
 			'reports',
+			'posts',
 			'letters',
 			'letter_bodies',
 			'stations',

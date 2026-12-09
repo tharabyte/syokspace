@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { memberRowId, PUBLIC_READ, readFor, type StationsStore } from '../stations/handler.ts';
-import { isAppwriteId } from '../shared/note.ts';
+import { REMOVED_NOTE, isAppwriteId } from '../shared/note.ts';
 import {
 	BUDGET_MS,
 	NO_LONGER_HERE,
@@ -78,13 +78,19 @@ const PLANTED = 250;
 
 /**
  * A small world around Ana, who deletes her account:
- * - her note n1 (photo p1) with Rin's reply r1, her link l1 from it, Rin's link l2 to it;
+ * - her note n1 (photo p1) with Rin's reply r1, her link l1 from it, Rin's link l2 to it:
+ *   it stays as a removed note (D-045);
+ * - her note n5 nobody replied to, Rin's link l6 to it; her note n6 with only her own reply r5;
+ * - removed notes n7 (only Ana's reply r6 left under it, Rin's link l7 to it) and n8
+ *   (Ana's reply r7 and Cai's r8);
  *   Rin's note n2 with Ana's reply r2; a link l3 Ana left from a note never written;
+ * - records of notes and letters posted (D-046): po1, po2 (Ana's), po3 (Rin's);
  * - reports rep1 (Ana's) and rep2 (Rin's); watches w1, w2 (Ana's), w3 (Rin's), w4 and w5
  *   (Rin's and Dov's, at S2) and PLANTED public rows nobody may delete but their maker;
  * - letters: L1 Ana to Rin, not opened (photo lp1); L2 Ana to Rin, opened (photo lp2);
  *   L3 Rin to Ana (photo lp3); L4 Rin to Cai;
- * - S1, private, Ana's, with Rin (joined first), Cai and Dov invited; its board n3 (photo p3) and r3;
+ * - S1, private, Ana's once and handed to Rin (D-045): Rin founds it, Ana and Cai are
+ *   members, Dov is invited; its board n3 (photo p3) and r3;
  * - S2, public, Ana's, nobody else in but Dov invited; its board n4 (photo p4), r4, l4,
  *   and Rin's link l5 from her sky note n2 to S2's place;
  * - S3, private, Rin's, with Ana and Cai; S4, public, Rin's, Ana invited.
@@ -96,7 +102,15 @@ function seed(): World {
 		tables: {
 			profiles: t([ANA, RIN, CAI, DOV].map((id) => r(id, { handle: id.slice(5), hue: 220 }))),
 			notes: t([
-				r('n1', { authorId: ANA, place: 'star:1', photoId: 'p1' }, [PUBLIC_READ]),
+				r(
+					'n1',
+					{ authorId: ANA, place: 'star:1', placeName: 'Vega', text: 'mine', photoId: 'p1' },
+					[PUBLIC_READ]
+				),
+				r('n5', { authorId: ANA, place: 'star:1', photoId: null }, [PUBLIC_READ]),
+				r('n6', { authorId: ANA, place: 'star:1', photoId: null }, [PUBLIC_READ]),
+				r('n7', { place: 'star:1', placeName: 'Vega', ...REMOVED_NOTE }, [PUBLIC_READ]),
+				r('n8', { place: 'star:1', placeName: 'Vega', ...REMOVED_NOTE }, [PUBLIC_READ]),
 				r('n2', { authorId: RIN, place: 'star:1', photoId: null }, [PUBLIC_READ]),
 				r('n3', { authorId: RIN, place: 'st:S1', photoId: 'p3' }, reads(...s1)),
 				r('n4', { authorId: RIN, place: 'st:S2', photoId: 'p4' }, [PUBLIC_READ])
@@ -105,14 +119,20 @@ function seed(): World {
 				r('r1', { noteId: 'n1', authorId: RIN }, [PUBLIC_READ]),
 				r('r2', { noteId: 'n2', authorId: ANA }, [PUBLIC_READ]),
 				r('r3', { noteId: 'n3', authorId: CAI }, reads(...s1)),
-				r('r4', { noteId: 'n4', authorId: RIN }, [PUBLIC_READ])
+				r('r4', { noteId: 'n4', authorId: RIN }, [PUBLIC_READ]),
+				r('r5', { noteId: 'n6', authorId: ANA }, [PUBLIC_READ]),
+				r('r6', { noteId: 'n7', authorId: ANA }, [PUBLIC_READ]),
+				r('r7', { noteId: 'n8', authorId: ANA }, [PUBLIC_READ]),
+				r('r8', { noteId: 'n8', authorId: CAI }, [PUBLIC_READ])
 			]),
 			links: t([
 				r('l1', { fromNoteId: 'n1', toNoteId: null, toPlace: 'star:2', authorId: ANA }),
 				r('l2', { fromNoteId: 'n2', toNoteId: 'n1', toPlace: null, authorId: RIN }),
 				r('l3', { fromNoteId: 'never', toNoteId: null, toPlace: 'star:3', authorId: ANA }),
 				r('l4', { fromNoteId: 'n4', toNoteId: null, toPlace: 'star:4', authorId: RIN }),
-				r('l5', { fromNoteId: 'n2', toNoteId: null, toPlace: 'st:S2', authorId: RIN })
+				r('l5', { fromNoteId: 'n2', toNoteId: null, toPlace: 'st:S2', authorId: RIN }),
+				r('l6', { fromNoteId: 'n2', toNoteId: 'n5', toPlace: null, authorId: RIN }),
+				r('l7', { fromNoteId: 'n3', toNoteId: 'n7', toPlace: null, authorId: RIN })
 			]),
 			watches: t([
 				watchOf('w1', 'star:1', ANA),
@@ -124,6 +144,11 @@ function seed(): World {
 				...Array.from({ length: PLANTED }, (_, i) =>
 					r(`pub${String(i).padStart(3, '0')}`, { place: 'star:1' }, [PUBLIC_READ])
 				)
+			]),
+			posts: t([
+				r('po1', { writerId: ANA, kind: 'note' }),
+				r('po2', { writerId: ANA, kind: 'letter' }),
+				r('po3', { writerId: RIN, kind: 'note' })
 			]),
 			reports: t([
 				r('rep1', { targetType: 'note', targetId: 'n2', reporterId: ANA }),
@@ -142,14 +167,14 @@ function seed(): World {
 				r('L4', { letterId: 'L4', photoId: null }, reads(RIN))
 			]),
 			stations: t([
-				station('S1', 'private', ANA, reads(ANA, RIN, CAI, DOV)),
+				station('S1', 'private', RIN, reads(ANA, RIN, CAI, DOV)),
 				station('S2', 'public', ANA, [PUBLIC_READ]),
 				station('S3', 'private', RIN, reads(RIN, ANA, CAI)),
 				station('S4', 'public', RIN, [PUBLIC_READ])
 			]),
 			station_members: t([
-				mem('S1', ANA, 'founder', 100, reads(ANA, RIN, CAI, DOV)),
-				mem('S1', RIN, 'member', 50, reads(ANA, RIN, CAI, DOV)),
+				mem('S1', ANA, 'member', 100, reads(ANA, RIN, CAI, DOV)),
+				mem('S1', RIN, 'founder', 50, reads(ANA, RIN, CAI, DOV)),
 				mem('S1', CAI, 'member', 20, reads(ANA, RIN, CAI, DOV)),
 				mem('S1', DOV, 'invited', null, reads(ANA, RIN, CAI, DOV)),
 				mem('S2', ANA, 'founder', 100, reads(ANA)),
@@ -187,11 +212,15 @@ const gone = () => Object.assign(new Error('row_not_found'), { code: 404 });
  * Fake stores over one world. Every write is counted and named in `writes`;
  * with `cutAt`, the write with that number throws instead, as a run cut short.
  */
-function fakes(world: World, options: { cutAt?: number; presenceFails?: boolean } = {}) {
+function fakes(
+	world: World,
+	options: { cutAt?: number; presenceFails?: boolean; afterWrite?: () => void } = {}
+) {
 	const writes: string[] = [];
 	const write = (name: string) => {
 		if (writes.length === options.cutAt) throw new Error(`cut at ${name}`);
 		writes.push(name);
+		options.afterWrite?.();
 	};
 	const copy = (row: StoredRow | undefined) => (row ? structuredClone(row) : null);
 	const byAge = (a: StoredRow, b: StoredRow) =>
@@ -272,6 +301,7 @@ function fakes(world: World, options: { cutAt?: number; presenceFails?: boolean 
 		createStation: unused,
 		stationsFoundedBy: unused,
 		createMember: unused,
+		setFounder: unused,
 		getStation: (id) => later(() => copy(tables.stations.get(id))),
 		getMember: (id) => later(() => copy(tables.station_members.get(id))),
 		membersOf: (stationId) =>
@@ -347,6 +377,7 @@ async function run(
 	options: {
 		cutAt?: number;
 		presenceFails?: boolean;
+		afterWrite?: () => void;
 		req?: Partial<AccountRequest>;
 		/** How far the clock moves each time the run looks at it (each store call). */
 		msPerCall?: number;
@@ -437,14 +468,57 @@ describe('Fn people /account: what goes and what stays', () => {
 		expect(writes.at(-2)).toBe(`delete profiles ${ANA}`);
 	});
 
-	it('removes her notes with every reply and link on them and their photos, her replies and links', async () => {
+	it('removes her notes nobody else replied to, with their own replies, links and photos, and her replies and links', async () => {
 		const world = seed();
 		await run(world);
-		expect(ids(world.tables.notes)).toEqual(['n2', 'n3']); // both Rin's; n4 went with S2
-		expect(ids(world.tables.replies)).toEqual(['r3']);
-		expect(ids(world.tables.links)).toEqual([]);
+		// n2, n3 Rin's; n1 and n8 removed notes; n4 went with S2; n5, n6 hers; n7 lost its last reply
+		expect(ids(world.tables.notes)).toEqual(['n1', 'n2', 'n3', 'n8']);
+		expect(ids(world.tables.replies)).toEqual(['r1', 'r3', 'r8']);
+		expect(ids(world.tables.links)).toEqual(['l2']);
 		expect(world.photos.has('p1')).toBe(false);
 		expect(world.photos.has('other')).toBe(true);
+	});
+
+	// D-045: others' replies are theirs; her words, photo and name go, the note stays.
+	it('keeps a note of hers someone replied to as a removed note: no words, no photo, no writer', async () => {
+		const world = seed();
+		await run(world);
+		expect(world.tables.notes.get('n1')).toMatchObject({
+			...REMOVED_NOTE,
+			place: 'star:1',
+			placeName: 'Vega'
+		});
+		expect(world.tables.notes.get('n1')!.$permissions).toEqual([PUBLIC_READ]);
+		expect(world.tables.replies.get('r1')).toMatchObject({ noteId: 'n1', authorId: RIN });
+		expect(world.tables.links.has('l1')).toBe(false); // hers, from it
+		expect(world.tables.links.has('l2')).toBe(true); // Rin's, to it
+	});
+
+	it('changes a removed note’s row last, after its photo and her links from it', async () => {
+		const world = seed();
+		const { writes } = await run(world);
+		const at = (w: string) => writes.indexOf(w);
+		expect(at('update notes n1')).toBeGreaterThan(at('delete photo p1'));
+		expect(at('update notes n1')).toBeGreaterThan(at('delete links l1'));
+		expect(writes.filter((w) => w.endsWith(' n1'))).toEqual(['update notes n1']);
+	});
+
+	it('takes a removed note her reply was the last under, with the links to it; keeps one others replied under', async () => {
+		const world = seed();
+		const { writes } = await run(world);
+		expect(world.tables.notes.has('n7')).toBe(false);
+		expect(world.tables.links.has('l7')).toBe(false);
+		expect(world.tables.replies.has('r6')).toBe(false);
+		// the note goes before her reply, so a cut run finds the reply again by her
+		expect(writes.indexOf('delete notes n7')).toBeLessThan(writes.indexOf('delete replies r6'));
+		expect(world.tables.notes.has('n8')).toBe(true);
+		expect(world.tables.replies.has('r8')).toBe(true);
+	});
+
+	it('removes her records of notes and letters posted and keeps everyone else’s', async () => {
+		const world = seed();
+		await run(world);
+		expect(ids(world.tables.posts)).toEqual(['po3']);
 	});
 
 	it('removes the reports she made and keeps the ones others made', async () => {
@@ -521,7 +595,7 @@ describe('Fn people /account: what goes and what stays', () => {
 		expect(at('update letters L2')).toBeGreaterThan(at('reads photo lp2'));
 	});
 
-	it('hands a station others are in to the member who joined it earliest, reads rewritten without her', async () => {
+	it('takes her out of a station she handed over like any member, reads rewritten without her', async () => {
 		const world = seed();
 		await run(world);
 		const s1 = world.tables.stations.get('S1')!;
@@ -539,7 +613,7 @@ describe('Fn people /account: what goes and what stays', () => {
 		expect(sorted(world.photos.get('p3'))).toEqual(sorted(reads(RIN, CAI)));
 	});
 
-	it('never hands a station to an invited person: one only she is in is closed with its board', async () => {
+	it('closes a station only she is in, invited people not counting, with its board', async () => {
 		const world = seed();
 		await run(world);
 		expect(world.tables.stations.has('S2')).toBe(false);
@@ -614,35 +688,45 @@ describe('Fn people /account: what goes and what stays', () => {
 		expect(all).not.toContain(readFor(ANA));
 	});
 
-	it('hands a station to a member a cut run already made founder, before an earlier joiner', async () => {
+	// D-045: she hands a station others are in over herself; nothing is deleted until she has.
+	/** The world with S1 still Ana's: Rin and Cai members, Dov invited. */
+	function stillHers() {
 		const world = seed();
-		world.tables.station_members.get(memberRowId('S1', CAI))!.role = 'founder';
-		await run(world);
-		expect(world.tables.stations.get('S1')!.founderId).toBe(CAI);
-		expect(world.tables.station_members.get(memberRowId('S1', RIN))!.role).toBe('member');
+		world.tables.stations.get('S1')!.founderId = ANA;
+		world.tables.station_members.get(memberRowId('S1', ANA))!.role = 'founder';
+		world.tables.station_members.get(memberRowId('S1', RIN))!.role = 'member';
+		return world;
+	}
+
+	it('refuses while she built a station another member is in (409 hand-over-first, its id), deleting nothing', async () => {
+		const world = stillHers();
+		const before = snapshot(world);
+		const { answer, writes } = await run(world);
+		expect(answer).toEqual({ status: 409, body: { error: 'hand-over-first', stationIds: ['S1'] } });
+		expect(writes).toEqual([]);
+		expect(snapshot(world)).toEqual(before);
+		expect(world.presences.has(ANA)).toBe(true);
 	});
 
-	it('names the new founder in founderId first, then their row: in between they already found (stations tests)', async () => {
-		const world = seed();
-		const { writes } = await run(world);
-		const named = writes.indexOf('update stations S1');
-		const row = writes.indexOf(`update station_members ${memberRowId('S1', RIN)}`);
-		expect(named).toBeGreaterThanOrEqual(0);
-		expect(row).toBeGreaterThan(named);
-		const cut = seed();
-		expect((await run(cut, { cutAt: named + 1 })).answer.status).toBe(500);
-		expect(cut.tables.stations.get('S1')!.founderId).toBe(RIN);
-		expect(cut.tables.station_members.get(memberRowId('S1', RIN))!.role).toBe('member');
-		expect((await run(cut)).answer.status).toBe(200);
-		expect(cut.tables.station_members.get(memberRowId('S1', RIN))!.role).toBe('founder');
+	it('never hands a station over itself any more: S1 stays hers and the run stops', async () => {
+		const world = stillHers();
+		await run(world);
+		expect(world.tables.stations.get('S1')!.founderId).toBe(ANA);
+		expect(world.users.has(ANA)).toBe(true);
 	});
 
-	it('takes the earliest joiner by joinedAt, not by when their invitation was made', async () => {
+	it('stops with hand-over-first when a station of hers gains a member while it runs', async () => {
 		const world = seed();
-		// Cai was invited first but joined after Rin
-		world.tables.station_members.get(memberRowId('S1', CAI))!.$createdAt = ago(300);
-		await run(world);
-		expect(world.tables.stations.get('S1')!.founderId).toBe(RIN);
+		// Dov accepts his invitation to S2 once the run is under way (after its first write)
+		const { answer } = await run(world, {
+			afterWrite: () => {
+				world.tables.station_members.get(memberRowId('S2', DOV))!.role = 'member';
+			}
+		});
+		expect(answer).toEqual({ status: 409, body: { error: 'hand-over-first', stationIds: ['S2'] } });
+		expect(world.tables.stations.has('S2')).toBe(true);
+		expect(world.users.has(ANA)).toBe(true);
+		expect(world.tables.profiles.has(ANA)).toBe(true);
 	});
 
 	it('finds a station she founded even with her own member row gone', async () => {

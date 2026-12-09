@@ -27,6 +27,7 @@
 		onOpen,
 		onReply,
 		onLink,
+		onNoteMore,
 		onOpenLink,
 		onSomewhere,
 		onSignIn
@@ -50,6 +51,8 @@
 		onOpen: (id: string) => void;
 		onReply: (id: string) => void;
 		onLink: (id: string) => void;
+		/** More on a note of yours: asks to delete it. */
+		onNoteMore?: (id: string) => void;
 		onOpenLink: (id: string, index: number) => void;
 		onSomewhere: () => void;
 		onSignIn: () => void;
@@ -87,6 +90,7 @@
 					onOpen={() => onOpen(card.id)}
 					onReply={() => onReply(card.id)}
 					onLink={() => onLink(card.id)}
+					onMore={onNoteMore && card.mine ? () => onNoteMore(card.id) : undefined}
 					onOpenLink={(i: number) => onOpenLink(card.id, i)}
 				/>
 			{/each}

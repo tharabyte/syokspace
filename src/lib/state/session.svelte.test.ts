@@ -147,6 +147,17 @@ describe('Session.deleteAccount', () => {
 		expect(session.status).toBe('ready');
 		expect(session.profile?.handle).toBe('rin_tan');
 	});
+
+	it('keeps which stations to hand over first when it was refused for them', async () => {
+		const { session } = await signedIn({
+			deleteAccount: vi.fn(() =>
+				Promise.reject(new DataError('hand-over-first', { stationIds: ['roof', 'night'] }))
+			)
+		});
+		expect(await session.deleteAccount()).toBe('hand-over-first');
+		expect(session.handOverFirst).toEqual(['roof', 'night']);
+		expect(session.status).toBe('ready');
+	});
 });
 
 describe('a delete cut short', () => {

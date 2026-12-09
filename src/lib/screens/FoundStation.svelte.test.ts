@@ -55,11 +55,11 @@ describe('FoundStation', () => {
 	it('says why it was refused', async () => {
 		const screen = await render(
 			FoundStation,
-			props({ error: 'You have founded 3 stations, the most one person can.' })
+			props({ error: 'You keep 3 stations, the most anyone can.' })
 		);
 		await expect
 			.element(screen.getByRole('alert'))
-			.toHaveTextContent('You have founded 3 stations, the most one person can.');
+			.toHaveTextContent('You keep 3 stations, the most anyone can.');
 	});
 
 	it('cancels', async () => {

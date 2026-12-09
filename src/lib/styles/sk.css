@@ -98,6 +98,8 @@
 .sk-panel__body { flex: 1; min-height: 0; overflow: auto; padding: var(--space-1) var(--space-4) var(--space-4); display: flex; flex-direction: column; gap: var(--space-4); }
 .sk-panel__body > * { flex-shrink: 0; }
 .sk-panel__foot { flex: none; padding: var(--space-3) var(--space-4) var(--space-4); border-top: 1px solid var(--line); display: flex; gap: var(--space-2); }
+/* replying is closed (a removed note): a lock and one quiet line in the foot, where the actions would be */
+.sk-panel__closed { display: flex; align-items: center; gap: var(--space-2); margin: 0; min-height: var(--touch); font-size: 13px; color: var(--ink-3); }
 @container app (min-width: 600px) {
   .sk-panel, .sk-panel--full {
     left: auto; top: 76px; right: var(--space-6); bottom: var(--space-6); width: var(--panel-w); max-height: none; height: auto;
@@ -118,6 +120,10 @@
   padding: var(--space-5); display: flex; flex-direction: column; gap: var(--space-4);
 }
 .sk-dialog__actions { display: flex; flex-direction: column; gap: var(--space-2); }
+/* a long dialog: never taller than the screen (clear of the top bar); the title and the actions stay, the body scrolls with the thin bar in the dialog's right padding */
+.sk-dialog:has(> .sk-dialog__body) { max-height: calc(100% - var(--space-12) * 2); min-height: 0; }
+.sk-dialog__body { flex: 1 1 auto; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--space-4); margin-right: calc(var(--space-3) * -1); padding-right: var(--space-3); }
+.sk-dialog__body > * { flex-shrink: 0; }
 @container app (min-width: 600px) { .sk-dialog { padding: var(--space-6); } }
 
 /* ---------- text helpers ---------- */
@@ -148,6 +154,12 @@
 }
 .sk-btn:active { transform: scale(0.97); }
 .sk-btn:disabled, .sk-btn[aria-disabled='true'] { opacity: 0.45; cursor: default; }
+.sk-btn:disabled:active, .sk-btn[aria-disabled='true']:active { transform: none; }
+/* why a button cannot be pressed yet: one quiet line right under it, named by the button's aria-describedby */
+.sk-reason { margin: var(--space-1) 0 0; font-size: 12px; line-height: 1.45; color: var(--ink-3); }
+.sk-btn--block + .sk-reason { text-align: center; }
+/* in a dialog's actions it hugs its button and keeps clear of the next one */
+.sk-dialog__actions > .sk-reason { margin: calc(var(--space-1) * -1) 0 var(--space-1); }
 .sk-btn--primary { background: var(--gold); color: var(--gold-ink); }
 .sk-btn--primary:hover { background: var(--gold-hover); }
 .sk-btn--ghost { background: var(--fill-1); border: 1px solid var(--line); color: var(--ink); }
@@ -185,6 +197,27 @@
 .sk-chip--on { background: var(--gold-soft); border-color: var(--gold-line); color: var(--gold); }
 .sk-chip--count { min-height: 20px; padding: 0 7px; font-size: 11px; font-weight: 700; color: var(--gold); background: var(--gold-soft); border-color: var(--gold-soft); }
 .sk-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+
+/* ---------- Menu: a few actions that open under the button that owns them (More on your own note) ---------- */
+.sk-menu { position: relative; display: inline-flex; }
+.sk-menu--end { margin-left: auto; }
+.sk-menu__list {
+  position: absolute; top: calc(100% + var(--space-2)); right: 0; z-index: 40;
+  width: max-content; min-width: 210px; max-width: 280px; margin: 0; padding: var(--space-2); list-style: none;
+  display: flex; flex-direction: column; gap: 2px;
+  background: var(--sky-100); border: 1px solid var(--line); border-radius: var(--radius-md); box-shadow: var(--shadow-lift);
+}
+.sk-menu__list--start { right: auto; left: 0; }
+.sk-menu__item {
+  display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: var(--touch); padding: 0 var(--space-3);
+  border-radius: var(--radius-pill); font-weight: 700; font-size: 14px; letter-spacing: -0.01em; text-align: left; white-space: nowrap;
+  color: var(--ink); transition: background 0.18s;
+}
+.sk-menu__item:hover { background: var(--fill-2); }
+.sk-menu__item:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
+.sk-menu__item--danger { color: var(--danger); }
+.sk-menu__item--danger:hover { background: var(--danger-soft); }
+@container app (min-width: 1024px) { .sk-menu__item { min-height: var(--control); } }
 
 /* ---------- Avatar ---------- */
 .sk-avatar {
@@ -319,6 +352,9 @@
 .sk-note--arrived { box-shadow: var(--shadow-arrived); }
 .sk-note { transition: box-shadow 2s ease-out; }
 .sk-note--mine { background: var(--gold-soft); border-color: var(--gold-soft); }
+/* a removed note that still has replies: a dashed edge, quiet italic words, no avatar, name or colour */
+.sk-note--removed { background: none; border: 1px dashed var(--line-strong); }
+.sk-note--removed .sk-note__text { font-size: 14px; font-style: italic; color: var(--ink-3); }
 .sk-note__head { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
 .sk-note__who { font-weight: 700; font-size: 14px; color: var(--ink); }
 .sk-note__meta { font-size: 12px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

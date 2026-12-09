@@ -2,12 +2,16 @@
 // notes and new notes where you watch, each in words, newest first.
 import type { LinkRow, NoteRow, ProfileRow, ReplyRow } from '#lib/data/types.ts';
 import { messages } from '#lib/i18n/messages.ts';
+import { isRemoved } from '#lib/note.ts';
 import { ago } from './noteWords.ts';
 
 export type UpdateItem = {
 	id: string;
-	/** A reply, link or note opens its note; an invitation opens Stations; a letter opens Letters. */
-	kind: 'reply' | 'link' | 'note' | 'invite' | 'letter';
+	/**
+	 * A reply, link or note opens its note; an invitation opens Stations; a
+	 * letter opens Letters; a station handed to you opens it.
+	 */
+	kind: 'reply' | 'link' | 'note' | 'invite' | 'letter' | 'station';
 	title: string;
 	sub: string;
 	end: string;
@@ -31,7 +35,10 @@ export type UpdatesRead = {
 	people: Map<string, ProfileRow>;
 };
 
-/** Every update in words, newest first. A reply or link whose note is gone is left out. */
+/**
+ * Every update in words, newest first. A reply or link whose note is gone is
+ * left out, and so is a removed note where you watch: nobody wrote it any more.
+ */
 export function buildUpdates(
 	{ own, replies, links, notes, linking, people }: UpdatesRead,
 	now: number
@@ -67,7 +74,8 @@ export function buildUpdates(
 			note
 		});
 	}
-	for (const n of notes)
+	for (const n of notes) {
+		if (isRemoved(n)) continue;
 		items.push({
 			id: `note:${n.$id}`,
 			kind: 'note',
@@ -77,5 +85,6 @@ export function buildUpdates(
 			at: n.$createdAt,
 			note: n
 		});
+	}
 	return items.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
 }

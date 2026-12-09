@@ -31,8 +31,8 @@ only when the user asks, never by an agent.
    affected tests after each.
 8. **Sync artifacts** (checklist below) in the same change.
 9. **Gates (end of M6.5 part A):** `npm run check` 0 errors; `npm run lint` clean; Vitest
-2481 tests in 153 files (node and Chromium); `npm run build` ok; Playwright 32 tests;
-`npm run test:permissions` 68 tests against develop (needs the key; `docs/testing.md`).
+2676 tests in 155 files (node and Chromium); `npm run build` ok; Playwright 38 tests;
+`npm run test:permissions` 93 tests against develop (needs the key; `docs/testing.md`).
 
 **Open problems:**
 - HEIC photos may not decode in Chromium when shrinking (M3).

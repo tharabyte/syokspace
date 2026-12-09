@@ -27,8 +27,10 @@ describe('DeleteAccountDialog', () => {
 			.element(dialog.getByRole('list', { name: 'What goes' }))
 			.toHaveClass('sk-bullets--danger');
 		await expect
-			.element(dialog.getByRole('list', { name: 'Stations and letters' }))
+			.element(dialog.getByRole('list', { name: 'What stays' }))
 			.not.toHaveClass('sk-bullets--danger');
+		expect(document.querySelectorAll('.sk-dialog li')).toHaveLength(7);
+		expect(document.querySelector('.sk-reason')).toBeNull();
 		await dialog.getByRole('button', { name: 'Continue' }).click();
 		expect(p.onContinue).toHaveBeenCalledOnce();
 		await dialog.getByRole('button', { name: 'Keep my account' }).click();
@@ -92,5 +94,64 @@ describe('DeleteAccountDialog', () => {
 		expect(p.onConfirm).toHaveBeenCalledOnce();
 		await dialog.getByRole('button', { name: 'Sign out' }).click();
 		expect(onSignOut).toHaveBeenCalledOnce();
+	});
+});
+
+describe('DeleteAccountDialog with stations to hand over first (9.5)', () => {
+	const handOver = [
+		{ id: 'roof', name: 'Rooftop watchers', sub: 'Beside Vega' },
+		{ id: 'night', name: 'Night shift', sub: 'Beside Deneb' }
+	];
+	const closes = [{ id: 'diary', name: 'Sky diary', sub: 'Beside Sheliak · only you are in it' }];
+
+	it('lists them to hand over, and those that close, in the middle that scrolls', async () => {
+		const onHandOver = vi.fn();
+		const screen = await render(DeleteAccountDialog, props({ handOver, closes, onHandOver }));
+		const dialog = screen.getByRole('dialog', { name: 'Delete your account?' });
+		const body = document.querySelector('.sk-dialog__body')!;
+		expect([...body.querySelectorAll('.sk-field__label')].map((l) => l.textContent)).toEqual([
+			'Hand over first',
+			'Closes',
+			'What goes',
+			'What stays'
+		]);
+		await expect
+			.element(
+				dialog.getByText('Others are in these stations. Give each one to a member, then come back.')
+			)
+			.toBeVisible();
+		await dialog.getByRole('button', { name: /Night shift/ }).click();
+		expect(onHandOver).toHaveBeenCalledWith('night');
+		// a station that closes is said, not opened
+		expect(dialog.getByRole('button', { name: /Sky diary/ }).elements()).toHaveLength(0);
+		await expect.element(dialog.getByText('Beside Sheliak · only you are in it')).toBeVisible();
+		const goes = dialog.getByRole('list', { name: 'What goes' }).element();
+		expect(goes.lastElementChild?.textContent?.trim()).toBe('Your place in stations');
+		expect(dialog.getByRole('list', { name: 'What stays' }).element().children).toHaveLength(2);
+	});
+
+	it('keeps Continue shut, saying why, until they are handed over', async () => {
+		const p = props({ handOver, closes });
+		const screen = await render(DeleteAccountDialog, p);
+		const go = screen.getByRole('button', { name: 'Continue' });
+		await expect.element(go).toHaveAttribute('aria-disabled', 'true');
+		await expect
+			.element(go)
+			.toHaveAccessibleDescription('Continue opens once both stations are handed over.');
+		(go.element() as HTMLElement).click();
+		expect(p.onContinue).not.toHaveBeenCalled();
+		const one = await render(DeleteAccountDialog, props({ handOver: handOver.slice(0, 1) }));
+		await expect
+			.element(one.getByText('Continue opens once Rooftop watchers is handed over.'))
+			.toHaveClass('sk-reason');
+	});
+
+	it('waits on Continue while it reads which stations others are in', async () => {
+		const p = props({ checking: true });
+		const screen = await render(DeleteAccountDialog, p);
+		const go = screen.getByRole('button', { name: 'Continue' });
+		await expect.element(go).toHaveAttribute('aria-busy', 'true');
+		(go.element() as HTMLElement).click();
+		expect(p.onContinue).not.toHaveBeenCalled();
 	});
 });

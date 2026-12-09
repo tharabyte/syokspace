@@ -9,11 +9,15 @@
 //   accept  { stationId }
 //   decline { stationId }
 //   leave   { stationId }
-// Answers: 200 with what was written; 400 invalid with problems; 401; 403
+//   handOver { stationId, userId }
+// Answers: 200 with what was written; 400 invalid with problems (userId
+// 'not-member' for a hand-over to someone who is not a member); 401; 403
 // not-allowed (not the founder, no profile, not invited, someone else's
-// station id) or founder-stays (the founder cannot leave yet); 404 not-found;
-// 405; 409 already-in; 429 too-many (stations founded, people in a station);
-// 500 unknown, the cause only in the log.
+// station id) or founder-stays (the founder cannot leave: they hand the
+// station over first); 404 not-found; 405; 409 already-in, or over-limit (a
+// hand-over to someone who founded STATIONS_FOUNDED_MAX already); 429
+// too-many (stations founded, people in a station); 500 unknown, the cause
+// only in the log.
 //
 // Who reads what (docs/data-model.md, "Stations and letters"): a public
 // station is read by anyone, its member rows by its people (an invited row
@@ -81,6 +85,8 @@ export type StationsStore = {
 	createStation(id: string, data: StationData, permissions: string[]): Promise<StoredRow | null>;
 	deleteStation(id: string): Promise<void>;
 	setStationReads(id: string, permissions: string[]): Promise<void>;
+	/** Names the station's founder. */
+	setFounder(id: string, founderId: string): Promise<void>;
 	/** Every station this person founded, oldest first. */
 	stationsFoundedBy(userId: string): Promise<StoredRow[]>;
 	getMember(id: string): Promise<StoredRow | null>;
@@ -126,6 +132,8 @@ const NOT_ALLOWED: Answer = { status: 403, body: { error: 'not-allowed' } };
 const FOUNDER_STAYS: Answer = { status: 403, body: { error: 'founder-stays' } };
 const ALREADY_IN: Answer = { status: 409, body: { error: 'already-in' } };
 const TOO_MANY: Answer = { status: 429, body: { error: 'too-many' } };
+const NOT_MEMBER: Answer = invalid({ userId: 'not-member' });
+const OVER_LIMIT: Answer = { status: 409, body: { error: 'over-limit' } };
 
 const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
 
@@ -495,14 +503,79 @@ async function leave(userId: string, body: Record<string, unknown>, { store, log
 	const found = await mine(store, userId, body, healer(store, logError));
 	if (isAnswer(found)) return found;
 	const role = roleOf(found.row);
-	// founderId decides, as invite does: a hand-over cut short (Fn people
-	// /account) names the new founder there before their row says so.
+	// founderId decides, as invite does: a hand-over cut short (handOver)
+	// names the new founder there before their row says so.
 	if (role === 'founder' || found.station.founderId === userId) return FOUNDER_STAYS;
 	if (role !== 'member') return NOT_ALLOWED;
 	return takeOut(store, found.station, found.id, logError);
 }
 
-const ACTIONS = { found: foundStation, invite, accept, decline, leave } as const;
+/**
+ * The founder hands the station to one of its members (D-045). founderId
+ * first: invite and leave go by it, so from then on the new founder invites
+ * and cannot leave, and the old one does neither. The new founder's stations
+ * are counted again right after it (parallel hand-overs or founds); past the
+ * limit, it goes back. Then the new founder's row says founder and the old
+ * one's member, and the reads are settled. Sent again with founderId already
+ * naming the person, it finishes the rows; a cut anywhere is finished so. If
+ * the person is gone meanwhile, everything goes back.
+ */
+async function handOver(
+	userId: string,
+	body: Record<string, unknown>,
+	{ store, logError }: Deps
+): Promise<Answer> {
+	const problems: Problems = {};
+	const { stationId, userId: toId } = body;
+	if (!isAppwriteId(stationId)) problems.stationId = 'station';
+	if (!isAppwriteId(toId)) problems.userId = 'user';
+	if (!isAppwriteId(stationId) || !isAppwriteId(toId)) return invalid(problems);
+
+	const station = await store.getStation(stationId);
+	if (!station) return NOT_FOUND;
+	const myId = memberRowId(stationId, userId);
+	const theirId = memberRowId(stationId, toId);
+	const [mine, theirs] = await Promise.all([store.getMember(myId), store.getMember(theirId)]);
+	const isMember = (row: StoredRow | null) => roleOf(row) === 'member' || roleOf(row) === 'founder';
+
+	/** Puts the station back as it was before this hand-over, and refuses with `answer`. */
+	const back = async (answer: Answer) => {
+		await store.setFounder(stationId, userId);
+		const me = await store.getMember(myId);
+		if (me && roleOf(me) !== 'founder')
+			await store.updateMember(myId, { data: { role: 'founder' } });
+		const them = await store.getMember(theirId);
+		if (them && roleOf(them) === 'founder')
+			await store.updateMember(theirId, { data: { role: 'member' } });
+		return answer;
+	};
+	const pastLimit = async () => (await store.stationsFoundedBy(toId)).length > STATIONS_FOUNDED_MAX;
+
+	if (station.founderId === userId) {
+		if (toId === userId || roleOf(theirs) !== 'member') return NOT_MEMBER;
+		if ((await store.stationsFoundedBy(toId)).length >= STATIONS_FOUNDED_MAX) return OVER_LIMIT;
+		await store.setFounder(stationId, toId);
+		if (await pastLimit()) return back(OVER_LIMIT);
+	} else if (station.founderId === toId && isMember(mine)) {
+		// Sent again: the founder is named already. A run cut short is finished
+		// (the old founder's row still says founder); one done hands back the station.
+		if (roleOf(mine) === 'founder' && (await pastLimit())) return back(OVER_LIMIT);
+	} else {
+		return NOT_ALLOWED;
+	}
+
+	const them = await store.getMember(theirId);
+	if (!isMember(them)) return back(NOT_MEMBER);
+	if (roleOf(them) !== 'founder') await store.updateMember(theirId, { data: { role: 'founder' } });
+	const me = await store.getMember(myId);
+	if (me && roleOf(me) === 'founder') await store.updateMember(myId, { data: { role: 'member' } });
+	// They may have left while the rows changed: a station never stays with a founder who is gone.
+	if (!(await store.getMember(theirId))) return back(NOT_MEMBER);
+	await settle(store, stationId, true, logError);
+	return { status: 200, body: { station: (await store.getStation(stationId)) ?? station } };
+}
+
+const ACTIONS = { found: foundStation, invite, accept, decline, leave, handOver } as const;
 
 export async function handleStations(req: StationsRequest, deps: Deps): Promise<Answer> {
 	if (req.method !== 'POST') return { status: 405, body: { error: 'method' } };

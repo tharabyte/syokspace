@@ -82,3 +82,33 @@ describe('DeleteAccount', () => {
 		expect(flow.error).toBe('You were signed out. Sign in again to finish.');
 	});
 });
+
+describe('DeleteAccount with stations to hand over first (9.5)', () => {
+	it('waits on Continue while any station of yours others are in is not handed over', () => {
+		let blocked: readonly string[] | null = null;
+		const flow = new DeleteAccount('rin', vi.fn(), { blocked: () => blocked });
+		// still reading who is in them
+		expect(flow.canContinue).toBe(false);
+		flow.next();
+		expect(flow.step).toBe(1);
+		blocked = ['roof'];
+		expect(flow.canContinue).toBe(false);
+		flow.next();
+		expect(flow.step).toBe(1);
+		blocked = [];
+		expect(flow.canContinue).toBe(true);
+		flow.next();
+		expect(flow.step).toBe(2);
+	});
+
+	it('goes back to step 1 when the server says to hand over first', async () => {
+		const run = vi.fn(() => Promise.resolve<DataErrorCode | null>('hand-over-first'));
+		const flow = new DeleteAccount('rin', run, { blocked: () => [] });
+		flow.next();
+		flow.typed = 'rin';
+		expect(await flow.confirm()).toBe(false);
+		expect(flow.step).toBe(1);
+		expect(flow.error).toBeNull();
+		expect(flow.typed).toBe('');
+	});
+});

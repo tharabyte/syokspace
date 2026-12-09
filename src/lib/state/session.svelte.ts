@@ -48,6 +48,8 @@ export class Session {
 	problem = $state<DataErrorCode | null>(null);
 	/** You deleted your account here and it stopped after your profile went: finish it, not who is flying. */
 	unfinishedDelete = $state(false);
+	/** Delete my account was refused: these stations you keep have others in them (D-045). */
+	handOverFirst = $state.raw<readonly string[]>([]);
 
 	#deps: SessionDeps;
 	#store: DeviceStorage;
@@ -116,6 +118,11 @@ export class Session {
 			const code = codeOf(e);
 			// the run ended this session: a guest here, the mark kept to finish next time
 			if (code === 'signed-out') this.#forget();
+			if (code === 'hand-over-first') {
+				// refused before anything went: nothing to finish
+				this.handOverFirst = e instanceof DataError ? (e.stationIds ?? []) : [];
+				if (id) this.#store.set(deletingKey(id), '');
+			}
 			return code;
 		}
 		if (id) this.#store.set(deletingKey(id), '');

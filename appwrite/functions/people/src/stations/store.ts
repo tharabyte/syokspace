@@ -78,6 +78,9 @@ export function stationsStore(tables: StationsTables, files: StationsFiles): Sta
 		async setStationReads(id, permissions) {
 			await tables.updateRow({ ...STATIONS, rowId: id, permissions });
 		},
+		async setFounder(id, founderId) {
+			await tables.updateRow({ ...STATIONS, rowId: id, data: { founderId } });
+		},
 		stationsFoundedBy: (userId) =>
 			list(STATIONS, [
 				Query.equal('founderId', userId),

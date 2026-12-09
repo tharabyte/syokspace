@@ -38,6 +38,22 @@ describe('deleteAccount', () => {
 		});
 	});
 
+	// D-044 (2026-12-10): a station of yours someone else is in is handed over first.
+	it('throws hand-over-first with the station ids when you built a station others are in, sending once', async () => {
+		fake.createExecution.mockResolvedValue(
+			ran(409, { error: 'hand-over-first', stationIds: ['st-1', 'st-2'] })
+		);
+		const error = await deleteAccount().catch((e: unknown) => e);
+		expect(error).toBeInstanceOf(DataError);
+		expect(error).toMatchObject({
+			code: 'hand-over-first',
+			stationIds: ['st-1', 'st-2'],
+			outcomeUnknown: false
+		});
+		expect(fake.createExecution).toHaveBeenCalledOnce();
+		expect(fake.getRow).not.toHaveBeenCalled();
+	});
+
 	it('sends it again while the function answers more, without asking the person', async () => {
 		fake.createExecution
 			.mockResolvedValueOnce(ran(200, { more: true }))

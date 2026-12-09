@@ -174,6 +174,8 @@ export async function stubAppwrite(page: Page, options: { signedIn?: boolean } =
 	};
 	const calls: Call[] = [];
 	let made = 0;
+	/** When each of u1's deleted or removed notes was posted: they still count (D-046). */
+	const gonePosts: string[] = [];
 
 	// live updates: a socket that opens and stays quiet
 	await page.routeWebSocket(/\/realtime/, () => {});
@@ -274,13 +276,14 @@ export async function stubAppwrite(page: Page, options: { signedIn?: boolean } =
 			const input = JSON.parse((body as { body: string }).body) as Record<string, unknown>;
 			const now = new Date().toISOString();
 			if (input.action === 'note') {
-				const today = state.tables.notes.filter((n) => n.authorId === 'u1');
+				const today = [
+					...state.tables.notes.filter((n) => n.authorId === 'u1').map((n) => n.$createdAt),
+					...gonePosts
+				].sort((a, b) => Date.parse(b) - Date.parse(a));
 				if (today.length >= 5)
 					return ran(429, {
 						error: 'too-many',
-						nextAt: new Date(
-							Date.parse(today[today.length - 1].$createdAt) + 86_400_000
-						).toISOString()
+						nextAt: new Date(Date.parse(today[4]) + 86_400_000).toISOString()
 					});
 				made += 1;
 				const note = row({
@@ -306,6 +309,46 @@ export async function stubAppwrite(page: Page, options: { signedIn?: boolean } =
 					: null;
 				if (link) state.tables.links.push(link);
 				return ran(200, link ? { note, link } : { note });
+			}
+			const target = (id: unknown) => state.tables.notes.find((n) => n.$id === id);
+			// D-045: a removed note takes no new reply or link
+			if (input.action === 'reply' && target(input.noteId)?.removed === true)
+				return ran(409, { error: 'removed' });
+			if (input.action === 'link' && target(input.toNoteId)?.removed === true)
+				return ran(409, { error: 'removed' });
+			if (input.action === 'delete') {
+				const note = target(input.noteId);
+				if (!note) return ran(404, { error: 'not-found' });
+				if (note.removed === true) return ran(200, { noteId: note.$id, removed: true });
+				if (note.authorId !== 'u1') return ran(403, { error: 'not-allowed' });
+				const t = state.tables;
+				const answered = t.replies.some((r) => r.noteId === note.$id && r.authorId !== 'u1');
+				gonePosts.push(note.$createdAt);
+				if (answered) {
+					t.links = t.links.filter(
+						(l) => l.fromNoteId !== note.$id && !(l.toNoteId === note.$id && l.authorId === 'u1')
+					);
+					Object.assign(note, { text: '', photoId: null, authorId: '_gone', removed: true });
+				} else {
+					t.replies = t.replies.filter((r) => r.noteId !== note.$id);
+					t.links = t.links.filter((l) => l.fromNoteId !== note.$id && l.toNoteId !== note.$id);
+					t.notes = t.notes.filter((n) => n !== note);
+				}
+				return ran(200, { noteId: note.$id, removed: answered });
+			}
+			if (input.action === 'deleteReply') {
+				const t = state.tables;
+				const reply = t.replies.find((r) => r.$id === input.replyId);
+				if (!reply) return ran(404, { error: 'not-found' });
+				if (reply.authorId !== 'u1') return ran(403, { error: 'not-allowed' });
+				t.replies = t.replies.filter((r) => r !== reply);
+				const note = target(reply.noteId);
+				const noteGone = note?.removed === true && !t.replies.some((r) => r.noteId === note.$id);
+				if (noteGone) {
+					t.links = t.links.filter((l) => l.toNoteId !== note.$id);
+					t.notes = t.notes.filter((n) => n !== note);
+				}
+				return ran(200, { replyId: reply.$id, noteGone });
 			}
 			if (input.action === 'reply') {
 				const reply = row({
@@ -342,6 +385,7 @@ export async function stubAppwrite(page: Page, options: { signedIn?: boolean } =
 			if (!state.signedIn) return ran(401, { error: 'not-signed-in' });
 			const input = JSON.parse((body as { body: string }).body) as Record<string, string>;
 			const mine = members().find((m) => m.stationId === input.stationId && m.userId === 'u1');
+			const station = state.tables.stations.find((st) => st.$id === input.stationId);
 			if (input.action === 'found') {
 				const station = row({
 					$id: input.stationId,
@@ -366,7 +410,7 @@ export async function stubAppwrite(page: Page, options: { signedIn?: boolean } =
 				return ran(200, { station, member });
 			}
 			if (input.action === 'invite') {
-				if (mine?.role !== 'founder') return ran(403, { error: 'not-allowed' });
+				if (station?.founderId !== 'u1') return ran(403, { error: 'not-allowed' });
 				const member = row({
 					$id: memberId(input.stationId, input.userId),
 					stationId: input.stationId,
@@ -379,12 +423,28 @@ export async function stubAppwrite(page: Page, options: { signedIn?: boolean } =
 				return ran(200, { member });
 			}
 			if (!mine) return ran(404, { error: 'not-found' });
+			// D-045: the founder hands the station to a member
+			if (input.action === 'handOver') {
+				if (station?.founderId !== 'u1') return ran(403, { error: 'not-allowed' });
+				const them = members().find(
+					(m) => m.stationId === input.stationId && m.userId === input.userId
+				);
+				if (them?.role !== 'member')
+					return ran(400, { error: 'invalid', problems: { userId: 'not-member' } });
+				const founded = state.tables.stations.filter((st) => st.founderId === input.userId);
+				if (founded.length >= 3) return ran(409, { error: 'over-limit' });
+				station.founderId = input.userId;
+				them.role = 'founder';
+				mine.role = 'member';
+				return ran(200, { station });
+			}
 			if (input.action === 'accept') {
 				Object.assign(mine, { role: 'member', joinedAt: now });
 				return ran(200, { member: mine });
 			}
 			if (input.action === 'decline' || input.action === 'leave') {
-				if (mine.role === 'founder') return ran(409, { error: 'founder-stays' });
+				if (mine.role === 'founder' || station?.founderId === 'u1')
+					return ran(403, { error: 'founder-stays' });
 				state.tables.station_members = members().filter((m) => m !== mine);
 				return ran(200, {});
 			}
@@ -461,21 +521,36 @@ export async function stubAppwrite(page: Page, options: { signedIn?: boolean } =
 			const keep = (name: string, drop: (r: Row) => boolean) => {
 				t[name] = (t[name] ?? []).filter((r) => !drop(r));
 			};
+			// a station of yours someone else is in is handed over first: nothing goes
+			const mineBuilt = t.stations.filter((st) => st.founderId === me);
+			const shared = mineBuilt
+				.filter((st) =>
+					members().some(
+						(m) =>
+							m.stationId === st.$id &&
+							m.userId !== me &&
+							(m.role === 'member' || m.role === 'founder')
+					)
+				)
+				.map((st) => st.$id);
+			if (shared.length > 0) return ran(409, { error: 'hand-over-first', stationIds: shared });
+			const closed = new Set(mineBuilt.map((st) => st.$id));
+			// a note of yours someone else replied to stays as a removed note (D-045)
+			for (const n of t.notes)
+				if (
+					n.authorId === me &&
+					!closed.has(String(n.place).slice(3)) &&
+					t.replies.some((r) => r.noteId === n.$id && r.authorId !== me)
+				) {
+					keep('links', (x) => x.fromNoteId === n.$id);
+					Object.assign(n, { text: '', photoId: null, authorId: '_gone', removed: true });
+				}
 			const myNotes = new Set(t.notes.filter((n) => n.authorId === me).map((n) => n.$id));
-			const closed = new Set<string>();
-			for (const mine of members().filter((m) => m.userId === me)) {
-				const station = t.stations.find((st) => st.$id === mine.stationId);
-				if (station?.founderId !== me) continue;
-				const next = members()
-					.filter((m) => m.stationId === station.$id && m.role === 'member')
-					.sort((a, b) => String(a.joinedAt).localeCompare(String(b.joinedAt)))[0];
-				if (next) {
-					next.role = 'founder';
-					station.founderId = next.userId;
-				} else closed.add(station.$id);
-			}
 			for (const n of t.notes) if (closed.has(String(n.place).slice(3))) myNotes.add(n.$id);
 			keep('replies', (x) => x.authorId === me || myNotes.has(String(x.noteId)));
+			// a removed note left with no reply goes, with the links to it
+			for (const n of t.notes)
+				if (n.removed === true && !t.replies.some((r) => r.noteId === n.$id)) myNotes.add(n.$id);
 			keep(
 				'links',
 				(x) =>

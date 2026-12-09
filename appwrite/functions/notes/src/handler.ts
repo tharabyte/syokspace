@@ -7,12 +7,20 @@
 //   note   { noteId, place, placeName, text, photoId?, link?: { toNoteId } | { toPlace } }
 //   reply  { noteId, text }
 //   link   { fromNoteId, toNoteId } | { fromNoteId, toPlace }
+//   delete { noteId }
+//   deleteReply { replyId }
 // Answers: 200 with what was written; 400 invalid with problems (link:
 // 'link-private' for a link touching a private station); 401; 403 not-allowed
 // (a photo or a note that is not yours, a photo already on a note, a note id
 // someone else wrote under, a station you are not a member of); 404 not-found
-// (a note, photo or station); 405; 409 linked; 429 too-many (with nextAt for
-// notes a day); 500 unknown, the cause only in the log.
+// (a note, photo or station); 405; 409 linked, or removed (a reply or link to
+// a removed note); 429 too-many (with nextAt for notes a day); 500 unknown,
+// the cause only in the log.
+//
+// A note its writer deletes goes with all on it, unless someone else replied:
+// then it becomes a removed note (D-045), its words, photo and writer gone and
+// the replies under it kept. Its photo and links go first and the row changes
+// last, in one write, so a run cut short leaves the note as it was.
 //
 // Places are sky places or stations (`st:<id>`). Writing at a station (a
 // note, a reply to a note there, a link from a note there or to its place)
@@ -22,6 +30,10 @@
 // go. A private station's notes are never linked, from or to, so their words
 // never show elsewhere.
 //
+// Notes a day survive deletion (D-046): before a note, a posts row under the
+// same id records who posted it and when; no client reads it, and deleting the
+// note leaves it, so the count is the records and the notes still there.
+//
 // A note is written last, under the id the app made once per draft, so a run
 // cut short leaves no half-written note and the same request sent again
 // finishes the job or hands back what is there. Link rows take an id fixed by
@@ -29,13 +41,15 @@
 // Appwrite itself (docs/data-model.md).
 import { createHash } from 'node:crypto';
 import { LINKS_PER_NOTE, NOTES_PER_DAY, PLACE_KEY_MAX } from './shared/limits.ts';
-import { checkNote, checkReply, isAppwriteId } from './shared/note.ts';
+import { REMOVED_NOTE, checkNote, checkReply, isAppwriteId, isRemoved } from './shared/note.ts';
 import { parsePlace } from './shared/places.ts';
 import { canWriteAt, stationIdOf } from './shared/station.ts';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Notes read when counting a day again after writing: far more than parallel runs can add. */
 const RECOUNT_READ = 100;
+/** Deletes made at once when a note goes. */
+const AT_ONCE = 10;
 
 /**
  * The one permission every note, reply, link and attached photo gets: anyone
@@ -86,21 +100,45 @@ export type LinkData = {
 	authorId: string;
 };
 
+export type PostData = { writerId: string; kind: 'note' };
+
 export type NotesStore = {
 	/** Up to `limit` of this author's notes made after `since`, newest first. */
 	recentNotesBy(authorId: string, since: string, limit: number): Promise<StoredRow[]>;
+	/** Up to `limit` of this writer's note records (posts) made after `since`, newest first. */
+	recentPostsBy(writerId: string, since: string, limit: number): Promise<StoredRow[]>;
+	/** The record of a note posted, by the note's id, or null. */
+	getPost(id: string): Promise<StoredRow | null>;
+	/** Writes the record of a note under its id, readable by no client; null when the id is taken. */
+	createPost(id: string, data: PostData): Promise<StoredRow | null>;
+	/** Deletes a record; one already gone counts as done. */
+	deletePost(id: string): Promise<void>;
+	/** Deletes this writer's note records made at or before `before` (a page of them). */
+	prunePosts(writerId: string, before: string): Promise<void>;
 	/** The note with this id, or null. */
 	getNote(id: string): Promise<StoredRow | null>;
 	/** Writes a note under this id; null when a note with this id is already there. */
 	createNote(id: string, data: NoteData, permissions: string[]): Promise<StoredRow | null>;
+	/** Deletes a note; one already gone counts as done. */
 	deleteNote(id: string): Promise<void>;
+	/** Changes a note's columns in one write. */
+	updateNote(id: string, data: Record<string, unknown>): Promise<void>;
 	createReply(data: ReplyData, permissions: string[]): Promise<StoredRow>;
+	/** The reply with this id, or null. */
+	getReply(id: string): Promise<StoredRow | null>;
+	/** Every reply to this note. */
+	repliesTo(noteId: string): Promise<StoredRow[]>;
+	/** Deletes a reply; one already gone counts as done. */
+	deleteReply(id: string): Promise<void>;
+	/** Every link made to this note. */
+	linksTo(noteId: string): Promise<StoredRow[]>;
 	/** Every link made from this note. */
 	linksFrom(noteId: string): Promise<StoredRow[]>;
 	/** The link with this id, or null. */
 	getLink(id: string): Promise<StoredRow | null>;
 	/** Writes a link under this id; null when a link with this id is already there. */
 	createLink(id: string, data: LinkData, permissions: string[]): Promise<StoredRow | null>;
+	/** Deletes a link; one already gone counts as done. */
 	deleteLink(id: string): Promise<void>;
 	/** Replaces the reads of a note or a reply; one already gone counts as done. */
 	setReads(table: 'notes' | 'replies', id: string, permissions: string[]): Promise<void>;
@@ -112,6 +150,8 @@ export type NotesStore = {
 	getPhoto(id: string): Promise<StoredFile | null>;
 	/** Replaces the photo's name and permissions with these. */
 	updatePhoto(id: string, change: { name: string; permissions: string[] }): Promise<void>;
+	/** Deletes the photo; one already gone counts as done. */
+	deletePhoto(id: string): Promise<void>;
 };
 
 export type Deps = {
@@ -132,6 +172,7 @@ const NOT_ALLOWED: Answer = { status: 403, body: { error: 'not-allowed' } };
 const LINKED: Answer = { status: 409, body: { error: 'linked' } };
 const LINKS_FULL: Answer = { status: 429, body: { error: 'too-many' } };
 const LINK_PRIVATE: Answer = invalid({ link: 'link-private' });
+const REMOVED: Answer = { status: 409, body: { error: 'removed' } };
 
 /** Who may read rows written at a place, and whether the place is a private station. */
 type Board = { reads: string[]; private: boolean };
@@ -217,6 +258,7 @@ async function checkTarget(
 	if (target.toNoteId !== null) {
 		const to = await store.getNote(target.toNoteId);
 		if (!to) return NOT_FOUND;
+		if (isRemoved(to)) return REMOVED;
 		const priv = await privateStation(store, to.place);
 		return priv === false ? null : LINK_PRIVATE;
 	}
@@ -290,6 +332,29 @@ function pastLimit(rows: StoredRow[], id: string, limit: number): boolean {
 	return [...rows].sort(byAge).findIndex((r) => r.$id === id) >= limit;
 }
 
+/**
+ * The writer's notes in the day, newest first, up to `limit`: the records of
+ * notes posted (which outlive a deleted or removed note) and the notes still
+ * there (written before records existed), each id once at its earliest time.
+ */
+async function notesInDay(
+	store: NotesStore,
+	userId: string,
+	since: string,
+	limit: number
+): Promise<StoredRow[]> {
+	const [notes, posts] = await Promise.all([
+		store.recentNotesBy(userId, since, limit),
+		store.recentPostsBy(userId, since, limit)
+	]);
+	const byId = new Map<string, StoredRow>();
+	for (const row of [...notes, ...posts]) {
+		const there = byId.get(row.$id);
+		if (!there || Date.parse(row.$createdAt) < Date.parse(there.$createdAt)) byId.set(row.$id, row);
+	}
+	return [...byId.values()].sort((a, b) => byAge(b, a)).slice(0, limit);
+}
+
 /** When the next note is allowed, from the notes already in the day, newest first. */
 function notesFull(newestFirst: StoredRow[]): Answer {
 	const nextAt = new Date(Date.parse(newestFirst[NOTES_PER_DAY - 1].$createdAt) + DAY_MS);
@@ -349,7 +414,10 @@ async function leaveNote(
 	// Notes a day: a rolling 24 hours. When full, the next is allowed once the
 	// NOTES_PER_DAY-th newest turns 24 hours old.
 	const since = new Date(now().getTime() - DAY_MS).toISOString();
-	const recent = await store.recentNotesBy(userId, since, NOTES_PER_DAY);
+	// This draft's own record, left by a run cut short, is not another note.
+	const recent = (await notesInDay(store, userId, since, NOTES_PER_DAY + 1)).filter(
+		(r) => r.$id !== noteId
+	);
 	if (recent.length >= NOTES_PER_DAY) return notesFull(recent);
 
 	// Check everything before the first write, so a refusal writes nothing.
@@ -380,11 +448,20 @@ async function leaveNote(
 		if (refused) return refused;
 	}
 
-	// Write the link, then the photo, then the note. On a failure before the
-	// note is there, take back what this run wrote.
+	// Write the record, the link, then the photo, then the note. On a failure
+	// before the note is there, take back what this run wrote.
 	const undos: Undo[] = [];
 	let note: StoredRow | null = null;
 	try {
+		// The record first, so a note is never there uncounted; under the note's
+		// id, so a try of the same draft finds its own and counts it once.
+		if (await store.createPost(noteId, { writerId: userId, kind: 'note' })) {
+			undos.push({ what: `delete post ${noteId}`, step: () => store.deletePost(noteId) });
+		} else {
+			const there = await store.getPost(noteId);
+			if (!there || there.writerId !== userId) return NOT_ALLOWED;
+		}
+
 		if (target) {
 			const id = linkRowId(noteId, target);
 			const data = { fromNoteId: noteId, ...target, authorId: userId };
@@ -440,14 +517,21 @@ async function leaveNote(
 	// cannot be read the note stays: it passed the first one.
 	let day: StoredRow[] = [];
 	try {
-		day = await store.recentNotesBy(userId, since, RECOUNT_READ);
+		day = await notesInDay(store, userId, since, RECOUNT_READ);
 	} catch (e) {
 		logError(`notes: kept note ${noteId} without counting again: ${message(e)}`);
 	}
 	if (day.length > NOTES_PER_DAY && pastLimit(day, noteId, NOTES_PER_DAY)) {
 		await store.deleteNote(noteId);
+		await store.deletePost(noteId);
 		await undoAll(undos, logError);
 		return notesFull(day.filter((r) => r.$id !== noteId));
+	}
+	// Records older than a day count nothing any more.
+	try {
+		await store.prunePosts(userId, since);
+	} catch (e) {
+		logError(`notes: kept old records of ${userId}: ${message(e)}`);
 	}
 	if (board.private)
 		await keepReads(
@@ -475,12 +559,19 @@ async function reply(
 
 	const replyTo = await store.getNote(body.noteId);
 	if (!replyTo) return NOT_FOUND;
+	if (isRemoved(replyTo)) return REMOVED;
 	const board = await boardFor(store, replyTo.place as string, userId);
 	if (isAnswer(board)) return board;
 	const row = await store.createReply(
 		{ noteId: body.noteId, authorId: userId, text: checked.value.text },
 		board.reads
 	);
+	// The note may have been deleted while this was written (its writer found
+	// no reply yet): a reply under nothing is taken back.
+	if (!(await store.getNote(body.noteId))) {
+		await store.deleteReply(row.$id);
+		return NOT_FOUND;
+	}
 	if (board.private)
 		await keepReads(store, replyTo.place as string, 'replies', row.$id, board.reads, null);
 	return { status: 200, body: { reply: row } };
@@ -536,7 +627,106 @@ async function linkNotes(
 	return { status: 200, body: { link: row } };
 }
 
-const ACTIONS = { note: leaveNote, reply, link: linkNotes } as const;
+/** Runs the steps AT_ONCE at a time. */
+async function inBatches<T>(items: T[], step: (item: T) => Promise<void>) {
+	for (let i = 0; i < items.length; i += AT_ONCE)
+		await Promise.all(items.slice(i, i + AT_ONCE).map(step));
+}
+
+/**
+ * Deletes the caller's note (D-045). Nobody else replied: its replies (the
+ * writer's own), every link to and from it and its photo go, then the note,
+ * then any reply that came in meanwhile. Someone else replied: the photo, the
+ * links from it and the writer's links to it go, then the row becomes a
+ * removed note in one write; others' replies and links stay. Until that last
+ * write the note is as it was and still the caller's, so a run cut short is
+ * finished by sending it again.
+ */
+async function deleteNote(
+	userId: string,
+	body: Record<string, unknown>,
+	{ store }: Deps
+): Promise<Answer> {
+	const noteId = body.noteId;
+	if (!isAppwriteId(noteId)) return invalid({ noteId: 'note' });
+	const note = await store.getNote(noteId);
+	if (!note) return NOT_FOUND;
+	if (isRemoved(note)) return { status: 200, body: { noteId, removed: true } };
+	if (note.authorId !== userId) return NOT_ALLOWED;
+
+	const [replies, from, to] = await Promise.all([
+		store.repliesTo(noteId),
+		store.linksFrom(noteId),
+		store.linksTo(noteId)
+	]);
+	const photoId = typeof note.photoId === 'string' && note.photoId ? note.photoId : null;
+	const deleteLinks = (rows: StoredRow[]) => inBatches(rows, (l) => store.deleteLink(l.$id));
+
+	if (replies.some((r) => r.authorId !== userId)) {
+		if (photoId) await store.deletePhoto(photoId);
+		await deleteLinks(from);
+		await deleteLinks(to.filter((l) => l.authorId === userId));
+		await store.updateNote(noteId, { ...REMOVED_NOTE });
+		return { status: 200, body: { noteId, removed: true } };
+	}
+
+	await inBatches(replies, (r) => store.deleteReply(r.$id));
+	await deleteLinks(from);
+	await deleteLinks(to);
+	if (photoId) await store.deletePhoto(photoId);
+	await store.deleteNote(noteId);
+	// A reply written between the read above and the delete: none is left under nothing.
+	await inBatches(await store.repliesTo(noteId), (r) => store.deleteReply(r.$id));
+	return { status: 200, body: { noteId, removed: false } };
+}
+
+/** Deletes a removed note nobody's reply is under any more: every link to it, then the note. */
+async function dropEmptyRemoved(store: NotesStore, noteId: string) {
+	await inBatches(await store.linksTo(noteId), (l) => store.deleteLink(l.$id));
+	await store.deleteNote(noteId);
+}
+
+/**
+ * Deletes the caller's reply. When it is the last under a removed note
+ * (D-045), the links to that note and the note go first and the reply last,
+ * so a run cut short still finds the reply and, sent again, finishes. Else the
+ * reply goes and the note is read again: a removed note left with no reply
+ * (two last replies deleted at once) goes too.
+ */
+async function deleteReply(
+	userId: string,
+	body: Record<string, unknown>,
+	{ store }: Deps
+): Promise<Answer> {
+	const replyId = body.replyId;
+	if (!isAppwriteId(replyId)) return invalid({ replyId: 'reply' });
+	const row = await store.getReply(replyId);
+	if (!row) return NOT_FOUND;
+	if (row.authorId !== userId) return NOT_ALLOWED;
+	const noteId = String(row.noteId);
+
+	const note = await store.getNote(noteId);
+	const removed = note !== null && isRemoved(note);
+	if (removed && (await store.repliesTo(noteId)).every((r) => r.$id === replyId)) {
+		await dropEmptyRemoved(store, noteId);
+		await store.deleteReply(replyId);
+		return { status: 200, body: { replyId, noteGone: true } };
+	}
+	await store.deleteReply(replyId);
+	if (removed && (await store.repliesTo(noteId)).length === 0) {
+		await dropEmptyRemoved(store, noteId);
+		return { status: 200, body: { replyId, noteGone: true } };
+	}
+	return { status: 200, body: { replyId, noteGone: false } };
+}
+
+const ACTIONS = {
+	note: leaveNote,
+	reply,
+	link: linkNotes,
+	delete: deleteNote,
+	deleteReply
+} as const;
 
 export async function handleNotes(req: NotesRequest, deps: Deps): Promise<Answer> {
 	if (req.method !== 'POST') return { status: 405, body: { error: 'method' } };

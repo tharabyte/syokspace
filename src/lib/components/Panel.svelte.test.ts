@@ -89,4 +89,18 @@ describe('Panel', () => {
 		expect(document.querySelector('.sk-panel__head')).toBeNull();
 		field.remove();
 	});
+
+	it('says nobody can reply in its foot, with a lock', async () => {
+		const screen = await render(Panel, {
+			label: 'Note on Vega',
+			onBack: () => {},
+			head,
+			children: body,
+			closed: 'Replies are closed.'
+		});
+		const line = screen.getByText('Replies are closed.');
+		await expect.element(line).toHaveClass('sk-panel__closed');
+		expect(line.element().parentElement?.classList).toContain('sk-panel__foot');
+		expect(line.element().querySelector('svg')).not.toBeNull();
+	});
 });

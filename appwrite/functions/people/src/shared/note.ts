@@ -68,3 +68,28 @@ export function checkReply(input: { text?: unknown }): ReplyCheck {
 	if (issue) return { ok: false, problems: { text: issue } };
 	return { ok: true, value: { text } };
 }
+
+/**
+ * The writer a removed note (D-045) or a kept letter (D-044) names once its
+ * writer is gone from it: not an Appwrite id (it starts with `_`), so nobody
+ * signing up later under a deleted person's id can claim it. It has no
+ * profile, so the app names it "Someone no longer here".
+ */
+export const NO_LONGER_HERE = '_gone';
+
+/**
+ * What a note others replied to becomes when its writer deletes it, or their
+ * account (D-045), written in one go: no words, no photo, no writer. Its
+ * place, place name, reads and the replies under it stay.
+ */
+export const REMOVED_NOTE = {
+	text: '',
+	photoId: null,
+	authorId: NO_LONGER_HERE,
+	removed: true
+} as const;
+
+/** Whether a note is a removed note; one written before the column existed reads null. */
+export function isRemoved(note: object): boolean {
+	return 'removed' in note && note.removed === true;
+}

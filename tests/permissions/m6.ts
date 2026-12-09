@@ -43,6 +43,7 @@ export const where = {
 	bodies: { databaseId: DATABASE_ID, tableId: TABLES.letterBodies },
 	watches: { databaseId: DATABASE_ID, tableId: TABLES.watches },
 	reports: { databaseId: DATABASE_ID, tableId: TABLES.reports },
+	posts: { databaseId: DATABASE_ID, tableId: TABLES.posts },
 	photos: { bucketId: BUCKETS.photos }
 } as const;
 
@@ -50,6 +51,8 @@ export type Person = {
 	id: string;
 	/** The session secret, for a client of another SDK acting as them (presences). */
 	session: string;
+	/** Their signed-in client, for any other service (Account). */
+	client: Client;
 	tables: TablesDB;
 	functions: Functions;
 	storage: Storage;
@@ -127,6 +130,7 @@ export function world(label: string) {
 		return {
 			id: user.$id,
 			session: session.secret,
+			client,
 			tables: new TablesDB(client),
 			functions: new Functions(client),
 			storage: new Storage(client)
@@ -187,6 +191,7 @@ export function world(label: string) {
 	async function cleanUp() {
 		for (const id of made) {
 			await removeWhere(where.reports, [Query.equal('reporterId', id)]);
+			await removeWhere(where.posts, [Query.equal('writerId', id)]);
 			for (const at of [where.links, where.replies, where.notes])
 				await removeWhere(at, [Query.equal('authorId', id)]);
 			const { rows } = await serverTables

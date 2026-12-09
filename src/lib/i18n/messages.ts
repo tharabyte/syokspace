@@ -270,6 +270,33 @@ export const messages = {
 		`That reply is ${characters(length)}. Replies can be up to ${NOTE_MAX_CHARS}.`,
 	replyNotSent: 'That reply did not go. Check it and try again.',
 
+	// a removed note (3.10 to 3.13): its writer deleted it after others replied
+	noteRemoved: 'This note was removed.',
+	/** Names a removed note's card. */
+	removedNote: 'Removed note',
+	repliesClosed: 'Replies are closed.',
+	aRemovedNote: 'a removed note',
+	removedNoteOn: (place: string) => `A removed note on ${place}`,
+	noteRemovedNoReply: 'That note was removed, so it takes no new replies.',
+	noteRemovedNoLink: 'That note was removed, so nothing new can link to it.',
+	yourReplyTo: (name: string, place: string) => `Your reply to ${name} on ${place}`,
+	yourReplyToRemoved: (place: string) => `Your reply to a removed note on ${place}`,
+
+	// delete your note (3.13)
+	more: 'More',
+	deleteNoteTitle: 'Delete your note?',
+	/** Nobody else replied: it goes with everything on it. */
+	deleteNoteBody: 'It goes for good, with its photo and its links.',
+	/** Others replied: it stays as a removed note; `photo` when it has one. */
+	deleteNoteKept: (photo: boolean) =>
+		`${photo ? 'Its words and photo go' : 'Its words go'}. It has replies, so they stay and can still be read. Your note will show like this, with no name or colour:`,
+	/** Names the removed note shown as it will read. */
+	howItWillShow: 'How it will show',
+	deleteNote: 'Delete note',
+	noteDeleted: 'Your note is deleted.',
+	noteRemovedDone: 'Your note is removed. Its replies stay.',
+	noteNotDeleted: 'Your note was not deleted. Try again.',
+
 	// write a note (3.2, 3.4)
 	onPlaceTitle: (place: string) => `On ${place}`,
 	yourNoteLabel: 'Your note',
@@ -369,7 +396,7 @@ export const messages = {
 	foundBeside: (star: string) => `Beside ${star}, the star you are nearest`,
 	foundNeedsAStar: 'Fly close to a star to found a station beside it.',
 	foundNotAtStation: 'You are beside a station. Fly close to a star to found one.',
-	foundAll: `You have founded ${STATIONS_FOUNDED_MAX} stations, the most one person can.`,
+	foundAll: `You keep ${STATIONS_FOUNDED_MAX} stations, the most anyone can.`,
 	foundItWillSit: (star: string) => `It will sit beside ${star}, the star you are nearest.`,
 	stationNameHint: `Up to ${STATION_NAME_MAX_CHARS} characters`,
 	model: 'Model',
@@ -396,7 +423,7 @@ export const messages = {
 		'We could not tell if your station was founded. Try again; it will not be founded twice.',
 	stationFull: 'This station is full. Nobody more can be invited.',
 	alreadyIn: 'They are in this station already, or invited.',
-	founderStays: 'You keep this station, so you cannot leave it yet.',
+	founderStays: 'You keep this station. Hand it over to a member before you leave it.',
 	stationNotAllowed: 'Only the people of this station can do that.',
 	stationNotFound: 'That station is not here any more.',
 	stationNotChanged: 'That did not go through. Try again.',
@@ -408,6 +435,27 @@ export const messages = {
 	invitedName: (name: string) => `${name} is invited.`,
 	peopleIn: (station: string) => `People in ${station}`,
 	peopleNotLoaded: 'Its people did not load.',
+
+	// hand over a station (6.5 to 6.9)
+	handOverStation: 'Hand over this station',
+	handOverStationSub: 'Give it to a member. You stay in it.',
+	handOver: 'Hand over',
+	handOverOf: (station: string) => `Hand over ${station}`,
+	handOverIntro: 'Pick a member to keep it. People still invited are not listed.',
+	searchMembers: 'Search members',
+	members: 'Members',
+	handOverTitle: (station: string, name: string) => `Give ${station} to ${name}?`,
+	handOverBody: (name: string) => `${name} will keep this station. You stay a member.`,
+	cantTakeIt: (name: string) => `${name} can't take it`,
+	keepsTheMost: (name: string) =>
+		`${name} already keeps ${STATIONS_FOUNDED_MAX} stations, the most anyone can.`,
+	pickSomeoneElse: 'Pick someone else',
+	handedOver: (name: string, station: string) => `${name} keeps ${station} now.`,
+	/** The station is shown in bold where it sits in this sentence. */
+	handedYou: (name: string, station: string) => `${name} handed you ${station}. You keep it now.`,
+	open: 'Open',
+	notAMemberAnyMore: 'That person is not a member any more. Pick someone else.',
+	handOverNotAllowed: 'Only the one who keeps this station can hand it over.',
 	findingPeople: 'Finding its people',
 	writeInStation: 'Write in this station',
 	nobodyWroteHere: 'Nobody has written here yet.',
@@ -603,14 +651,41 @@ export const messages = {
 		['Your ', 'profile', ': name, handle and colour'],
 		['Your ', 'notes', ', replies, links and photos'],
 		['', 'Letters', ' not yet opened'],
+		['Your place in ', 'stations', '. A station only you are in closes.']
+	],
+	/** The same, when your stations are listed above it (Hand over first, Closes). */
+	deleteGoesListed: [
+		['Your ', 'profile', ': name, handle and colour'],
+		['Your ', 'notes', ', replies, links and photos'],
+		['', 'Letters', ' not yet opened'],
 		['Your place in ', 'stations', '']
 	],
-	stationsAndLetters: 'Stations and letters',
+	whatStays: 'What stays',
+	/** Each a plain line, or a line in parts: before, in bold, after. */
 	deleteStays: [
-		'A station you built that others are in passes to whoever joined it earliest.',
-		'A station only you are in closes.',
-		'Letters already opened stay with the one they were for.'
+		'A note with replies stays, reading \u201cThis note was removed.\u201d with no name. Its replies stay.',
+		['', 'Letters', ' already opened stay with the one they were for.'],
+		'A station others are in stays. You hand it to a member first.'
 	],
+	/** The same, when your stations are listed above it. */
+	deleteStaysListed: [
+		'A note with replies stays, reading \u201cThis note was removed.\u201d with no name. Its replies stay.',
+		['', 'Letters', ' already opened stay with the one they were for.']
+	],
+	handOverFirst: 'Hand over first',
+	handOverFirstBody: (stations: number) =>
+		stations === 1
+			? 'Others are in this station. Give it to a member, then come back.'
+			: 'Others are in these stations. Give each one to a member, then come back.',
+	closes: 'Closes',
+	onlyYouAreIn: 'only you are in it',
+	/** Under Continue while stations wait to be handed over; `name` when there is one. */
+	continueOpensOnce: (stations: number, name: string) =>
+		stations === 1
+			? `Continue opens once ${name} is handed over.`
+			: stations === 2
+				? 'Continue opens once both stations are handed over.'
+				: 'Continue opens once every station is handed over.',
 	continue: 'Continue',
 	keepMyAccount: 'Keep my account',
 	typeHandleTitle: 'Type your handle to delete',

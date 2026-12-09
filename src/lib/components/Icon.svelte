@@ -35,6 +35,8 @@
 	import LogOut from '@lucide/svelte/icons/log-out';
 	import Music from '@lucide/svelte/icons/music';
 	import SkipForward from '@lucide/svelte/icons/skip-forward';
+	import Ellipsis from '@lucide/svelte/icons/ellipsis';
+	import ArrowRightLeft from '@lucide/svelte/icons/arrow-right-left';
 
 	const LINE: Record<Exclude<IconName, 'spark'>, Component<LucideProps>> = {
 		ship: Navigation2,
@@ -68,10 +70,21 @@
 		signIn: LogIn,
 		signOut: LogOut,
 		music: Music,
-		skip: SkipForward
+		skip: SkipForward,
+		more: Ellipsis,
+		handOver: ArrowRightLeft
 	};
 
-	let { name, size = 18 }: { name: IconName; size?: number } = $props();
+	let {
+		name,
+		size = 18,
+		tint
+	}: {
+		name: IconName;
+		size?: number;
+		/** Its meaning's colour where the place it sits gives another (a station in a toast). */
+		tint?: 'ice';
+	} = $props();
 </script>
 
 {#if name === 'spark'}
@@ -83,5 +96,10 @@
 	</svg>
 {:else}
 	{@const Line = LINE[name]}
-	<Line {size} strokeWidth={2} aria-hidden="true" />
+	<Line
+		{size}
+		strokeWidth={2}
+		aria-hidden="true"
+		style={tint ? `color: var(--${tint})` : undefined}
+	/>
 {/if}

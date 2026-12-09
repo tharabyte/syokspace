@@ -134,3 +134,33 @@ describe('PlaceNotes', () => {
 		expect(p.onRetry).toHaveBeenCalledOnce();
 	});
 });
+
+describe('PlaceNotes with removed notes and your own', () => {
+	it('keeps a removed note in its place with its reply count, and More only on yours', async () => {
+		const onNoteMore = vi.fn();
+		const onReply = vi.fn();
+		const screen = await render(
+			PlaceNotes,
+			props({
+				onNoteMore,
+				onReply,
+				recent: {
+					loading: false,
+					error: null,
+					cards: [
+						card('gone', { who: '', meta: '', text: '', replies: 2, removed: true }),
+						card('mine', { who: 'You', mine: true }),
+						card('theirs')
+					]
+				}
+			})
+		);
+		const cards = [...document.querySelectorAll('.sk-note')];
+		expect(cards[0].classList.contains('sk-note--removed')).toBe(true);
+		await screen.getByRole('button', { name: '2 replies' }).click();
+		expect(onReply).toHaveBeenCalledWith('gone');
+		expect(document.querySelectorAll('.sk-note__more')).toHaveLength(1);
+		await screen.getByRole('button', { name: 'More' }).click();
+		expect(onNoteMore).toHaveBeenCalledWith('mine');
+	});
+});

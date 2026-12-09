@@ -20,8 +20,14 @@ export type DataErrorCode =
 	| 'linked'
 	/** That person is already in the station, or already invited. */
 	| 'already-in'
-	/** The founder cannot leave their station (closing and handing over come later). */
+	/** The founder cannot leave their station: they hand it over first. */
 	| 'founder-stays'
+	/** The note is a removed note (D-045): it takes no new reply or link. */
+	| 'removed'
+	/** That member already founded STATIONS_FOUNDED_MAX stations, so cannot be handed another. */
+	| 'over-limit'
+	/** You built a station others are in: hand it over before deleting your account (`stationIds`). */
+	| 'hand-over-first'
 	/** The letter is open: it can no longer be changed or taken back. */
 	| 'opened'
 	/** The letter's day has not come; `nextAt` says when it opens. */
@@ -38,6 +44,8 @@ export type DataErrorOptions = {
 	nextAt?: string;
 	/** With 'invalid' from a function: each field it refused and why, e.g. { text: 'text-empty' }. */
 	problems?: Readonly<Record<string, string>>;
+	/** With 'hand-over-first': the stations you built that others are in. */
+	stationIds?: readonly string[];
 };
 
 /** Codes that mean no definite answer came back. */
@@ -53,6 +61,7 @@ export class DataError extends Error {
 	readonly outcomeUnknown: boolean;
 	readonly nextAt?: string;
 	readonly problems?: Readonly<Record<string, string>>;
+	readonly stationIds?: readonly string[];
 
 	constructor(code: DataErrorCode, options: DataErrorOptions = {}) {
 		super(`data: ${code}`, { cause: options.cause });
@@ -61,6 +70,7 @@ export class DataError extends Error {
 		this.outcomeUnknown = OUTCOME_UNKNOWN.has(code);
 		if (options.nextAt !== undefined) this.nextAt = options.nextAt;
 		if (options.problems !== undefined) this.problems = options.problems;
+		if (options.stationIds !== undefined) this.stationIds = options.stationIds;
 	}
 }
 

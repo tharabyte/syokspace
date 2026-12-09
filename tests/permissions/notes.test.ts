@@ -39,6 +39,7 @@ const NOTES = { databaseId: DATABASE_ID, tableId: TABLES.notes };
 const REPLIES = { databaseId: DATABASE_ID, tableId: TABLES.replies };
 const LINKS = { databaseId: DATABASE_ID, tableId: TABLES.links };
 const PHOTOS = { bucketId: BUCKETS.photos };
+const POSTS = { databaseId: DATABASE_ID, tableId: TABLES.posts };
 
 type Person = { id: string; tables: TablesDB; functions: Functions; storage: Storage };
 type Ran = {
@@ -146,9 +147,14 @@ describe.skipIf(!KEY)('notes permissions (needs APPWRITE_API_KEY)', () => {
 
 	afterAll(async () => {
 		for (const id of made) {
-			for (const where of [LINKS, REPLIES, NOTES]) {
+			for (const [where, by] of [
+				[LINKS, 'authorId'],
+				[REPLIES, 'authorId'],
+				[NOTES, 'authorId'],
+				[POSTS, 'writerId']
+			] as const) {
 				const { rows } = await serverTables
-					.listRows({ ...where, queries: [Query.equal('authorId', id), Query.limit(100)] })
+					.listRows({ ...where, queries: [Query.equal(by, id), Query.limit(100)] })
 					.catch(() => ({ rows: [] as Models.DefaultRow[] }));
 				for (const row of rows)
 					await serverTables.deleteRow({ ...where, rowId: row.$id }).catch(() => undefined);

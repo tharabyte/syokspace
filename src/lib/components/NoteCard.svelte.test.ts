@@ -91,4 +91,50 @@ describe('NoteCard', () => {
 		await words.click();
 		expect(onOpen).toHaveBeenCalledOnce();
 	});
+
+	it('shows a removed note with no writer, no time and no words but the line that says so', async () => {
+		const screen = await render(NoteCard, { ...aina(), removed: true, onLink: vi.fn() });
+		const card = screen.getByRole('article', { name: 'Removed note' });
+		await expect.element(card).toHaveClass('sk-note', 'sk-note--removed');
+		await expect.element(card).toHaveTextContent('This note was removed.');
+		expect(screen.container.querySelector('.sk-note__head')).toBeNull();
+		expect(screen.container.querySelector('.sk-avatar')).toBeNull();
+		expect(screen.container.querySelector('.sk-note__photo')).toBeNull();
+		await expect.element(screen.getByRole('button', { name: 'Link' })).not.toBeInTheDocument();
+		await expect.element(screen.getByRole('button', { name: 'More' })).not.toBeInTheDocument();
+	});
+
+	it("keeps a removed note's reply count, and opens it from there", async () => {
+		const onReply = vi.fn();
+		const screen = await render(NoteCard, {
+			...aina(),
+			removed: true,
+			replies: 2,
+			onReply,
+			onLink: vi.fn(),
+			onMore: vi.fn()
+		});
+		await screen.getByRole('button', { name: '2 replies' }).click();
+		expect(onReply).toHaveBeenCalledOnce();
+		await expect.element(screen.getByRole('button', { name: 'More' })).not.toBeInTheDocument();
+		await render(NoteCard, { removed: true, replies: 0, onReply });
+		expect(document.querySelectorAll('.sk-note--removed .sk-note__actions')).toHaveLength(1);
+	});
+
+	it('has More at the end of its actions when given', async () => {
+		const onMore = vi.fn();
+		const screen = await render(NoteCard, { ...aina(), mine: true, onReply: vi.fn(), onMore });
+		const more = screen.getByRole('button', { name: 'More' });
+		await expect.element(more).toHaveClass('sk-note__act', 'sk-note__more');
+		await more.click();
+		expect(onMore).toHaveBeenCalledOnce();
+	});
+});
+
+describe('NoteCard as a preview', () => {
+	it('names a removed note as asked', async () => {
+		const screen = await render(NoteCard, { removed: true, label: 'How it will show' });
+		await expect.element(screen.getByRole('article', { name: 'How it will show' })).toBeVisible();
+		expect(document.querySelector('.sk-note__actions')).toBeNull();
+	});
 });

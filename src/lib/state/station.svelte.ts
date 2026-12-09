@@ -1,7 +1,8 @@
 // One station's panel (6.1, 6.3): its people, your place in it, and for its
-// founder the invite search. Its board is the notes at `st:<id>`, which the
+// founder (the one who keeps it) the invite search and handing it over (6.5 to 6.8). Its board is the notes at `st:<id>`, which the
 // notes session reads like any place's.
 import { SvelteMap } from 'svelte/reactivity';
+import { DataError } from '#lib/data/errors.ts';
 import type { ProfileRow, StationMemberRow, StationRow } from '#lib/data/types.ts';
 import { messages } from '#lib/i18n/messages.ts';
 import type { StationRole } from '#lib/station.ts';
@@ -19,6 +20,7 @@ export type StationViewDeps = {
 	getProfiles: (ids: readonly string[]) => Promise<Map<string, ProfileRow>>;
 	searchProfiles: (query: string, limit?: number) => Promise<ProfileRow[]>;
 	inviteToStation: (input: { stationId: string; userId: string }) => Promise<StationMemberRow>;
+	handOver: (stationId: string, toUserId: string) => Promise<StationRow>;
 };
 
 async function loadDeps(): Promise<StationViewDeps> {
@@ -30,7 +32,8 @@ async function loadDeps(): Promise<StationViewDeps> {
 		listMembers: stations.listMembers,
 		getProfiles: profiles.getProfiles,
 		searchProfiles: profiles.searchProfiles,
-		inviteToStation: stations.inviteToStation
+		inviteToStation: stations.inviteToStation,
+		handOver: stations.handOver
 	};
 }
 
@@ -44,6 +47,8 @@ export type StationViewOptions = {
 	roleAt: () => StationRole | null;
 	/** A passing message. */
 	say: (text: string) => void;
+	/** It was handed over: your stations are read again. */
+	changed?: () => void;
 };
 
 /** A person of the station as its People tab lists them. */
@@ -57,6 +62,19 @@ export type StationPerson = {
 };
 
 const ORDER: Record<StationRole, number> = { founder: 0, member: 1, invited: 2 };
+
+/** Hand over (6.6 to 6.8): the member search, who is picked, and a refusal. */
+export class HandOver {
+	/** The search over its members, by name or @handle. */
+	query = $state('');
+	/** Asked about (6.7): "Give Rooftop watchers to Siti?". */
+	picked = $state.raw<StationPerson | null>(null);
+	/** Cannot take it: they keep the most stations already (6.8). */
+	refused = $state.raw<StationPerson | null>(null);
+	busy = $state(false);
+	/** Why it did not go, in words, shown where it asks. */
+	error = $state<string | null>(null);
+}
 
 export class StationView {
 	readonly id: string;
@@ -72,6 +90,8 @@ export class StationView {
 	askingLeave = $state(false);
 	/** Why leaving did not go, in words, shown in its dialog. */
 	leaveError = $state<string | null>(null);
+	/** Hand over, while it is open. */
+	handing = $state<HandOver | null>(null);
 	readonly profiles = new SvelteMap<string, ProfileRow | null>();
 
 	#query = $state('');
@@ -125,6 +145,84 @@ export class StationView {
 	/** The faces at its head: its founder and members, never the invited. */
 	get faces(): { name: string; hue: number }[] {
 		return this.people.filter((p) => p.role !== 'invited');
+	}
+
+	/** Its keeper may hand it over once another member (not someone invited) is in it. */
+	get canHandOver(): boolean {
+		const me = this.#options.me();
+		return (
+			this.role === 'founder' && this.members.some((m) => m.role === 'member' && m.userId !== me)
+		);
+	}
+
+	/** Whom it can be handed to: its members, never you or someone invited, as the search narrows them. */
+	get candidates(): StationPerson[] {
+		const q = (this.handing?.query ?? '').trim().replace(/^@+/, '').toLocaleLowerCase();
+		return this.people.filter(
+			(p) =>
+				p.role === 'member' &&
+				!p.me &&
+				(!q || p.name.toLocaleLowerCase().includes(q) || p.handle.toLocaleLowerCase().includes(q))
+		);
+	}
+
+	startHandOver(): void {
+		if (this.canHandOver) this.handing = new HandOver();
+	}
+
+	stopHandOver(): void {
+		if (!this.handing?.busy) this.handing = null;
+	}
+
+	/** Picked: it asks first. */
+	pick(person: StationPerson): void {
+		const handing = this.handing;
+		if (!handing || handing.busy) return;
+		handing.error = null;
+		handing.refused = null;
+		handing.picked = person;
+	}
+
+	/** Cancel on the asking: back to the picker. */
+	unpick(): void {
+		if (this.handing && !this.handing.busy) {
+			this.handing.picked = null;
+			this.handing.error = null;
+		}
+	}
+
+	/** Pick someone else, after a refusal. */
+	pickAgain(): void {
+		if (this.handing) this.handing.refused = null;
+	}
+
+	/**
+	 * Hands it to the one picked. Done: hand over closes, its people are read
+	 * again and it says who keeps it. They keep the most stations already: it
+	 * says so and they can pick again. Otherwise the asking says why.
+	 */
+	async confirmHandOver(): Promise<void> {
+		const handing = this.handing;
+		const person = handing?.picked;
+		if (!handing || !person || handing.busy) return;
+		handing.busy = true;
+		handing.error = null;
+		try {
+			await (await this.#ready()).handOver(this.id, person.id);
+			this.handing = null;
+			this.#options.say(messages.handedOver(person.name, this.station?.name ?? messages.station));
+			this.#options.changed?.();
+			await this.load();
+		} catch (e) {
+			if (e instanceof DataError && e.code === 'over-limit') {
+				handing.picked = null;
+				handing.refused = person;
+			} else if (e instanceof DataError && e.code === 'not-allowed') {
+				handing.error = messages.handOverNotAllowed;
+			} else handing.error = stationErrorWords(e, messages.stationNotChanged);
+		} finally {
+			handing.busy = false;
+		}
 	}
 
 	/** Reads its people and their names. */

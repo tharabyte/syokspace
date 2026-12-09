@@ -17,7 +17,13 @@
 	import type { InvitationModel, Loading, StationRowModel, YouTab } from './types.ts';
 
 	type RowModel = { id: string; title: string; sub: string; end: string };
-	type UpdateRow = RowModel & { kind: 'reply' | 'link' | 'note' | 'invite' | 'letter' };
+	type MineRow = Omit<RowModel, 'mark' | 'icon'> & {
+		mark?: 'star' | 'station' | 'reply';
+		icon?: IconName;
+	};
+	type UpdateRow = RowModel & {
+		kind: 'reply' | 'link' | 'note' | 'invite' | 'letter' | 'station';
+	};
 
 	let {
 		name,
@@ -48,7 +54,8 @@
 		hue: number;
 		tab: YouTab;
 		updates: Loading & { rows: UpdateRow[] };
-		notes: Loading & { rows: RowModel[] };
+		/** Your notes and your replies (3.12): a note marked as its place, a reply as a reply. */
+		notes: Loading & { rows: MineRow[] };
 		/** More of your notes to load. */
 		moreNotes?: boolean;
 		loadingMore?: boolean;
@@ -91,7 +98,8 @@
 		link: { mark: 'link', icon: 'link' },
 		note: { mark: 'star', icon: 'spark' },
 		invite: { mark: 'station', icon: 'station' },
-		letter: { mark: 'letter', icon: 'letter' }
+		letter: { mark: 'letter', icon: 'letter' },
+		station: { mark: 'station', icon: 'station' }
 	};
 </script>
 
@@ -200,8 +208,8 @@
 		{:else}
 			{#each notes.rows as row (row.id)}
 				<Row
-					mark="star"
-					icon="place"
+					mark={row.mark ?? 'star'}
+					icon={row.icon ?? 'place'}
 					title={row.title}
 					sub={row.sub}
 					end={row.end}

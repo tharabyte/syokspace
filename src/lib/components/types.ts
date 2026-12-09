@@ -34,7 +34,9 @@ export type IconName =
 	| 'signIn'
 	| 'signOut'
 	| 'music'
-	| 'skip';
+	| 'skip'
+	| 'more'
+	| 'handOver';
 
 /** What the ship is doing, as the FlightPad words it. */
 export type FlightMode = 'cruising' | 'still' | 'autopilot' | 'following';

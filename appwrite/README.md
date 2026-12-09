@@ -41,7 +41,7 @@ app files it needs are copies in its `src/shared/`.
 
 | Function | Runs for | Key scopes | Status |
 |---|---|---|---|
-| `notes` | `users` | `rows.read`, `rows.write`, `files.read`, `files.write` | deployed to develop (M6, stations included) |
+| `notes` | `users` | `rows.read`, `rows.write`, `files.read`, `files.write` (deleting a note deletes its photo) | deployed to develop (M6, stations included; note and reply delete, D-045) |
 | `people` | `users` | `rows.read`, `rows.write`, `files.read`, `files.write`, `users.write` (`/account` deletes the caller's account, D-044); 60 s | deployed to develop (`/profiles`, `/stations`, `/letters`, `/account`) |
 
 Until 2026-12-07 `profiles`, `stations` and `letters` were functions of their
@@ -106,6 +106,20 @@ scope went to develop on 2026-12-07 (deployment `6b15a5a21cfde88a0a1a`); the
 CLI's `push functions` sets the scopes with the code, so no separate push. The review
 fixes to `/account` (time budget, `_gone` writer, watches as the caller,
 closing order) went to develop the same day (deployment `6b15f3a7505c0e3f5f7e`).
+
+The `removed` column on `notes` (D-045) was pushed to develop on 2026-12-10
+with `push tables --all --force`, after a pull into a scratch folder showed it
+as the only difference. Fn notes with `delete` and `deleteReply` (removed
+notes) and Fn people with `/stations` `handOver` and `/account` refusing
+`hand-over-first` (no automatic hand-over any more) went to develop the same
+day (deployments `6b19c3440e0b588d9913` for notes, `6b19c35b6863468c1119` for
+people).
+
+The `posts` table (D-046: notes a day and letters a day survive deletion) was
+pushed to develop on 2026-12-10 with `push tables --all --force`, after a pull
+into a scratch folder showed it as the only difference. Fn notes and Fn people
+counting by it went to develop the same day (deployments
+`6b19c8fa11cf99471c68` for notes, `6b19c90faca6f1d727de` for people).
 
 ## Permission tests
 

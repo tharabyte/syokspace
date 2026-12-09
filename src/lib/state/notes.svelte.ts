@@ -17,7 +17,7 @@ import type { PhotoProblem } from '#lib/data/photos.ts';
 import type { LinkRow, NoteRow, ProfileRow, ReplyRow } from '#lib/data/types.ts';
 import { messages } from '#lib/i18n/messages.ts';
 import { NOTE_MAX_CHARS } from '#lib/limits.ts';
-import { checkNote, checkReply } from '#lib/note.ts';
+import { checkNote, checkReply, isRemoved, REMOVED_NOTE } from '#lib/note.ts';
 import { HUES } from '#lib/profile.ts';
 import { ago, noteErrorWords, photoProblemWords, placeEyebrow, placeLine } from './noteWords.ts';
 import type { PlaceInfo } from '#lib/engine/api.ts';
@@ -57,13 +57,21 @@ export type NotesDeps = {
 	postNote: (input: NewNote) => Promise<{ note: NoteRow; link: LinkRow | null }>;
 	postReply: (input: NewReply) => Promise<ReplyRow>;
 	linkNotes: (input: NewLink) => Promise<LinkRow>;
-	/** Live notes at a place: `onNote` for each new one, `onGone` for each taken down. */
+	/**
+	 * Live notes at a place: `onNote` for each new one, `onGone` for each taken
+	 * down, `onRemoved` for each that became a removed note (D-045).
+	 */
 	watchNotes: (
 		place: string,
 		onNote: (note: NoteRow) => void,
 		onError?: (error: DataError) => void,
-		onGone?: (noteId: string) => void
+		onGone?: (noteId: string) => void,
+		onRemoved?: (note: NoteRow) => void
 	) => () => void;
+	/** Deletes your note; `removed` when others replied and it stays as a removed note. */
+	deleteNote: (noteId: string) => Promise<{ removed: boolean }>;
+	/** The newest replies to these notes, none by `notBy`: whether anyone else replied. */
+	repliesToMany: (noteIds: string[], notBy?: string) => Promise<ReplyRow[]>;
 	getProfiles: (userIds: readonly string[]) => Promise<Map<string, ProfileRow>>;
 	checkPhoto: (file: { name: string; size: number; type: string }) => PhotoProblem | null;
 	shrinkPhoto: (file: Blob) => Promise<Blob>;
@@ -94,6 +102,8 @@ async function loadDeps(): Promise<NotesDeps> {
 		postReply: notes.postReply,
 		linkNotes: notes.linkNotes,
 		watchNotes: notes.watchNotes,
+		deleteNote: notes.deleteNote,
+		repliesToMany: notes.repliesToMany,
 		getProfiles: profiles.getProfiles,
 		checkPhoto: photos.checkPhoto,
 		shrinkPhoto: photos.shrinkPhoto,
@@ -162,6 +172,24 @@ export class ThreadView {
 
 	constructor(noteId: string) {
 		this.noteId = noteId;
+	}
+
+	/** A removed note takes no reply: its foot says so in place of the reply field. */
+	get closed(): boolean {
+		return !!this.note && isRemoved(this.note);
+	}
+}
+
+/** Delete your note (3.13), asking first. */
+export class DeleteNote {
+	readonly note: NoteRow;
+	/** Someone else replied, so it will stay as a removed note; null while that is read. */
+	answered = $state<boolean | null>(null);
+	busy = $state(false);
+	error = $state<string | null>(null);
+
+	constructor(note: NoteRow) {
+		this.note = note;
 	}
 }
 
@@ -259,6 +287,8 @@ export type NoteCardModel = {
 	links: string[];
 	replies: number;
 	arrived: boolean;
+	/** A removed note: it shows only that, and its replies. */
+	removed: boolean;
 };
 
 /** A row in a list of notes: "Aina's note on Vega", its words quoted. */
@@ -290,6 +320,11 @@ export type NotesOptions = {
 	askSignIn: () => void;
 	/** A note of yours went up (the sound effects' sparkle). */
 	posted?: () => void;
+	/**
+	 * A note of yours was deleted (`removed` null), or became a removed note
+	 * (`removed` its row now): lists held elsewhere follow.
+	 */
+	deleted?: (noteId: string, removed: NoteRow | null) => void;
 	deps?: NotesDeps | (() => Promise<NotesDeps>);
 };
 
@@ -305,6 +340,8 @@ export class NotesSession {
 	now = $state(Date.now());
 	/** Your notes, newest first, as far as read: MINE_MAX up front, more as a search needs. */
 	mine = $state.raw<NoteRow[] | null>(null);
+	/** Delete your note, while its dialog asks. */
+	deleting = $state<DeleteNote | null>(null);
 
 	readonly profiles = new SvelteMap<string, ProfileRow | null>();
 	readonly replyCounts = new SvelteMap<string, number>();
@@ -373,6 +410,7 @@ export class NotesSession {
 		this.#fades = [];
 		this.#setStack([]);
 		this.#forgetDrafts();
+		this.deleting = null;
 	}
 
 	/** Replaces the panels; what leaves stops, keeps its words or lets go of its photo. */
@@ -507,6 +545,9 @@ export class NotesSession {
 			undefined,
 			(noteId) => {
 				if (this.place === place) this.#gone(place, noteId);
+			},
+			(note) => {
+				if (this.place === place) this.#removed(note);
 			}
 		);
 		void this.#loadLinkedHere(place);
@@ -597,6 +638,31 @@ export class NotesSession {
 		for (const view of this.stack)
 			if (view.kind === 'thread' && view.thread.noteId === noteId)
 				view.thread.error = messages.noteGone;
+		this.#showLines();
+	}
+
+	/**
+	 * A note that became a removed note (D-045): it stays where it sits, in the
+	 * place and any open thread, with its replies; it leaves your notes and
+	 * what you carry, as it is no longer yours and takes no link.
+	 */
+	#removed(note: NoteRow): void {
+		const id = note.$id;
+		const swap = (n: NoteRow) => (n.$id === id ? note : n);
+		this.known.set(id, note);
+		this.linksOf.set(id, []);
+		const place = this.place;
+		if (place) {
+			place.notes = place.notes.map(swap);
+			if (place.linked) place.linked = place.linked.filter((l) => l.note.$id !== id);
+		}
+		if (this.mine) this.mine = this.mine.filter((n) => n.$id !== id);
+		if (this.carried?.$id === id) this.carried = null;
+		for (const view of this.stack) {
+			if (view.kind === 'thread' && view.thread.noteId === id) view.thread.note = note;
+			if (view.kind === 'thread')
+				view.thread.linkedFrom = view.thread.linkedFrom.filter((n) => n.$id !== id);
+		}
 		this.#showLines();
 	}
 
@@ -718,12 +784,14 @@ export class NotesSession {
 	/** "Aina's note", "your note", "a note" when it did not load. */
 	noteLabel(note: NoteRow | undefined): string {
 		if (!note) return messages.aNote;
+		if (isRemoved(note)) return messages.aRemovedNote;
 		if (note.authorId === this.me?.id) return messages.yourNote;
 		return messages.theirNote(this.#realName(note.authorId));
 	}
 
 	/** "Aina's note on Vega", "Your note on Vega". */
 	noteTitle(note: NoteRow, inline = false): string {
+		if (isRemoved(note)) return messages.removedNoteOn(note.placeName);
 		if (note.authorId === this.me?.id)
 			return inline
 				? messages.yourNoteOnInline(note.placeName)
@@ -778,7 +846,8 @@ export class NotesSession {
 					: this.noteLabel(link.toNoteId ? this.known.get(link.toNoteId) : undefined)
 			),
 			replies: this.replyCounts.get(note.$id) ?? 0,
-			arrived: options.place?.arrived.has(note.$id) ?? false
+			arrived: options.place?.arrived.has(note.$id) ?? false,
+			removed: isRemoved(note)
 		};
 	}
 
@@ -878,7 +947,7 @@ export class NotesSession {
 
 	async sendReply(thread: ThreadView): Promise<void> {
 		if (!this.me) return this.#options.askSignIn();
-		if (thread.sending) return;
+		if (thread.sending || thread.closed) return;
 		const check = checkReply({ text: thread.text });
 		if (!check.ok) {
 			thread.sendError =
@@ -898,6 +967,12 @@ export class NotesSession {
 			this.replyCounts.set(thread.noteId, (this.replyCounts.get(thread.noteId) ?? 0) + 1);
 		} catch (e) {
 			if (e instanceof DataError && e.code === 'not-signed-in') this.#options.askSignIn();
+			if (e instanceof DataError && e.code === 'removed' && thread.note) {
+				// removed meanwhile: it shows so, and replying closes
+				this.#removed({ ...thread.note, ...REMOVED_NOTE });
+				thread.sendError = messages.noteRemovedNoReply;
+				return;
+			}
 			thread.sendError = noteErrorWords(e, messages.replyNotSent);
 		} finally {
 			thread.sending = false;
@@ -1028,6 +1103,12 @@ export class NotesSession {
 				draft.error = messages.linkedNoteGone;
 				return null;
 			}
+			if (e instanceof DataError && e.code === 'removed' && link?.kind === 'note') {
+				draft.link = null;
+				if (this.carried?.$id === link.note.$id) this.carried = null;
+				draft.error = messages.noteRemovedNoLink;
+				return null;
+			}
 			draft.error = noteErrorWords(e, messages.noteNotPosted);
 			return null;
 		} finally {
@@ -1121,6 +1202,7 @@ export class NotesSession {
 
 	/** Link on a card: a guest is asked to sign in, anyone else gets Link to this note. */
 	link(note: NoteRow): void {
+		if (isRemoved(note)) return;
 		if (!this.me) return this.#options.askSignIn();
 		const link: LinkView = new LinkView(note, () =>
 			this.#searchMine(
@@ -1186,7 +1268,10 @@ export class NotesSession {
 			this.#showLines();
 			this.say(messages.linkedDone);
 		} catch (e) {
-			link.error = noteErrorWords(e, messages.linkNotMade, { links: true });
+			link.error =
+				e instanceof DataError && e.code === 'removed'
+					? messages.noteRemovedNoLink
+					: noteErrorWords(e, messages.linkNotMade, { links: true });
 		} finally {
 			link.busy = false;
 		}
@@ -1255,11 +1340,86 @@ export class NotesSession {
 			});
 	}
 
+	// ---------- delete your note (3.13) ----------
+
+	/**
+	 * Asks before deleting your note, reading first whether anyone else
+	 * replied: then it stays as a removed note, else it goes with all on it.
+	 */
+	async askDelete(note: NoteRow): Promise<void> {
+		const me = this.me;
+		if (!me || note.authorId !== me.id || isRemoved(note)) return;
+		const asking = new DeleteNote(note);
+		this.deleting = asking;
+		const deps = await this.#data();
+		try {
+			const others = await deps.repliesToMany([note.$id], me.id);
+			if (this.deleting === asking) asking.answered = others.some((r) => r.authorId !== me.id);
+		} catch {
+			// not known: it asks as for a note with replies, the server decides
+			if (this.deleting === asking) asking.answered = (this.replyCounts.get(note.$id) ?? 0) > 0;
+		}
+	}
+
+	/** Keep it: the dialog closes and nothing changes. */
+	cancelDelete(): void {
+		if (this.deleting?.busy) return;
+		this.deleting = null;
+	}
+
+	/**
+	 * Deletes the note being asked about. Removed (others replied): it stays
+	 * where it sits as a removed note. Gone: it leaves its place, and a thread
+	 * open on it closes. Refused: the dialog stays and says why.
+	 */
+	async confirmDelete(): Promise<void> {
+		const asking = this.deleting;
+		if (!asking || asking.busy) return;
+		const deps = await this.#data();
+		const note = asking.note;
+		asking.busy = true;
+		asking.error = null;
+		try {
+			const { removed } = await deps.deleteNote(note.$id);
+			this.deleting = null;
+			const now: NoteRow | null = removed ? { ...note, ...REMOVED_NOTE } : null;
+			if (now) {
+				this.#removed(now);
+				this.say(messages.noteRemovedDone);
+			} else {
+				const place = this.place;
+				if (place?.notes.some((n) => n.$id === note.$id)) this.#gone(place, note.$id);
+				else this.#forget(note.$id);
+				const keep = this.stack.filter(
+					(v) => !(v.kind === 'thread' && v.thread.noteId === note.$id)
+				);
+				if (keep.length !== this.stack.length) this.#setStack(keep);
+				this.say(messages.noteDeleted);
+			}
+			this.#options.deleted?.(note.$id, now);
+		} catch (e) {
+			if (e instanceof DataError && e.code === 'not-signed-in') this.#options.askSignIn();
+			asking.error = noteErrorWords(e, messages.noteNotDeleted);
+		} finally {
+			asking.busy = false;
+		}
+	}
+
+	/** A note gone from somewhere other than the open place: what is known of it goes. */
+	#forget(noteId: string): void {
+		this.known.delete(noteId);
+		this.linksOf.delete(noteId);
+		this.replyCounts.delete(noteId);
+		if (this.mine) this.mine = this.mine.filter((n) => n.$id !== noteId);
+		if (this.carried?.$id === noteId) this.carried = null;
+	}
+
 	// ---------- you ----------
 
 	/** Signed out: the carried note and your notes go, and so do panels only you could open. */
 	signedOut(): void {
 		this.carried = null;
+		this.deleting = null;
 		this.mine = null;
 		this.#mineNext = null;
 		const keep = this.stack.findIndex(

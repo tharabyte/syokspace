@@ -31,6 +31,7 @@
 		onWrite,
 		onReply,
 		onLink,
+		onNoteMore,
 		onOpenLink,
 		onWatch,
 		onFlyHere
@@ -55,6 +56,8 @@
 		onWrite: () => void;
 		onReply: (id: string) => void;
 		onLink: (id: string) => void;
+		/** More on a note of yours: asks to delete it. */
+		onNoteMore?: (id: string) => void;
 		onOpenLink: (id: string, index: number) => void;
 		/** Watch the place, or stop; left out, there is no bell. */
 		onWatch?: () => void;
@@ -109,6 +112,7 @@
 				{...card}
 				onReply={() => onReply(card.id)}
 				onLink={() => onLink(card.id)}
+				onMore={onNoteMore && card.mine ? () => onNoteMore(card.id) : undefined}
 				onOpenLink={(i: number) => onOpenLink(card.id, i)}
 			/>
 		{/each}

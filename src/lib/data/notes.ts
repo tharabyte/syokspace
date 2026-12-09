@@ -8,18 +8,22 @@ import {
 } from 'appwrite';
 import { LINKS_PER_NOTE } from '../limits.ts';
 import { IDS_PER_QUERY, rowsByIds } from './byIds.ts';
-import { functions, realtime, tablesDB } from './client.ts';
-import { toDataError, type DataError } from './errors.ts';
+import { account, functions, realtime, tablesDB } from './client.ts';
+import { DataError, toDataError } from './errors.ts';
 import { readExecution } from './execution.ts';
 import { DATABASE_ID, FUNCTIONS, TABLES } from './ids.ts';
 import type { LinkRow, NoteRow, ReplyRow } from './types.ts';
+import { isRemoved } from '../note.ts';
+
+export { isRemoved };
 
 // Notes, replies and links are read straight from their tables (read any on
 // each row) and written only by Fn `notes`, which checks the rules, takes the
 // author from the session and sets each row's permissions (docs/data-model.md).
 // Every failure is a DataError: 'invalid' (with `problems`), 'not-signed-in',
-// 'not-allowed', 'not-found', 'linked', 'too-many' (with `nextAt` for notes a
-// day), 'offline' or 'unknown'. `outcomeUnknown` on the error says whether the
+// 'not-allowed', 'not-found', 'linked', 'removed' (a reply or link to a
+// removed note, D-045), 'too-many' (with `nextAt` for notes a day), 'offline'
+// or 'unknown'. `outcomeUnknown` on the error says whether the
 // write may have happened anyway (offline, unknown): a note sent again under
 // the same noteId is then written once, or handed back as it is.
 
@@ -27,6 +31,8 @@ import type { LinkRow, NoteRow, ReplyRow } from './types.ts';
 export const NOTES_PAGE = 20;
 /** Replies in one page of a note, oldest first. */
 export const REPLIES_PAGE = 50;
+/** Your own replies read at once (You > Your notes). */
+export const MY_REPLIES_PAGE = 20;
 /** Links read at once, to or from one thing. More than enough: one note makes at most LINKS_PER_NOTE. */
 const LINKS_READ = 100;
 /** Notes at a place whose incoming links "Linked here" gathers: the newest this many. */
@@ -48,6 +54,9 @@ const LINKS = { databaseId: DATABASE_ID, tableId: TABLES.links };
 /** One page; `next` is the cursor for the page after, null on what looks like the last. */
 export type NotePage = { notes: NoteRow[]; total: number; next: string | null };
 export type ReplyPage = { replies: ReplyRow[]; total: number; next: string | null };
+/** One of your replies with the note it answers: null when that note is no longer there. */
+export type MyReply = { reply: ReplyRow; note: NoteRow | null };
+export type MyReplyPage = { replies: MyReply[]; total: number; next: string | null };
 
 /** Where a link points: another note or a sky place, never both. */
 export type LinkTarget = { toNoteId: string } | { toPlace: string };
@@ -147,6 +156,27 @@ export async function listReplies(
 	queries.push(Query.limit(REPLIES_PAGE));
 	const list = await read(() => tablesDB.listRows<ReplyRow>({ ...REPLIES, queries }));
 	return { replies: list.rows, total: list.total, next: nextCursor(list.rows, REPLIES_PAGE) };
+}
+
+/**
+ * The signed-in person's own replies, newest first, MY_REPLIES_PAGE at a time
+ * (index by_author on replies), each with its note (its place, and whether it
+ * is removed: `isRemoved`). The writer comes from the session, never from the
+ * screen. A guest gets 'not-signed-in'.
+ */
+export async function listMyReplies(options: { cursor?: string } = {}): Promise<MyReplyPage> {
+	const me = await read(() => account.get());
+	const queries = [Query.equal('authorId', me.$id), Query.orderDesc('$createdAt')];
+	if (options.cursor) queries.push(Query.cursorAfter(options.cursor));
+	queries.push(Query.limit(MY_REPLIES_PAGE));
+	const list = await read(() => tablesDB.listRows<ReplyRow>({ ...REPLIES, queries }));
+	const notes = list.rows.length === 0 ? [] : await getNotes(list.rows.map((r) => r.noteId));
+	const byId = new Map(notes.map((n) => [n.$id, n]));
+	return {
+		replies: list.rows.map((reply) => ({ reply, note: byId.get(reply.noteId) ?? null })),
+		total: list.total,
+		next: nextCursor(list.rows, MY_REPLIES_PAGE)
+	};
 }
 
 /** Ids once each, in chunks one query can take. */
@@ -388,6 +418,50 @@ export async function postReply(input: NewReply): Promise<ReplyRow> {
 	return reply;
 }
 
+/** A run whose 404 means it was already done (a retry after a run cut short). */
+async function doneIfGone<T>(run: () => Promise<T>, gone: T): Promise<T> {
+	try {
+		return await run();
+	} catch (e) {
+		if (e instanceof DataError && e.code === 'not-found') return gone;
+		throw e;
+	}
+}
+
+/**
+ * Deletes your note (D-045). Nobody else replied: it goes, with its photo and
+ * every link to and from it (`removed` false). Someone else replied: it stays
+ * as a removed note, its text, photo and writer gone and the replies kept
+ * (`removed` true). A note already gone counts as deleted. Throws
+ * 'not-allowed' for a note that is not yours.
+ */
+export async function deleteNote(noteId: string): Promise<{ removed: boolean }> {
+	return doneIfGone(
+		async () => {
+			const { removed } = (await runNotes({ action: 'delete', noteId })) as { removed: boolean };
+			return { removed: removed === true };
+		},
+		{ removed: false }
+	);
+}
+
+/**
+ * Deletes your reply. `noteGone` is true when it was the last under a removed
+ * note, which went with it (D-045). A reply already gone counts as deleted.
+ * Throws 'not-allowed' for a reply that is not yours.
+ */
+export async function deleteReply(replyId: string): Promise<{ noteGone: boolean }> {
+	return doneIfGone(
+		async () => {
+			const { noteGone } = (await runNotes({ action: 'deleteReply', replyId })) as {
+				noteGone: boolean;
+			};
+			return { noteGone: noteGone === true };
+		},
+		{ noteGone: false }
+	);
+}
+
 /**
  * Links your note to another note or a place. Throws 'linked' when that link
  * (or one back the other way) is there, 'too-many' past LINKS_PER_NOTE,
@@ -400,27 +474,32 @@ export async function linkNotes(input: NewLink): Promise<LinkRow> {
 }
 
 /**
- * Calls `onNote` for each note left at this place from now on, and `onGone`
- * with the id of each note deleted here, until the returned function is
- * called. `onError` hears when the live updates could not start.
+ * Calls `onNote` for each note left at this place from now on, `onGone`
+ * with the id of each note deleted here, and `onRemoved` with each note here
+ * that became a removed note (D-045), until the returned function is called.
+ * `onError` hears when the live updates could not start.
  */
 export function watchNotes(
 	place: string,
 	onNote: (note: NoteRow) => void,
 	onError?: (error: DataError) => void,
-	onGone?: (noteId: string) => void
+	onGone?: (noteId: string) => void,
+	onRemoved?: (note: NoteRow) => void
 ): () => void {
 	let stopped = false;
 	const rows = () => Channel.tablesdb(DATABASE_ID).table(TABLES.notes).row();
 	const is = (event: RealtimeResponseEvent<NoteRow>, what: string) =>
 		event.events.some((name) => name.endsWith(`.${what}`));
+	const channels = [rows().create(), rows().delete()];
+	if (onRemoved) channels.push(rows().update());
 	const subscription = realtime.subscribe(
-		[rows().create(), rows().delete()],
+		channels,
 		(event: RealtimeResponseEvent<NoteRow>) => {
 			if (stopped) return;
 			if (event.payload.place !== place) return;
 			if (is(event, 'create')) onNote(event.payload);
 			else if (is(event, 'delete')) onGone?.(event.payload.$id);
+			else if (is(event, 'update') && isRemoved(event.payload)) onRemoved?.(event.payload);
 		},
 		[Query.equal('place', [place])]
 	);

@@ -78,4 +78,27 @@ describe('Dialog', () => {
 		await userEvent.keyboard('{Escape}');
 		expect(onClose).toHaveBeenCalledOnce();
 	});
+
+	it('scrolls a long middle while its title and actions stay', async () => {
+		const middle = createRawSnippet(() => ({ render: () => `<p>A long list</p>` }));
+		const actions = createRawSnippet(() => ({
+			render: () => `<button type="button">Continue</button>`
+		}));
+		const screen = await render(Dialog, {
+			title: 'Delete your account?',
+			children: inside,
+			body: middle,
+			actions
+		});
+		const dialog = screen.getByRole('dialog', { name: 'Delete your account?' }).element();
+		const scroll = dialog.querySelector(':scope > .sk-dialog__body')!;
+		expect(scroll.textContent).toBe('A long list');
+		const foot = dialog.querySelector(':scope > .sk-dialog__actions')!;
+		expect(foot.textContent).toBe('Continue');
+		// the order: what leads, the scrolling middle, then the actions
+		const kids = [...dialog.children];
+		expect(kids.indexOf(scroll)).toBeLessThan(kids.indexOf(foot));
+		const lead = [...dialog.querySelectorAll('button')].find((b) => b.textContent === 'Inside')!;
+		expect(kids.findIndex((k) => k.contains(lead))).toBeLessThan(kids.indexOf(scroll));
+	});
 });

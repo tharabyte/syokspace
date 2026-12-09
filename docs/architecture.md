@@ -135,6 +135,39 @@ you can no longer reach opens in Letters. Below desktop the autopilot line is
 left out while a panel is open (`state/banner.ts`), so it never covers a
 panel's head or fields. On sign-out a private station's board closes.
 
+Handing a station over (6.5 to 6.9, D-045): its keeper sees Hand over this
+station at the foot of People once another member (not someone invited) is in
+it (`StationView.canHandOver`). `StationView.handing` (`HandOver`) holds the
+member search (`candidates`: members only, never you, by name or @handle, in
+`HandOverPanel`), the one picked (asked first in a `ConfirmDialog`, primary)
+and a refusal (`over-limit`: they keep the most stations already; Pick someone
+else goes back to the picker). Done, the station's people and your stations are
+read again and the toast says who keeps it. `Stations` notices a station you
+were a member of at the last read and keep now (`handedYou`): the page shows the
+station toast with Open, and You's Updates lists it (kind `station`) for this
+visit only; after a reload nobody is left to name as the one who handed it.
+
+Removed notes (3.10 to 3.13, D-045): a note whose writer deleted it after
+others replied reads `removed` (`isRemoved` in `lib/note.ts`). `NotesSession`
+keeps it where it sits (place, thread) as a removed card with its reply count;
+its thread is titled Note on <place> and its foot says Replies are closed
+(`ThreadView.closed`); Link does nothing on it, and a reply or link refused as
+`removed` says so and closes the thread. `watchNotes`' `onRemoved` turns one
+removed live. Updates leave out a removed note in a watched place. Your own
+note has More (the dots), which asks to delete it (`askDelete`): it first reads
+whether anyone else replied (`repliesToMany(ids, you)`), then the dialog says
+it goes for good, or that its words (and photo) go and its replies stay,
+showing how it will read. Deleted, it leaves its place and closes its thread;
+removed, it stays as a removed card; the feed and Your notes follow
+(`deleted`). There is no Report or other entry in More yet, and no way to
+delete a single reply on screen (held for the More menu boards). You's Your
+notes (`state/mine.svelte.ts`, `MyNotes`) lists your notes and your replies
+together, newest first (`listNotesBy` and `listMyReplies`, each paged; nothing
+shows older than what is still unread of either, and More reads on the list
+holding the rest back): Your note on <place>, Your reply to <name> on <place>,
+Your reply to a removed note on <place>. A reply whose note is gone, or under
+a note of your own, is left out; a reply opens its note.
+
 ## Live updates
 Realtime subscriptions on notes, replies and letters for the places and
 stations on screen. A subscription is opened by `data/` and closed when its
@@ -218,8 +251,15 @@ dialogs over it.
   step opens (`listWatchedPlaces`, names from the sky's `describe`), searched
   on the device, each with Stop watching (`unwatch`); a stop also clears the
   place panel's bell (`Watching.forget`).
-- **Delete my account** (`state/deleting.svelte.ts`): what goes, then your
-  handle typed. Your ship leaves the sky first; `Session.deleteAccount` signs
+- **Delete my account** (`state/deleting.svelte.ts`): what goes and what
+  stays, then your handle typed. A station you keep that another member is in
+  is handed over first (D-045): on open the page reads who is in your stations
+  (`Stations.loadFellows`, `Stations.kept`), and step 1 lists those under Hand
+  over first (each row opens that station at People with its hand over) and
+  those only you are in under Closes; Continue waits (`DeleteAccount.blocked`,
+  a `Button` `reason`) until none is left. The server's `hand-over-first`
+  refusal is the backstop: `Session.handOverFirst` keeps its station ids, the
+  list adds them and the flow goes back to step 1. Your ship leaves the sky first; `Session.deleteAccount` signs
   out locally on success. A run cut short says it may have gone and Delete
   tries again; a retry refused as signed out counts as done (`data/account.ts`).
   Before it runs, `Session` marks the delete on the device

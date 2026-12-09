@@ -243,3 +243,119 @@ test('a letter at a station you left opens in Letters', async ({ page }) => {
 	await letter.getByRole('button', { name: 'Open it' }).click();
 	await expect(letter).toContainText('From the roof we used to share.');
 });
+
+/** Night shift beside Vega, kept by you, with Aina and Daniel as members. */
+function nightShift(tables: Record<string, ReturnType<typeof row>[]>) {
+	tables.stations.push(
+		row(
+			{
+				$id: 'night',
+				name: 'Night shift',
+				place: VEGA,
+				model: 'rotor-nexus',
+				hue: 190,
+				visibility: 'private',
+				founderId: 'u1'
+			},
+			600
+		)
+	);
+	for (const [userId, role] of [
+		['u1', 'founder'],
+		['aina', 'member'],
+		['daniel', 'member']
+	])
+		tables.station_members.push(
+			row(
+				{
+					$id: `night-${userId}`,
+					stationId: 'night',
+					userId,
+					role,
+					joinedAt: new Date().toISOString()
+				},
+				300
+			)
+		);
+}
+
+/** Opens a station you are in from You, on its People tab. */
+async function openPeople(page: Page, name: string) {
+	const you = await openStations(page);
+	await you.getByRole('button', { name: new RegExp(name) }).click();
+	const station = page.getByRole('region', { name });
+	await station.getByRole('tab', { name: 'People' }).click();
+	return station.getByRole('tabpanel', { name: 'People' });
+}
+
+test('you hand over your station to a member, and stay in it', async ({ page }) => {
+	const appwrite = await stubAppwrite(page, { signedIn: true });
+	nightShift(appwrite.state.tables);
+	await startFlying(page);
+	const people = await openPeople(page, 'Night shift');
+
+	await people.getByRole('button', { name: /Hand over this station/ }).click();
+	const pick = page.getByRole('region', { name: 'Hand over Night shift' });
+	await pick.getByRole('searchbox', { name: 'Search members' }).fill('ain');
+	await expect(pick.getByRole('group', { name: 'Members' }).getByRole('button')).toHaveCount(1);
+	await pick.getByRole('button', { name: /Aina/ }).click();
+
+	const ask = page.getByRole('dialog', { name: 'Give Night shift to Aina?' });
+	await expect(ask.getByText('Aina will keep this station. You stay a member.')).toBeVisible();
+	await ask.getByRole('button', { name: 'Hand over' }).click();
+	await expect(ask).toBeHidden();
+	await expect(
+		page.getByRole('status').filter({ hasText: 'Aina keeps Night shift now.' })
+	).toBeVisible();
+
+	const station = page.getByRole('region', { name: 'Night shift' });
+	const after = station.getByRole('tabpanel', { name: 'People' });
+	await expect(after.getByRole('button', { name: /Aina/ })).toContainText('Keeps it');
+	await expect(after.getByRole('button', { name: /Hand over this station/ })).toHaveCount(0);
+	expect(appwrite.state.tables.stations.find((s) => s.$id === 'night')?.founderId).toBe('aina');
+});
+
+test('a member who keeps the most stations already cannot take yours: pick someone else', async ({
+	page
+}) => {
+	const appwrite = await stubAppwrite(page, { signedIn: true });
+	const t = appwrite.state.tables;
+	nightShift(t);
+	for (const id of ['a1', 'a2', 'a3'])
+		t.stations.push(
+			row({
+				$id: id,
+				name: `Aina's ${id}`,
+				place: VEGA,
+				model: 'rotor-nexus',
+				hue: 190,
+				visibility: 'private',
+				founderId: 'aina'
+			})
+		);
+	await startFlying(page);
+	const people = await openPeople(page, 'Night shift');
+	await people.getByRole('button', { name: /Hand over this station/ }).click();
+	const pick = page.getByRole('region', { name: 'Hand over Night shift' });
+	await pick.getByRole('button', { name: /Aina/ }).click();
+	await page
+		.getByRole('dialog', { name: 'Give Night shift to Aina?' })
+		.getByRole('button', { name: 'Hand over' })
+		.click();
+
+	const refused = page.getByRole('dialog', { name: "Aina can't take it" });
+	await expect(
+		refused.getByText('Aina already keeps 3 stations, the most anyone can.')
+	).toBeVisible();
+	await refused.getByRole('button', { name: 'Pick someone else' }).click();
+	await expect(refused).toBeHidden();
+	await pick.getByRole('button', { name: /Daniel/ }).click();
+	await page
+		.getByRole('dialog', { name: 'Give Night shift to Daniel?' })
+		.getByRole('button', { name: 'Hand over' })
+		.click();
+	await expect(
+		page.getByRole('status').filter({ hasText: 'Daniel keeps Night shift now.' })
+	).toBeVisible();
+	expect(t.stations.find((s) => s.$id === 'night')?.founderId).toBe('daniel');
+});

@@ -20,13 +20,16 @@ import { ENDPOINT, KEY, PROJECT, RUN, canRead, refused, where, world, type Perso
 
 // Deleting an account (Fn people at /account, D-044, docs/data-model.md
 // "Deleting an account"), checked against Appwrite itself: a throwaway person
-// with a note (and its photo, a reply and a link on it), a reply, a watch, a
+// with a note (and its photo, a reply and links on it), a reply, a watch, a
 // presence, a report, a private station with two other members, a letter sent
-// and not opened, one sent and opened, and one sent to them, deletes their
-// account. Afterwards each of their rows is gone, the station is the earliest
-// member's with reads for those left, the opened letter is its recipient's
-// alone, and the account no longer exists. Needs APPWRITE_API_KEY and Fn
-// people deployed with users.write (see ./m6.ts).
+// and not opened, one sent and opened, and one sent to them. The delete is
+// refused while the station is hers (hand-over-first, D-045); she hands it to
+// Rin, then deletes her account. Afterwards her note others replied to is a
+// removed note with the reply kept, a removed note her reply was the last
+// under is gone, each of her other rows is gone, the station is Rin's with
+// reads for those left, the opened letter is its recipient's alone, and the
+// account no longer exists. Needs APPWRITE_API_KEY and Fn people and Fn notes
+// deployed (see ./m6.ts).
 
 /** How far ahead the letter that gets opened before the deletion opens. */
 const OPENS_IN_MS = 12_000;
@@ -39,12 +42,15 @@ const readsOf = (...ids: string[]) => sorted(ids.map((id) => Permission.read(Rol
 describe.skipIf(!KEY)('deleting an account (needs APPWRITE_API_KEY)', () => {
 	const w = world('ac');
 	let ana: Person; // deletes her account
-	let rin: Person; // joins Ana's station first, so it passes to her
+	let rin: Person; // joins Ana's station first; Ana hands it to her
 	let cai: Person; // joins after Rin
 	let stationId: string;
 	const made = {
 		note: ID.unique(),
 		rinNote: ID.unique(),
+		rinGone: ID.unique(),
+		rinLinkToAna: '',
+		anaLastReply: '',
 		stationNote: ID.unique(),
 		photo: '',
 		letterPhoto: '',
@@ -117,7 +123,7 @@ describe.skipIf(!KEY)('deleting an account (needs APPWRITE_API_KEY)', () => {
 		ok(rinReply);
 		made.rinReply = (rinReply.body.reply as Models.DefaultRow).$id;
 
-		// Rin's note, which Ana replies to; a note of Rin's on Ana's station's board
+		// Rin's note, which Ana replies to, and which links to Ana's note; a note of Rin's on Ana's station's board
 		ok(
 			await w.notes(rin, {
 				action: 'note',
@@ -130,6 +136,28 @@ describe.skipIf(!KEY)('deleting an account (needs APPWRITE_API_KEY)', () => {
 		const reply = await w.notes(ana, { action: 'reply', noteId: made.rinNote, text: 'Hello.' });
 		ok(reply);
 		made.reply = (reply.body.reply as Models.DefaultRow).$id;
+		const toAna = await w.notes(rin, {
+			action: 'link',
+			fromNoteId: made.rinNote,
+			toNoteId: made.note
+		});
+		ok(toAna);
+		made.rinLinkToAna = (toAna.body.link as Models.DefaultRow).$id;
+
+		// a note of Rin's that Ana replies to and Rin then deletes: a removed note, Ana's reply its last
+		ok(
+			await w.notes(rin, {
+				action: 'note',
+				noteId: made.rinGone,
+				place: 'star:91262',
+				placeName: 'Vega',
+				text: `perm ${w.run} soon removed`
+			})
+		);
+		const last = await w.notes(ana, { action: 'reply', noteId: made.rinGone, text: 'Bye.' });
+		ok(last);
+		made.anaLastReply = (last.body.reply as Models.DefaultRow).$id;
+		ok(await w.notes(rin, { action: 'delete', noteId: made.rinGone }));
 		ok(
 			await w.notes(rin, {
 				action: 'note',
@@ -212,6 +240,9 @@ describe.skipIf(!KEY)('deleting an account (needs APPWRITE_API_KEY)', () => {
 	}, SETUP_MS);
 
 	afterAll(async () => {
+		// removed notes name no writer, so cleanUp cannot find them by author
+		for (const rowId of [made.note, made.rinGone])
+			await w.serverTables.deleteRow({ ...where.notes, rowId }).catch(() => undefined);
 		if (made.planted)
 			await w.serverTables
 				.deleteRow({ ...where.watches, rowId: made.planted })
@@ -246,17 +277,44 @@ describe.skipIf(!KEY)('deleting an account (needs APPWRITE_API_KEY)', () => {
 		expect(made.link).not.toBe('');
 	});
 
-	it('Ana deletes her account: 200 deleted', async () => {
+	it('refuses while she built a station others are in (409 hand-over-first), deleting nothing', async () => {
+		expect(await w.account(ana, { action: 'delete' })).toEqual({
+			status: 409,
+			body: { error: 'hand-over-first', stationIds: [stationId] }
+		});
+		expect(await rowOf(where.profiles, ana.id)).not.toBeNull();
+		expect(await rowOf(where.notes, made.note)).toMatchObject({ authorId: ana.id });
+		expect(await rowOf(where.watches, made.watch)).not.toBeNull();
+		expect((await w.users.get({ userId: ana.id })).$id).toBe(ana.id);
+	});
+
+	it('Ana hands her station to Rin, then deletes her account: 200 deleted', async () => {
+		ok(await w.stations(ana, { action: 'handOver', stationId, userId: rin.id }));
 		expect(await w.account(ana, { action: 'delete' })).toEqual({
 			status: 200,
 			body: { deleted: true }
 		});
 	});
 
-	it('her notes, replies, links, report, watch and photo are gone, and the reply on her note', async () => {
-		expect(await rowOf(where.notes, made.note)).toBeNull();
+	it('her note Rin replied to stays as a removed note: no words, no photo, no writer; the reply and Rin’s link stay', async () => {
+		const note = await w.guest.getRow({ ...where.notes, rowId: made.note });
+		expect(note).toMatchObject({
+			text: '',
+			photoId: null,
+			authorId: NO_LONGER_HERE,
+			removed: true
+		});
+		expect(await canRead(w.guest, where.replies, made.rinReply)).toBe(true);
+		expect(await rowOf(where.links, made.rinLinkToAna)).not.toBeNull();
+	});
+
+	it('a removed note her reply was the last under is gone with it', async () => {
+		expect(await rowOf(where.replies, made.anaLastReply)).toBeNull();
+		expect(await rowOf(where.notes, made.rinGone)).toBeNull();
+	});
+
+	it('her replies, links, report, watch, records and photo are gone', async () => {
 		expect(await rowOf(where.replies, made.reply)).toBeNull();
-		expect(await rowOf(where.replies, made.rinReply)).toBeNull();
 		expect(await rowOf(where.links, made.link)).toBeNull();
 		expect(await rowOf(where.reports, made.report)).toBeNull();
 		expect(await rowOf(where.watches, made.watch)).toBeNull();
@@ -265,6 +323,12 @@ describe.skipIf(!KEY)('deleting an account (needs APPWRITE_API_KEY)', () => {
 			queries: [Query.equal('authorId', ana.id)]
 		});
 		expect(notes.rows).toEqual([]);
+		// her records of notes and letters posted (D-046): she posted both
+		const posts = await w.serverTables.listRows({
+			...where.posts,
+			queries: [Query.equal('writerId', ana.id)]
+		});
+		expect(posts.rows).toEqual([]);
 		const e = await refused(w.serverStorage.getFile({ ...where.photos, fileId: made.photo }));
 		expect(e.code).toBe(404);
 		// Rin's own note stays
@@ -303,7 +367,7 @@ describe.skipIf(!KEY)('deleting an account (needs APPWRITE_API_KEY)', () => {
 		expect(await canRead(cai, where.bodies, made.opened)).toBe(false);
 	});
 
-	it('her station passes to Rin, who joined first, with reads for Rin and Cai only', async () => {
+	it('the station she handed to Rin stays Rin’s, with reads for Rin and Cai only', async () => {
 		const station = await rowOf(where.stations, stationId);
 		expect(station?.founderId).toBe(rin.id);
 		expect(sorted(station!.$permissions)).toEqual(readsOf(rin.id, cai.id));

@@ -10,7 +10,7 @@ import {
 	PLACE_NAME_MAX_CHARS,
 	STATION_NAME_MAX_CHARS
 } from '../limits.ts';
-import { BUCKETS, DATABASE_ID, FUNCTIONS, TABLES } from './ids.ts';
+import { BUCKETS, DATABASE_ID, FUNCTIONS, NO_LONGER_HERE, TABLES } from './ids.ts';
 import { PLACE_KEY_MAX } from './places.ts';
 
 // appwrite/appwrite.config.json is what `appwrite push` sends. This test holds it
@@ -262,6 +262,27 @@ describe('appwrite.config.json against src/lib/limits.ts', () => {
 		expect(column(TABLES.stations, 'name').size).toBe(STATION_NAME_MAX_CHARS);
 	});
 
+	// D-045: a removed note keeps its row, so a removed flag every old note reads as false,
+	// and a writer column wide enough for NO_LONGER_HERE.
+	it('a note carries removed, a boolean false unless set, and a writer that can be NO_LONGER_HERE', () => {
+		expect(column(TABLES.notes, 'removed')).toMatchObject({
+			type: 'boolean',
+			required: false,
+			default: false
+		});
+		expect(column(TABLES.notes, 'authorId').size).toBeGreaterThanOrEqual(NO_LONGER_HERE.length);
+		expect(column(TABLES.notes, 'photoId').required).toBe(false);
+	});
+
+	// D-046: notes and letters a day count records a delete cannot take back.
+	it('posts are read and written by no client, a writer and a kind per note or letter', () => {
+		const posts = table(TABLES.posts);
+		expect(posts.$permissions).toEqual([]);
+		expect(posts.rowSecurity).toBe(true);
+		expect(column(TABLES.posts, 'kind').elements).toEqual(['note', 'letter']);
+		expect(posts.columns.map((c) => c.key).sort()).toEqual(['kind', 'writerId']);
+	});
+
 	it('replies carry no photo', () => {
 		expect(table(TABLES.replies).columns.filter((c) => /photo/i.test(c.key))).toEqual([]);
 	});
@@ -283,6 +304,7 @@ describe('indexes', () => {
 	it.each([
 		[TABLES.notes, 'place'],
 		[TABLES.notes, 'authorId'],
+		[TABLES.posts, 'writerId'],
 		[TABLES.replies, 'noteId'],
 		[TABLES.links, 'fromNoteId'],
 		[TABLES.stations, 'place'],

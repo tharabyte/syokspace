@@ -46,6 +46,9 @@ function deps(over: Partial<StationViewDeps> = {}): StationViewDeps {
 		inviteToStation: vi.fn(({ userId }: { userId: string }) =>
 			Promise.resolve(member(userId, 'invited', 0))
 		),
+		handOver: vi.fn((_id: string, userId: string) =>
+			Promise.resolve({ ...roof, founderId: userId })
+		),
 		...over
 	};
 }
@@ -53,14 +56,16 @@ function deps(over: Partial<StationViewDeps> = {}): StationViewDeps {
 function setup(over: Partial<StationViewDeps> = {}, me = 'rin') {
 	const d = deps(over);
 	const say = vi.fn();
+	const changed = vi.fn();
 	const view = new StationView('roof', {
 		deps: d,
 		me: () => me,
 		station: () => roof,
 		roleAt: () => null,
-		say
+		say,
+		changed
 	});
-	return { view, d, say };
+	return { view, d, say, changed };
 }
 
 describe('StationView', () => {
@@ -140,5 +145,93 @@ describe('StationView', () => {
 		const { view } = setup({ listMembers: vi.fn(() => Promise.reject(new DataError('offline'))) });
 		await view.load();
 		expect(view.error).toBe('You are offline. Check your connection and try again.');
+	});
+});
+
+describe('handing a station over (6.5 to 6.8)', () => {
+	const members = () =>
+		Promise.resolve([
+			member('rin', 'founder', 600),
+			member('siti', 'member', 300),
+			member('mei', 'member', 200),
+			member('kairi', 'invited', 10)
+		]);
+
+	it('is for its keeper, only once another member is in it', async () => {
+		const alone = setup({
+			listMembers: vi.fn(() =>
+				Promise.resolve([member('rin', 'founder', 600), member('kairi', 'invited', 10)])
+			)
+		});
+		await alone.view.load();
+		expect(alone.view.canHandOver).toBe(false);
+		const { view } = setup({ listMembers: vi.fn(members) });
+		await view.load();
+		expect(view.canHandOver).toBe(true);
+		const member_ = setup({ listMembers: vi.fn(members) }, 'siti');
+		await member_.view.load();
+		expect(member_.view.canHandOver).toBe(false);
+	});
+
+	it('picks among members only, never you or someone invited, searched by name or handle', async () => {
+		const { view } = setup({ listMembers: vi.fn(members) });
+		await view.load();
+		view.startHandOver();
+		const handing = view.handing!;
+		expect(view.candidates.map((p) => p.name)).toEqual(['Siti', 'Mei']);
+		handing.query = '@me';
+		expect(view.candidates.map((p) => p.name)).toEqual(['Mei']);
+		handing.query = 'kai';
+		expect(view.candidates).toEqual([]);
+		view.stopHandOver();
+		expect(view.handing).toBeNull();
+	});
+
+	it('asks first, then hands it over: you stay a member and it says who keeps it now', async () => {
+		const { view, d, say, changed } = setup({ listMembers: vi.fn(members) });
+		await view.load();
+		view.startHandOver();
+		const siti = view.candidates[0];
+		view.pick(siti);
+		expect(view.handing?.picked?.name).toBe('Siti');
+		await view.confirmHandOver();
+		expect(d.handOver).toHaveBeenCalledWith('roof', 'siti');
+		expect(view.handing).toBeNull();
+		expect(say).toHaveBeenCalledWith('Siti keeps Rooftop watchers now.');
+		expect(changed).toHaveBeenCalledOnce();
+		expect(d.listMembers).toHaveBeenCalledTimes(2);
+	});
+
+	it('is refused for someone who keeps the most stations already, and picks again', async () => {
+		const { view, changed } = setup({
+			listMembers: vi.fn(members),
+			handOver: vi.fn(() => Promise.reject(new DataError('over-limit')))
+		});
+		await view.load();
+		view.startHandOver();
+		view.pick(view.candidates[1]);
+		await view.confirmHandOver();
+		expect(view.handing?.picked).toBeNull();
+		expect(view.handing?.refused?.name).toBe('Mei');
+		expect(changed).not.toHaveBeenCalled();
+		view.pickAgain();
+		expect(view.handing?.refused).toBeNull();
+		expect(view.handing).not.toBeNull();
+	});
+
+	it('says why in the asking when it was refused otherwise', async () => {
+		const { view } = setup({
+			listMembers: vi.fn(members),
+			handOver: vi.fn(() =>
+				Promise.reject(new DataError('invalid', { problems: { userId: 'not-member' } }))
+			)
+		});
+		await view.load();
+		view.startHandOver();
+		view.pick(view.candidates[0]);
+		await view.confirmHandOver();
+		expect(view.handing?.picked?.name).toBe('Siti');
+		expect(view.handing?.error).toBe('That person is not a member any more. Pick someone else.');
+		expect(view.handing?.busy).toBe(false);
 	});
 });

@@ -17,6 +17,8 @@
 	import SettingsPanel from '#lib/screens/SettingsPanel.svelte';
 	import WatchedPanel from '#lib/screens/WatchedPanel.svelte';
 	import FoundStation from '#lib/screens/FoundStation.svelte';
+	import HandOverPanel from '#lib/screens/HandOverPanel.svelte';
+	import NoteCard from '#lib/components/NoteCard.svelte';
 	import LettersPanel from '#lib/screens/LettersPanel.svelte';
 	import SentLetter from '#lib/screens/SentLetter.svelte';
 	import StationPanel from '#lib/screens/StationPanel.svelte';
@@ -35,7 +37,7 @@
 	import type { YouTab } from '#lib/screens/types.ts';
 	import { FeedView, NEAR_YOU_LY, SomewherePlaces, type FeedTab } from '#lib/state/feed.svelte.ts';
 	import { SearchSession, type Found } from '#lib/state/find.svelte.ts';
-	import { NotesSession, type PlaceView } from '#lib/state/notes.svelte.ts';
+	import { NotesSession, TOAST_MS, type PlaceView } from '#lib/state/notes.svelte.ts';
 	import { banner } from '#lib/state/banner.ts';
 	import { Letters, type LetterDraft } from '#lib/state/letters.svelte.ts';
 	import { placeEyebrow } from '#lib/state/noteWords.ts';
@@ -45,6 +47,7 @@
 	import { Session } from '#lib/state/session.svelte.ts';
 	import { SkySession } from '#lib/state/sky.svelte.ts';
 	import { TravellerView } from '#lib/state/traveller.svelte.ts';
+	import { MyNotes } from '#lib/state/mine.svelte.ts';
 	import { Travellers } from '#lib/state/travellers.svelte.ts';
 	import { DeleteAccount } from '#lib/state/deleting.svelte.ts';
 	import { Music, Mute } from '#lib/state/music.svelte.ts';
@@ -76,7 +79,8 @@
 					}
 				: null,
 		askSignIn: () => openSignIn(),
-		posted: () => sound.posted()
+		posted: () => sound.posted(),
+		deleted: (id, removed) => followDeleted(id, removed)
 	});
 	/** Your user id once you are signed in and named, else null. */
 	const myId = () => (session.status === 'ready' && session.me ? session.me.id : null);
@@ -89,7 +93,8 @@
 		me: myId,
 		sky: () => sky,
 		say: (text) => notes.say(text),
-		askSignIn: () => openSignIn()
+		askSignIn: () => openSignIn(),
+		handedYou: (row, from) => showHanded(row, from)
 	});
 	const letters = new Letters({
 		me: myId,
@@ -115,7 +120,7 @@
 	});
 	/** You: which list shows, and your notes once the panel has opened. */
 	let youTab = $state<YouTab>('updates');
-	let mine = $state<TravellerView | null>(null);
+	let mine = $state<MyNotes | null>(null);
 	const search = new SearchSession({ sky: () => sky });
 	const panels = new Panels({ notes: () => notes, search: () => search });
 	const somewherePlaces = new SomewherePlaces();
@@ -141,6 +146,13 @@
 	let editing = $state<{ saving: boolean; taken?: string; error?: string } | null>(null);
 	/** Delete my account (9.5), while its dialog is open. */
 	let deleting = $state<DeleteAccount | null>(null);
+	/** Who is in your stations has been read since Delete my account opened. */
+	let keptRead = $state(false);
+	/** A station whose hand over opens once its panel has read its people (from 9.5). */
+	let pendingHandOver = $state<string | null>(null);
+	/** A station handed to you while you are here (6.9): the toast, with Open. */
+	let handed = $state<{ row: StationRow; from: string } | null>(null);
+	let handedTimer: ReturnType<typeof setTimeout> | undefined;
 	/** Which Controls tab opens: the input used last (a pointer's type, or 'key'). */
 	let lastInput: string | null = null;
 	/** A coarse pointer (a phone, a tablet), for Controls before any input. */
@@ -263,7 +275,10 @@
 		untrack(() => {
 			void updates.load();
 			if (!mine && session.profile) {
-				mine = new TravellerView(session.profile);
+				mine = new MyNotes({
+					me: session.profile.$id,
+					prepare: (list) => notes.prepare(list)
+				});
 				void mine.load();
 			}
 		});
@@ -287,7 +302,9 @@
 					me: myId,
 					station: () => stations.station(id),
 					roleAt: () => stations.roleAt(id),
-					say: (text) => notes.say(text)
+					say: (text) => notes.say(text),
+					// handed over: who keeps it, and your stations, are read again
+					changed: () => void stations.load()
 				})
 		);
 		station = view;
@@ -297,6 +314,18 @@
 				if (profile && !notes.profiles.get(id)) notes.profiles.set(id, profile);
 		});
 		return () => view.dispose();
+	});
+
+	// a station opened from Delete my account: its hand over opens once its people are read
+	$effect(() => {
+		const id = pendingHandOver;
+		const view = station;
+		if (!id || !view || view.id !== id || view.loading) return;
+		untrack(() => {
+			pendingHandOver = null;
+			view.tab = 'people';
+			view.startHandOver();
+		});
 	});
 
 	/** Founding a station (6.2), while its dialog is open. */
@@ -336,6 +365,19 @@
 	 * Stop, else the link you carry (not while writing).
 	 */
 	const toast = $derived.by(() => {
+		if (handed) {
+			const { row } = handed;
+			const [before, after] = messages.handedYou(handed.from, '\u0000').split('\u0000');
+			return {
+				text: { before, strong: row.name, after },
+				action: messages.open,
+				variant: 'station' as const,
+				run: () => {
+					handed = null;
+					openStation(row);
+				}
+			};
+		}
 		const line = banner({
 			toast: notes.toast,
 			skyToast: sky?.toast?.text ?? null,
@@ -639,16 +681,70 @@
 		else editing = { saving: false, error: dataErrorWords(code, messages.profileNotSaved) };
 	}
 
+	/**
+	 * The stations you keep, for Delete my account: those others are in (to
+	 * hand over first) and those only you are in (they close). A station the
+	 * server named when it refused is handed over first too, while you keep it.
+	 */
+	const kept = $derived.by(() => {
+		const read = stations.kept;
+		const named = session.handOverFirst
+			.filter((id) => stations.roleAt(id) === 'founder')
+			.flatMap((id) => {
+				const row = stations.station(id);
+				return row && !read?.handOver.some((s) => s.$id === id) ? [row] : [];
+			});
+		const handOver = [...(read?.handOver ?? []), ...named];
+		return {
+			handOver,
+			closes: (read?.closes ?? []).filter((s) => !handOver.includes(s))
+		};
+	});
+
 	function askDelete() {
 		const profile = session.profile;
 		if (!profile) return;
-		deleting = new DeleteAccount(profile.handle, async () => {
-			// your ship leaves the sky while the session can still say so
-			await travellers.stop();
-			const code = await session.deleteAccount();
-			if (code && sky?.phase === 'flying') travellers.start();
-			return code;
-		});
+		keptRead = false;
+		// who is in your stations, read fresh: a station others are in is handed over first
+		void stations.loadFellows().finally(() => (keptRead = true));
+		deleting = new DeleteAccount(
+			profile.handle,
+			async () => {
+				// your ship leaves the sky while the session can still say so
+				await travellers.stop();
+				const code = await session.deleteAccount();
+				if (code && sky?.phase === 'flying') travellers.start();
+				return code;
+			},
+			{ blocked: () => (keptRead ? kept.handOver.map((s) => s.$id) : null) }
+		);
+	}
+
+	/** From Delete my account: that station's board opens, at People, with its hand over. */
+	function handOverFromDelete(id: string) {
+		const row = stations.station(id);
+		if (!row) return;
+		deleting = null;
+		panels.closeSide();
+		if (openStation(row)) pendingHandOver = id;
+	}
+
+	/** A station handed to you while you are here: said once, with Open. */
+	function showHanded(row: StationRow, from: string) {
+		handed = { row, from };
+		clearTimeout(handedTimer);
+		handedTimer = setTimeout(() => (handed = null), TOAST_MS);
+	}
+
+	/** A note of yours deleted, or now a removed note: the feed and Your notes follow. */
+	function followDeleted(id: string, removed: NoteRow | null) {
+		const follow = (list: NoteRow[]) =>
+			removed ? list.map((n) => (n.$id === id ? removed : n)) : list.filter((n) => n.$id !== id);
+		mine?.forget(id, removed);
+		const open = panels.side;
+		if (open?.kind === 'feed')
+			for (const list of [open.feed.recent, open.feed.near, open.feed.yours])
+				list.notes = follow(list.notes);
 	}
 
 	/** A delete cut short after your profile went: finished in one step, in place of naming. */
@@ -722,12 +818,18 @@
 		}
 	}
 
-	/** An update opens the note it is about, at its place; an invitation Stations; a letter Letters. */
+	/**
+	 * An update opens the note it is about, at its place; an invitation
+	 * Stations; a letter Letters; a station handed to you that station.
+	 */
 	function openUpdate(id: string) {
 		const item = updates.all.find((i) => i.id === id);
 		if (item?.kind === 'invite') youTab = 'stations';
 		else if (item?.kind === 'letter') openLetters();
-		else openNote(item?.note);
+		else if (item?.kind === 'station') {
+			const row = stations.station(id.slice('station:'.length));
+			if (row) openStation(row);
+		} else openNote(item?.note);
 	}
 </script>
 
@@ -759,77 +861,96 @@
 		{@const row = view.station}
 		{@const role = view.role}
 		{@const byId = (id: string) => place.notes.find((n) => n.$id === id) ?? notes.known.get(id)}
-		<StationPanel
-			name={row?.name ?? place.name}
-			eyebrow={placeEyebrow(
-				{ kind: 'station', constellation: null },
-				row ? placeName(row.place) : null
-			)}
-			faces={view.faces}
-			youKeepIt={role === 'founder'}
-			tab={view.tab}
-			letters={letters.atStation(view.id).map((l) => ({
-				...letterModel(l, 'station'),
-				ready: letters.state(l) !== 'sealed',
-				// it opens only beside its station
-				here: sky?.nearKey === place.key
-			}))}
-			board={{
-				loading: place.loading,
-				error: place.error,
-				cards: place.notes.map((n) => notes.card(n, { place }))
-			}}
-			more={!!place.next}
-			loadingMore={place.loadingMore}
-			people={{ loading: view.loading, error: view.error, rows: view.people }}
-			invite={role === 'founder'
-				? {
-						options: view.found.map((p) => ({
-							id: p.$id,
-							title: p.name,
-							sub: messages.handleOf(p.handle),
-							person: { name: p.name, hue: p.hue }
-						})),
-						error: view.inviteError,
-						busy: view.inviting
-					}
-				: null}
-			canWrite={canWriteAt(role)}
-			canLeave={role === 'member'}
-			onTab={(tab: 'notes' | 'people') => (view.tab = tab)}
-			onInviteQuery={(query: string) => (view.query = query)}
-			onInvitePick={(id: string) => {
-				const person = view.found.find((p) => p.$id === id);
-				if (person) void view.invite(person);
-			}}
-			onOpenLetter={(id: string) => void letters.open(id)}
-			onWriteBack={(id: string) => {
-				const l = letters.received.find((r) => r.$id === id);
-				if (l) writeLetter({ to: l.fromId, at: l.stationId });
-			}}
-			onMore={() => notes.moreNotes()}
-			onRetry={() => (view.tab === 'notes' ? notes.retry() : view.load())}
-			onClose={() => notes.close()}
-			onWrite={() => notes.write({ key: place.key, name: row?.name ?? place.name })}
-			onReply={(id: string) => {
-				const note = byId(id);
-				if (note) notes.reply(note);
-			}}
-			onLink={(id: string) => {
-				const note = notes.known.get(id);
-				if (note) notes.link(note);
-			}}
-			onOpenLink={(id: string, i: number) => {
-				const note = notes.known.get(id);
-				if (note) notes.openLink(note, i);
-			}}
-			onOpenPerson={(id: string) => {
-				const profile = view.profiles.get(id);
-				if (profile) openTraveller(profile);
-			}}
-			onLeave={() => (view.askingLeave = true)}
-			onFlyHere={sky?.nearKey !== place.key ? () => go(place.key) : undefined}
-		/>
+		{@const handing = view.handing}
+		{#if handing && !handing.picked && !handing.refused}
+			<HandOverPanel
+				station={row?.name ?? place.name}
+				members={view.candidates}
+				bind:query={handing.query}
+				onBack={() => view.stopHandOver()}
+				onPick={(id: string) => {
+					const person = view.candidates.find((p) => p.id === id);
+					if (person) view.pick(person);
+				}}
+			/>
+		{:else}
+			<StationPanel
+				name={row?.name ?? place.name}
+				eyebrow={placeEyebrow(
+					{ kind: 'station', constellation: null },
+					row ? placeName(row.place) : null
+				)}
+				faces={view.faces}
+				youKeepIt={role === 'founder'}
+				tab={view.tab}
+				letters={letters.atStation(view.id).map((l) => ({
+					...letterModel(l, 'station'),
+					ready: letters.state(l) !== 'sealed',
+					// it opens only beside its station
+					here: sky?.nearKey === place.key
+				}))}
+				board={{
+					loading: place.loading,
+					error: place.error,
+					cards: place.notes.map((n) => notes.card(n, { place }))
+				}}
+				more={!!place.next}
+				loadingMore={place.loadingMore}
+				people={{ loading: view.loading, error: view.error, rows: view.people }}
+				invite={role === 'founder'
+					? {
+							options: view.found.map((p) => ({
+								id: p.$id,
+								title: p.name,
+								sub: messages.handleOf(p.handle),
+								person: { name: p.name, hue: p.hue }
+							})),
+							error: view.inviteError,
+							busy: view.inviting
+						}
+					: null}
+				canWrite={canWriteAt(role)}
+				canLeave={role === 'member'}
+				onTab={(tab: 'notes' | 'people') => (view.tab = tab)}
+				onInviteQuery={(query: string) => (view.query = query)}
+				onInvitePick={(id: string) => {
+					const person = view.found.find((p) => p.$id === id);
+					if (person) void view.invite(person);
+				}}
+				onOpenLetter={(id: string) => void letters.open(id)}
+				onWriteBack={(id: string) => {
+					const l = letters.received.find((r) => r.$id === id);
+					if (l) writeLetter({ to: l.fromId, at: l.stationId });
+				}}
+				onMore={() => notes.moreNotes()}
+				onRetry={() => (view.tab === 'notes' ? notes.retry() : view.load())}
+				onClose={() => notes.close()}
+				onWrite={() => notes.write({ key: place.key, name: row?.name ?? place.name })}
+				onReply={(id: string) => {
+					const note = byId(id);
+					if (note) notes.reply(note);
+				}}
+				onLink={(id: string) => {
+					const note = notes.known.get(id);
+					if (note) notes.link(note);
+				}}
+				onOpenLink={(id: string, i: number) => {
+					const note = notes.known.get(id);
+					if (note) notes.openLink(note, i);
+				}}
+				onOpenPerson={(id: string) => {
+					const profile = view.profiles.get(id);
+					if (profile) openTraveller(profile);
+				}}
+				onNoteMore={(id: string) => {
+					const note = byId(id);
+					if (note) void notes.askDelete(note);
+				}}
+				onLeave={() => (view.askingLeave = true)}
+				onHandOver={view.canHandOver ? () => view.startHandOver() : undefined}
+				onFlyHere={sky?.nearKey !== place.key ? () => go(place.key) : undefined}
+			/>
+		{/if}
 	{/if}
 {/snippet}
 
@@ -953,9 +1074,9 @@
 			notes={{
 				loading: mine?.loading ?? true,
 				error: mine?.error ?? null,
-				rows: (mine?.notes ?? []).map((n) => mine!.row(n, notes.now))
+				rows: (mine?.items ?? []).map((i) => mine!.row(i, notes.now, (id) => notes.nameOf(id)))
 			}}
-			moreNotes={!!mine?.next}
+			moreNotes={!!mine?.more}
 			loadingMore={mine?.loadingMore ?? false}
 			stations={{
 				loading: stations.loading,
@@ -987,8 +1108,8 @@
 			onFound={foundStation}
 			onTab={(tab: YouTab) => (youTab = tab)}
 			onOpenUpdate={openUpdate}
-			onOpenNote={(id: string) => openNote(mine?.notes.find((n) => n.$id === id))}
-			onMoreNotes={() => mine?.more()}
+			onOpenNote={(id: string) => openNote(mine?.noteOf(id) ?? undefined)}
+			onMoreNotes={() => mine?.readMore()}
 			onRetry={() =>
 				youTab === 'updates'
 					? updates.load()
@@ -1115,6 +1236,10 @@
 			onOpenLink={(id: string, i: number) => {
 				const note = byId(id);
 				if (note) notes.openLink(note, i);
+			}}
+			onNoteMore={(id: string) => {
+				const note = byId(id);
+				if (note) void notes.askDelete(note);
 			}}
 			onSomewhere={() => {
 				const recent = feed.recent.read ? feed.recent.notes : undefined;
@@ -1289,6 +1414,18 @@
 					matches={flow.matches}
 					busy={flow.busy}
 					error={flow.error}
+					checking={!keptRead}
+					handOver={kept.handOver.map((row) => ({
+						id: row.$id,
+						name: row.name,
+						sub: besideLine(row)
+					}))}
+					closes={kept.closes.map((row) => ({
+						id: row.$id,
+						name: row.name,
+						sub: messages.facts([besideLine(row), messages.onlyYouAreIn])
+					}))}
+					onHandOver={handOverFromDelete}
 					onContinue={() => flow.next()}
 					onConfirm={() => void confirmDelete(flow)}
 					onCancel={() => (deleting = null)}
@@ -1324,6 +1461,63 @@
 					onConfirm={() => void leaveStation(view)}
 					onCancel={() => (view.askingLeave = false)}
 				/>
+			</div>
+		{:else if skyUp && station?.handing?.picked}
+			{@const view = station}
+			{@const handing = station.handing}
+			{@const person = station.handing.picked}
+			<div class="cover over">
+				<ConfirmDialog
+					eyebrow={messages.handOver}
+					title={messages.handOverTitle(view.station?.name ?? messages.station, person.name)}
+					body={messages.handOverBody(person.name)}
+					confirm={messages.handOver}
+					cancel={messages.cancel}
+					variant="primary"
+					closeMark={false}
+					busy={handing.busy}
+					error={handing.error}
+					onConfirm={() => void view.confirmHandOver()}
+					onCancel={() => view.unpick()}
+				/>
+			</div>
+		{:else if skyUp && station?.handing?.refused}
+			{@const view = station}
+			{@const person = station.handing.refused}
+			<div class="cover over">
+				<ConfirmDialog
+					eyebrow={messages.handOver}
+					title={messages.cantTakeIt(person.name)}
+					body={messages.keepsTheMost(person.name)}
+					confirm={messages.pickSomeoneElse}
+					cancel={messages.cancel}
+					variant="primary"
+					closeMark={false}
+					onConfirm={() => view.pickAgain()}
+					onCancel={() => view.stopHandOver()}
+				/>
+			</div>
+		{:else if skyUp && notes.deleting && notes.deleting.answered !== null}
+			{@const asking = notes.deleting}
+			<div class="cover over">
+				<ConfirmDialog
+					eyebrow={messages.yourNoteOn(asking.note.placeName)}
+					title={messages.deleteNoteTitle}
+					body={asking.answered
+						? messages.deleteNoteKept(!!asking.note.photoId)
+						: messages.deleteNoteBody}
+					confirm={messages.deleteNote}
+					cancel={messages.keepIt}
+					closeMark={false}
+					busy={asking.busy}
+					error={asking.error}
+					onConfirm={() => void notes.confirmDelete()}
+					onCancel={() => notes.cancelDelete()}
+				>
+					{#if asking.answered}
+						<NoteCard removed label={messages.howItWillShow} />
+					{/if}
+				</ConfirmDialog>
 			</div>
 		{:else if skyUp && side?.kind === 'letter' && side.view.askingTakeBack}
 			{@const view = side.view}

@@ -37,6 +37,8 @@ function fakeStore(
 		letters?: StoredRow[];
 		bodies?: StoredRow[];
 		photos?: StoredFile[];
+		/** Records of letters sent (D-046), by letter id. */
+		posts?: StoredRow[];
 		failOn?: string;
 		race?: { on: 'createLetter' | 'createBody'; run: () => void };
 	} = {}
@@ -47,6 +49,11 @@ function fakeStore(
 	const bodies = byId(seed.bodies);
 	const photos = byId(seed.photos);
 	const writes: Write[] = [];
+	const posts = byId(seed.posts);
+	/** Writes to posts, kept apart so `writes` stays about letters, bodies and photos. */
+	const postWrites: Write[] = [];
+	/** Every write of either kind, in order. */
+	const log: string[] = [];
 	const fail = (op: string) => {
 		if (seed.failOn === op) throw new Error(`${op} broke: database on fire`);
 	};
@@ -68,8 +75,40 @@ function fakeStore(
 					.sort((a, b) => b.$createdAt.localeCompare(a.$createdAt))
 					.slice(0, limit)
 			),
+		recentPostsBy: (writerId, since, limit) =>
+			Promise.resolve(
+				[...posts.values()]
+					.filter((r) => r.writerId === writerId && r.$createdAt > since)
+					.sort((a, b) => b.$createdAt.localeCompare(a.$createdAt))
+					.slice(0, limit)
+					.map((r) => ({ ...r }))
+			),
+		getPost: (id) => copy(posts.get(id)),
+		createPost: (id, data) => {
+			postWrites.push({ op: 'create', table: 'posts', id, data });
+			log.push(`create posts ${id}`);
+			if (posts.has(id)) return Promise.resolve(null);
+			posts.set(id, { $id: id, $createdAt: NOW.toISOString(), ...data });
+			return copy(posts.get(id));
+		},
+		deletePost: (id) => {
+			postWrites.push({ op: 'delete', table: 'posts', id });
+			log.push(`delete posts ${id}`);
+			posts.delete(id);
+			return Promise.resolve();
+		},
+		prunePosts: (writerId, before) => {
+			fail('prunePosts');
+			for (const r of [...posts.values()])
+				if (r.writerId === writerId && r.$createdAt <= before) {
+					postWrites.push({ op: 'delete', table: 'posts', id: r.$id });
+					posts.delete(r.$id);
+				}
+			return Promise.resolve();
+		},
 		getLetter: (id) => copy(letters.get(id)),
 		createLetter: (id, data, permissions) => {
+			log.push(`create letters ${id}`);
 			writes.push({ op: 'create', table: 'letters', id, data, permissions });
 			fail('createLetter');
 			if (seed.race?.on === 'createLetter') seed.race.run();
@@ -90,6 +129,7 @@ function fakeStore(
 		},
 		getBody: (id) => copy(bodies.get(id)),
 		createBody: (id, data, permissions) => {
+			log.push(`create letter_bodies ${id}`);
 			writes.push({ op: 'create', table: 'letter_bodies', id, data, permissions });
 			if (seed.race?.on === 'createBody') seed.race.run();
 			if (bodies.has(id)) return Promise.resolve(null);
@@ -120,7 +160,7 @@ function fakeStore(
 			return Promise.resolve();
 		}
 	};
-	return { store, letters, bodies, photos, writes };
+	return { store, letters, bodies, photos, writes, posts, postWrites, log };
 }
 
 function call(
@@ -533,5 +573,78 @@ describe('Fn people /letters: open', () => {
 			status: 404,
 			body: { error: 'not-found' }
 		});
+	});
+});
+
+// D-046: a letter counts toward letters a day for the day it was sent, even
+// once taken back: each letter leaves a record a take back does not touch.
+describe('Fn people /letters: letters a day survive a take back', () => {
+	const post = (id: string, hoursAgo: number, writerId = RIN): StoredRow => ({
+		$id: id,
+		$createdAt: at(-hoursAgo),
+		writerId,
+		kind: 'letter'
+	});
+
+	it('writes a record under the letter’s id before the body and the envelope', async () => {
+		const { store, log, posts } = fakeStore();
+		expect((await call(send, store)).status).toBe(200);
+		expect(log).toEqual([
+			'create posts draft-l',
+			'create letter_bodies draft-l',
+			'create letters draft-l'
+		]);
+		expect(posts.get('draft-l')).toMatchObject({ writerId: RIN, kind: 'letter' });
+	});
+
+	it('a letter taken back still counts: five sent, one taken back, the next is refused', async () => {
+		const fake = fakeStore();
+		for (let i = 0; i < LETTERS_PER_DAY; i++)
+			expect((await call({ ...send, letterId: `l-${i}` }, fake.store)).status).toBe(200);
+		expect((await call({ action: 'takeBack', letterId: 'l-0' }, fake.store)).status).toBe(200);
+		expect(fake.letters.has('l-0')).toBe(false);
+		expect(await call({ ...send, letterId: 'one-more' }, fake.store)).toEqual({
+			status: 429,
+			body: { error: 'too-many', nextAt: at(24) }
+		});
+	});
+
+	it('a draft sent again after a run cut short reuses its own record: it never counts twice', async () => {
+		const others = Array.from({ length: LETTERS_PER_DAY - 1 }, (_, i) => post(`l-${i}`, 2));
+		const { store, letters, postWrites } = fakeStore({ posts: [...others, post('draft-l', 0.1)] });
+		expect((await call(send, store)).status).toBe(200);
+		expect(letters.has('draft-l')).toBe(true);
+		expect(postWrites.filter((w) => w.op === 'delete' && w.id === 'draft-l')).toEqual([]);
+	});
+
+	it('refuses a letter id whose record someone else wrote (403), writing nothing', async () => {
+		const { store, writes } = fakeStore({ posts: [post('draft-l', 0.1, ANA)] });
+		expect(await call(send, store)).toEqual({ status: 403, body: { error: 'not-allowed' } });
+		expect(writes).toEqual([]);
+	});
+
+	it('takes the record back when the envelope cannot be written', async () => {
+		const { store, posts } = fakeStore({ failOn: 'createLetter' });
+		expect((await call(send, store)).status).toBe(500);
+		expect(posts.has('draft-l')).toBe(false);
+	});
+
+	it('deletes the record with a letter parallel runs took past the limit', async () => {
+		const others = Array.from({ length: LETTERS_PER_DAY - 1 }, (_, i) => post(`l-${i}`, 2));
+		const fake = fakeStore({
+			posts: others,
+			race: { on: 'createLetter', run: () => void fake.posts.set('l-par', post('l-par', 1)) }
+		});
+		expect((await call(send, fake.store)).status).toBe(429);
+		expect(fake.letters.has('draft-l')).toBe(false);
+		expect(fake.posts.has('draft-l')).toBe(false);
+	});
+
+	it('prunes the writer’s records older than a day once the letter is sent, no one else’s', async () => {
+		const { store, posts } = fakeStore({
+			posts: [post('old', 30), post('recent', 2), post('theirs-old', 30, ANA)]
+		});
+		expect((await call(send, store)).status).toBe(200);
+		expect([...posts.keys()].sort()).toEqual(['draft-l', 'recent', 'theirs-old'].sort());
 	});
 });

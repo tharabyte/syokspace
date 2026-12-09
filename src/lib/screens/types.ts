@@ -13,6 +13,8 @@ export type CardModel = {
 	links: string[];
 	replies: number;
 	arrived: boolean;
+	/** A removed note: only that it was removed shows, and its replies. */
+	removed?: boolean;
 };
 
 /** A row in a list: a place or a note. */

@@ -98,7 +98,20 @@ const SAMPLE_ARGS: Record<string, unknown[]> = {
 	shipName: ['heron'],
 	stopWatchingName: ['Vega'],
 	stepOf: [1, 2],
-	typeHandleHint: ['rin']
+	typeHandleHint: ['rin'],
+	removedNoteOn: ['Vega'],
+	yourReplyTo: ['Siti', 'Betelgeuse'],
+	yourReplyToRemoved: ['Vega'],
+	deleteNoteKept: [true],
+	handOverOf: ['Rooftop watchers'],
+	handOverTitle: ['Rooftop watchers', 'Siti'],
+	handOverBody: ['Siti'],
+	cantTakeIt: ['Mei'],
+	keepsTheMost: ['Mei'],
+	handedOver: ['Siti', 'Rooftop watchers'],
+	handedYou: ['Rin', 'Rooftop watchers'],
+	handOverFirstBody: [2],
+	continueOpensOnce: [2, 'Rooftop watchers']
 };
 
 function rendered(): (readonly [string, string])[] {
@@ -161,8 +174,47 @@ describe('settings', () => {
 			'Your profile: name, handle and colour',
 			'Your notes, replies, links and photos',
 			'Letters not yet opened',
-			'Your place in stations'
+			'Your place in stations. A station only you are in closes.'
 		]);
+		expect(messages.deleteGoesListed.at(-1)?.join('')).toBe('Your place in stations');
+	});
+
+	it('says what stays: a note with replies as a removed note, opened letters, shared stations', () => {
+		const line = (item: string | readonly string[]) =>
+			typeof item === 'string' ? item : item.join('');
+		expect(messages.deleteStays.map(line)).toEqual([
+			'A note with replies stays, reading \u201cThis note was removed.\u201d with no name. Its replies stay.',
+			'Letters already opened stay with the one they were for.',
+			'A station others are in stays. You hand it to a member first.'
+		]);
+		expect(messages.deleteStaysListed).toEqual(messages.deleteStays.slice(0, 2));
+	});
+
+	it('says what Continue waits for, by how many stations are left to hand over', () => {
+		expect([
+			messages.continueOpensOnce(1, 'Night shift'),
+			messages.continueOpensOnce(2, ''),
+			messages.continueOpensOnce(3, '')
+		]).toEqual([
+			'Continue opens once Night shift is handed over.',
+			'Continue opens once both stations are handed over.',
+			'Continue opens once every station is handed over.'
+		]);
+	});
+});
+
+describe('removed notes and handing over', () => {
+	it('words a note with replies being deleted with or without its photo', () => {
+		expect(messages.deleteNoteKept(true)).toMatch(/^Its words and photo go\. It has replies/);
+		expect(messages.deleteNoteKept(false)).toMatch(/^Its words go\. It has replies/);
+	});
+
+	it('names the one who keeps a station without a pronoun', () => {
+		expect(messages.handOverBody('Siti')).toBe('Siti will keep this station. You stay a member.');
+		expect(messages.keepsTheMost('Mei')).toBe('Mei already keeps 3 stations, the most anyone can.');
+		expect(messages.handedYou('Rin', 'Rooftop watchers')).toBe(
+			'Rin handed you Rooftop watchers. You keep it now.'
+		);
 	});
 });
 

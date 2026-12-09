@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { isAppwriteId } from './shared/note.ts';
+import { NO_LONGER_HERE, REMOVED_NOTE, isAppwriteId } from './shared/note.ts';
 import { LINKS_PER_NOTE, NOTE_MAX_CHARS, NOTES_PER_DAY } from './shared/limits.ts';
 import {
 	PUBLIC_READ,
@@ -28,22 +28,35 @@ type Write = { op: string; table: string; id: string; data?: object; permissions
 function fakeStore(
 	seed: {
 		notes?: StoredRow[];
+		/** Records of notes posted (D-046), by note id. */
+		posts?: StoredRow[];
+		replies?: StoredRow[];
 		links?: StoredRow[];
 		photos?: StoredFile[];
 		stations?: StoredRow[];
 		members?: StoredRow[];
 		failOn?: string;
 		/** Runs inside a create, before the row is written, as a parallel run would. */
-		race?: { on: 'createNote' | 'createLink' | 'createReply'; run: () => void };
+		race?: {
+			on: 'createNote' | 'createLink' | 'createReply' | 'deleteNote' | 'updateNote' | 'deleteReply';
+			run: () => void;
+		};
+		/** The write with this number (from 0) throws instead of landing, as a run cut short. */
+		cutAt?: number;
 	} = {}
 ) {
 	const notes = new Map((seed.notes ?? []).map((r) => [r.$id, { ...r }]));
-	const replies = new Map<string, StoredRow>();
+	const replies = new Map((seed.replies ?? []).map((r) => [r.$id, { ...r }]));
 	const links = new Map((seed.links ?? []).map((r) => [r.$id, { ...r }]));
 	const photos = new Map((seed.photos ?? []).map((f) => [f.$id, { ...f }]));
 	const stations = new Map((seed.stations ?? []).map((r) => [r.$id, { ...r }]));
 	const members = seed.members ?? [];
 	const writes: Write[] = [];
+	const posts = new Map((seed.posts ?? []).map((r) => [r.$id, { ...r }]));
+	/** Writes to posts, kept apart so `writes` stays about notes, links and photos. */
+	const postWrites: Write[] = [];
+	/** Every write of either kind, in order. */
+	const log: string[] = [];
 	let n = 0;
 	const calls = new Map<string, number>();
 	// failOn 'op' breaks every call of op; 'op:2' only the second.
@@ -55,6 +68,12 @@ function fakeStore(
 	};
 	const raceOn = (op: string) => {
 		if (seed.race?.on === op) seed.race.run();
+	};
+	/** Records a write; the one numbered cutAt throws instead of landing. */
+	const record = (w: Write) => {
+		log.push(`${w.op} ${w.table} ${w.id}`);
+		writes.push(w);
+		if (seed.cutAt === writes.length - 1) throw new Error(`cut at ${w.op} ${w.table} ${w.id}`);
 	};
 	/** The reads each written note or reply has now, by id. */
 	const reads = new Map<string, string[]>();
@@ -74,8 +93,43 @@ function fakeStore(
 					.slice(0, limit)
 			);
 		},
+		recentPostsBy: (writerId, since, limit) => {
+			fail('recentPostsBy');
+			return Promise.resolve(
+				[...posts.values()]
+					.filter((r) => r.writerId === writerId && r.$createdAt > since)
+					.sort((a, b) => b.$createdAt.localeCompare(a.$createdAt))
+					.slice(0, limit)
+					.map((r) => ({ ...r }))
+			);
+		},
+		getPost: (id) => copy(posts.get(id)),
+		createPost: (id, data) => {
+			postWrites.push({ op: 'create', table: 'posts', id, data });
+			log.push(`create posts ${id}`);
+			fail('createPost');
+			if (posts.has(id)) return Promise.resolve(null);
+			posts.set(id, { $id: id, $createdAt: NOW.toISOString(), ...data });
+			return copy(posts.get(id));
+		},
+		deletePost: (id) => {
+			postWrites.push({ op: 'delete', table: 'posts', id });
+			log.push(`delete posts ${id}`);
+			posts.delete(id);
+			return Promise.resolve();
+		},
+		prunePosts: (writerId, before) => {
+			fail('prunePosts');
+			for (const r of [...posts.values()])
+				if (r.writerId === writerId && r.$createdAt <= before) {
+					postWrites.push({ op: 'delete', table: 'posts', id: r.$id });
+					posts.delete(r.$id);
+				}
+			return Promise.resolve();
+		},
 		getNote: (id) => copy(notes.get(id)),
 		createNote: (id, data, permissions) => {
+			log.push(`create notes ${id}`);
 			writes.push({ op: 'create', table: 'notes', id, data, permissions });
 			fail('createNote');
 			raceOn('createNote');
@@ -84,9 +138,43 @@ function fakeStore(
 			return copy(notes.get(id));
 		},
 		deleteNote: (id) => {
-			writes.push({ op: 'delete', table: 'notes', id });
+			record({ op: 'delete', table: 'notes', id });
 			fail('deleteNote');
 			notes.delete(id);
+			raceOn('deleteNote');
+			return Promise.resolve();
+		},
+		updateNote: (id, data) => {
+			record({ op: 'update', table: 'notes', id, data });
+			raceOn('updateNote');
+			const there = notes.get(id);
+			if (there) Object.assign(there, data);
+			return Promise.resolve();
+		},
+		getReply: (id) => copy(replies.get(id)),
+		repliesTo: (noteId) =>
+			Promise.resolve(
+				[...replies.values()]
+					.filter((r) => r.noteId === noteId)
+					.sort((a, b) => a.$id.localeCompare(b.$id))
+					.map((r) => ({ ...r }))
+			),
+		deleteReply: (id) => {
+			record({ op: 'delete', table: 'replies', id });
+			replies.delete(id);
+			raceOn('deleteReply');
+			return Promise.resolve();
+		},
+		linksTo: (noteId) =>
+			Promise.resolve(
+				[...links.values()]
+					.filter((l) => l.toNoteId === noteId)
+					.sort((a, b) => a.$id.localeCompare(b.$id))
+					.map((l) => ({ ...l }))
+			),
+		deletePhoto: (id) => {
+			record({ op: 'delete', table: 'photos', id });
+			photos.delete(id);
 			return Promise.resolve();
 		},
 		createReply: (data, permissions) => {
@@ -113,7 +201,7 @@ function fakeStore(
 			return copy(links.get(id));
 		},
 		deleteLink: (id) => {
-			writes.push({ op: 'delete', table: 'links', id });
+			record({ op: 'delete', table: 'links', id });
 			links.delete(id);
 			return Promise.resolve();
 		},
@@ -133,7 +221,7 @@ function fakeStore(
 			return Promise.resolve();
 		}
 	};
-	return { store, notes, replies, links, photos, writes, reads };
+	return { store, notes, replies, links, photos, writes, reads, seed, posts, postWrites, log };
 }
 
 const RIN = 'user-rin';
@@ -258,7 +346,7 @@ describe('Fn notes: every action', () => {
 
 	it('refuses a body that is not JSON, or an action it does not know', async () => {
 		const { store, writes } = fakeStore();
-		for (const body of ['note', '', 'null', '[]', { action: 'delete' }, {}]) {
+		for (const body of ['note', '', 'null', '[]', { action: 'erase' }, {}]) {
 			expect(await call(body, store)).toEqual({
 				status: 400,
 				body: { error: 'invalid', problems: { action: 'action' } }
@@ -1054,5 +1142,431 @@ describe('Fn notes: at a station', () => {
 		});
 		expect((await call(atStation('priv', { photoId: 'pic-1' }), store)).status).toBe(200);
 		expect([...photos.get('pic-1')!.$permissions].sort()).toEqual([ANA_READ, RIN_READ].sort());
+	});
+});
+
+// D-045: a note its writer deletes goes, unless someone else replied: then it
+// stays as a removed note, its words, photo and writer gone, the replies kept.
+describe('Fn notes: delete', () => {
+	const reply = (id: string, noteId: string, authorId: string): StoredRow => ({
+		$id: id,
+		$createdAt: ago(2),
+		noteId,
+		authorId,
+		text: `${authorId} says hello`
+	});
+	/**
+	 * Rin's note n1 with photo p1 at Vega, her link from it to a place, her link
+	 * from her other note n2 to it, and Ana's link from n3 to it; replies as given.
+	 */
+	function world(replies: StoredRow[]) {
+		return fakeStore({
+			notes: [
+				note('n1', RIN, { photoId: 'p1', text: 'Only words I meant to keep.' }),
+				note('n2', RIN),
+				note('n3', ANA)
+			],
+			replies,
+			links: [
+				link('n1', { toPlace: 'star:0' }),
+				link('n2', { toNoteId: 'n1' }),
+				link('n3', { toNoteId: 'n1' }, { authorId: ANA })
+			],
+			photos: [{ $id: 'p1', name: attachedPhotoName('n1', RIN), $permissions: [PUBLIC_READ] }]
+		});
+	}
+	const del = { action: 'delete', noteId: 'n1' };
+	const rinLinkFrom = linkRowId('n1', { toNoteId: null, toPlace: 'star:0' });
+	const linkBetween = (a: string, b: string) => linkRowId(a, { toNoteId: b, toPlace: null });
+
+	it('refuses a bad note id, writing nothing', async () => {
+		const { store, writes } = world([]);
+		expect(await call({ action: 'delete', noteId: '' }, store)).toEqual({
+			status: 400,
+			body: { error: 'invalid', problems: { noteId: 'note' } }
+		});
+		expect(writes).toEqual([]);
+	});
+
+	it('answers 404 for a note that is not there, so the app takes a delete sent again as done', async () => {
+		const { store, writes } = world([]);
+		expect(await call({ action: 'delete', noteId: 'gone' }, store)).toEqual({
+			status: 404,
+			body: { error: 'not-found' }
+		});
+		expect(writes).toEqual([]);
+	});
+
+	it('is the writer’s alone (403), whatever the body claims', async () => {
+		const { store, writes } = world([]);
+		expect(await call({ ...del, authorId: ANA }, store, { userId: ANA })).toEqual({
+			status: 403,
+			body: { error: 'not-allowed' }
+		});
+		expect(writes).toEqual([]);
+	});
+
+	it('with no one else’s reply, deletes the note with its own replies, every link to and from it and its photo, the note last', async () => {
+		const { store, writes, notes, replies, links, photos } = world([reply('r1', 'n1', RIN)]);
+		expect(await call(del, store)).toEqual({
+			status: 200,
+			body: { noteId: 'n1', removed: false }
+		});
+		expect(notes.has('n1')).toBe(false);
+		expect(replies.size).toBe(0);
+		expect(links.size).toBe(0);
+		expect(photos.has('p1')).toBe(false);
+		expect(writes.at(-1)).toMatchObject({ op: 'delete', table: 'notes', id: 'n1' });
+	});
+
+	it('with someone else’s reply, keeps a removed note: no words, no photo, no writer, the replies kept', async () => {
+		const { store, notes, replies, photos, reads } = world([
+			reply('r1', 'n1', ANA),
+			reply('r2', 'n1', RIN)
+		]);
+		const before = notes.get('n1')!;
+		expect(await call(del, store)).toEqual({
+			status: 200,
+			body: { noteId: 'n1', removed: true }
+		});
+		expect(notes.get('n1')).toEqual({ ...before, ...REMOVED_NOTE });
+		expect(notes.get('n1')).toMatchObject({ place: 'star:91262', placeName: 'Vega' });
+		expect([...replies.keys()].sort()).toEqual(['r1', 'r2']);
+		expect(photos.has('p1')).toBe(false);
+		expect(reads.has('n1')).toBe(false); // the note's reads were never touched
+	});
+
+	it('takes the links its writer made and keeps others’ links to it', async () => {
+		const { store, links } = world([reply('r1', 'n1', ANA)]);
+		await call(del, store);
+		expect(links.has(rinLinkFrom)).toBe(false);
+		expect(links.has(linkBetween('n2', 'n1'))).toBe(false);
+		expect(links.has(linkBetween('n3', 'n1'))).toBe(true);
+	});
+
+	it('changes the row last, in one write, after the photo and the links', async () => {
+		const { store, writes } = world([reply('r1', 'n1', ANA)]);
+		await call(del, store);
+		expect(writes.map((w) => `${w.op} ${w.table} ${w.id}`)).toEqual([
+			'delete photos p1',
+			`delete links ${rinLinkFrom}`,
+			`delete links ${linkBetween('n2', 'n1')}`,
+			'update notes n1'
+		]);
+		expect(writes.at(-1)?.data).toEqual(REMOVED_NOTE);
+	});
+
+	it('names a writer nobody can sign up as', () => {
+		expect(REMOVED_NOTE.authorId).toBe(NO_LONGER_HERE);
+		expect(isAppwriteId(NO_LONGER_HERE)).toBe(false);
+	});
+
+	it('sent again once removed, answers 200 removed and writes nothing', async () => {
+		const { store, writes } = world([reply('r1', 'n1', ANA)]);
+		await call(del, store);
+		const after = writes.length;
+		expect(await call(del, store)).toEqual({ status: 200, body: { noteId: 'n1', removed: true } });
+		expect(writes).toHaveLength(after);
+	});
+
+	it('deletes a reply that came in while the note went, so none is left under nothing', async () => {
+		const fake = world([]);
+		fake.seed.race = {
+			on: 'deleteNote',
+			run: () => fake.replies.set('late', reply('late', 'n1', ANA))
+		};
+		expect((await call(del, fake.store)).status).toBe(200);
+		expect(fake.replies.has('late')).toBe(false);
+	});
+
+	/** The world as plain data, to compare two runs. */
+	const snapshot = (fake: ReturnType<typeof world>) =>
+		JSON.stringify(
+			[fake.notes, fake.replies, fake.links, fake.photos].map((m) =>
+				[...m.entries()].sort(([a], [b]) => a.localeCompare(b))
+			)
+		);
+
+	it.each([
+		['with someone else’s reply', true],
+		['with no one else’s reply', false]
+	])(
+		'%s, cut at every write then sent again, ends where an uncut run does; the old words are never half gone',
+		async (_, othersReplied) => {
+			const replies = othersReplied ? [reply('r1', 'n1', ANA)] : [reply('r1', 'n1', RIN)];
+			const clean = world(replies);
+			await call(del, clean.store);
+			const want = snapshot(clean);
+			for (let cutAt = 0; cutAt < clean.writes.length; cutAt++) {
+				const fake = world(replies);
+				const original = { ...fake.notes.get('n1')! };
+				fake.seed.cutAt = cutAt;
+				expect((await call(del, fake.store)).status, `cut at ${cutAt}`).toBe(500);
+				// cut short, the note is as it was and still its writer’s, never half removed
+				expect(fake.notes.get('n1'), `cut at ${cutAt}`).toEqual(original);
+				fake.seed.cutAt = undefined;
+				expect((await call(del, fake.store)).status, `again after ${cutAt}`).toBe(200);
+				expect(snapshot(fake), `again after ${cutAt}`).toBe(want);
+			}
+		}
+	);
+
+	it('lets the writer delete a note at a station they have left', async () => {
+		const { store, notes } = fakeStore({
+			notes: [note('n1', RIN, { place: 'st:st-1' })],
+			stations: [{ $id: 'st-1', $createdAt: ago(100), visibility: 'public', founderId: ANA }],
+			members: [
+				{ $id: 'm-ana', $createdAt: ago(100), stationId: 'st-1', userId: ANA, role: 'founder' }
+			]
+		});
+		expect((await call(del, store)).status).toBe(200);
+		expect(notes.has('n1')).toBe(false);
+	});
+
+	it('refuses a reply to a removed note (409 removed), writing nothing', async () => {
+		const { store, writes } = fakeStore({ notes: [note('n1', NO_LONGER_HERE, REMOVED_NOTE)] });
+		expect(await call({ action: 'reply', noteId: 'n1', text: 'Still here?' }, store)).toEqual({
+			status: 409,
+			body: { error: 'removed' }
+		});
+		expect(writes).toEqual([]);
+	});
+
+	it('refuses a link to a removed note (409 removed), from a link or a new note', async () => {
+		const { store, writes } = fakeStore({
+			notes: [note('n1', NO_LONGER_HERE, REMOVED_NOTE), note('mine', RIN)]
+		});
+		expect(await call({ action: 'link', fromNoteId: 'mine', toNoteId: 'n1' }, store)).toEqual({
+			status: 409,
+			body: { error: 'removed' }
+		});
+		expect(await call({ ...vega, link: { toNoteId: 'n1' } }, store)).toEqual({
+			status: 409,
+			body: { error: 'removed' }
+		});
+		expect(writes).toEqual([]);
+	});
+
+	it('takes back a reply whose note was deleted while it was written (404)', async () => {
+		const fake = fakeStore({ notes: [note('n1', ANA)] });
+		fake.seed.race = { on: 'createReply', run: () => fake.notes.delete('n1') };
+		expect(await call({ action: 'reply', noteId: 'n1', text: 'Hello' }, fake.store)).toEqual({
+			status: 404,
+			body: { error: 'not-found' }
+		});
+		expect(fake.replies.size).toBe(0);
+	});
+});
+
+// D-045: when the last reply under a removed note is deleted, the removed note
+// goes too, with every link to it.
+describe('Fn notes: delete a reply', () => {
+	const reply = (id: string, noteId: string, authorId: string): StoredRow => ({
+		$id: id,
+		$createdAt: ago(2),
+		noteId,
+		authorId,
+		text: 'hello'
+	});
+	const removed = (id: string) => note(id, NO_LONGER_HERE, { ...REMOVED_NOTE });
+	/** Removed note gone-1 with Rin's and Ana's replies and two links to it; Ana's note with Rin's reply. */
+	function world(replies?: StoredRow[]) {
+		return fakeStore({
+			notes: [removed('gone-1'), note('n2', RIN), note('n3', ANA)],
+			replies: replies ?? [
+				reply('r1', 'gone-1', RIN),
+				reply('r2', 'gone-1', ANA),
+				reply('r3', 'n3', RIN)
+			],
+			links: [
+				link('n2', { toNoteId: 'gone-1' }),
+				link('n3', { toNoteId: 'gone-1' }, { authorId: ANA })
+			]
+		});
+	}
+	const del = (replyId: string) => ({ action: 'deleteReply', replyId });
+
+	it('refuses a bad id (400), someone else’s reply (403), and answers 404 for one not there', async () => {
+		const { store, writes } = world();
+		expect(await call({ action: 'deleteReply', replyId: '' }, store)).toEqual({
+			status: 400,
+			body: { error: 'invalid', problems: { replyId: 'reply' } }
+		});
+		expect(await call(del('r2'), store)).toEqual({ status: 403, body: { error: 'not-allowed' } });
+		expect(await call(del('nope'), store)).toEqual({ status: 404, body: { error: 'not-found' } });
+		expect(writes).toEqual([]);
+	});
+
+	it('deletes the writer’s reply and nothing else while others’ replies stay', async () => {
+		const { store, writes, notes, replies } = world();
+		expect(await call(del('r1'), store)).toEqual({
+			status: 200,
+			body: { replyId: 'r1', noteGone: false }
+		});
+		expect(writes.map((w) => `${w.op} ${w.table} ${w.id}`)).toEqual(['delete replies r1']);
+		expect(notes.has('gone-1')).toBe(true);
+		expect(replies.has('r2')).toBe(true);
+	});
+
+	it('the last reply under a removed note takes the note and every link to it, the note before the reply', async () => {
+		const { store, writes, notes, replies, links } = world([reply('r1', 'gone-1', RIN)]);
+		expect(await call(del('r1'), store)).toEqual({
+			status: 200,
+			body: { replyId: 'r1', noteGone: true }
+		});
+		expect(notes.has('gone-1')).toBe(false);
+		expect(replies.size).toBe(0);
+		expect(links.size).toBe(0);
+		expect(writes.at(-1)).toMatchObject({ op: 'delete', table: 'replies', id: 'r1' });
+		expect(writes.at(-2)).toMatchObject({ op: 'delete', table: 'notes', id: 'gone-1' });
+	});
+
+	it('the last reply under a note that is not removed leaves the note', async () => {
+		const { store, notes } = world();
+		expect((await call(del('r3'), store)).body).toEqual({ replyId: 'r3', noteGone: false });
+		expect(notes.has('n3')).toBe(true);
+	});
+
+	it('two last replies deleted at once still take the removed note (read again after)', async () => {
+		const fake = world([reply('r1', 'gone-1', RIN), reply('r2', 'gone-1', ANA)]);
+		// Ana's reply goes while Rin's run is between its read and its delete
+		fake.seed.race = {
+			on: 'deleteReply',
+			run: () => {
+				fake.seed.race = undefined;
+				fake.replies.delete('r2');
+			}
+		};
+		expect((await call(del('r1'), fake.store)).body).toEqual({ replyId: 'r1', noteGone: true });
+		expect(fake.notes.has('gone-1')).toBe(false);
+		expect(fake.links.size).toBe(0);
+	});
+
+	const snapshot = (fake: ReturnType<typeof world>) =>
+		JSON.stringify(
+			[fake.notes, fake.replies, fake.links].map((m) =>
+				[...m.entries()].sort(([a], [b]) => a.localeCompare(b))
+			)
+		);
+
+	it('cut at every write then sent again, ends where an uncut run does', async () => {
+		const only = [reply('r1', 'gone-1', RIN)];
+		const clean = world(only);
+		await call(del('r1'), clean.store);
+		const want = snapshot(clean);
+		for (let cutAt = 0; cutAt < clean.writes.length; cutAt++) {
+			const fake = world(only);
+			fake.seed.cutAt = cutAt;
+			expect((await call(del('r1'), fake.store)).status, `cut at ${cutAt}`).toBe(500);
+			// cut short, the reply is still there to find again
+			expect(fake.replies.has('r1'), `cut at ${cutAt}`).toBe(true);
+			fake.seed.cutAt = undefined;
+			expect((await call(del('r1'), fake.store)).status, `again after ${cutAt}`).toBe(200);
+			expect(snapshot(fake), `again after ${cutAt}`).toBe(want);
+		}
+	});
+});
+
+// D-046: a note counts toward notes a day for the day it was posted, even once
+// it is deleted or removed: each note leaves a record a delete does not touch.
+describe('Fn notes: notes a day survive deletion', () => {
+	const post = (id: string, hoursAgo: number, writerId = RIN): StoredRow => ({
+		$id: id,
+		$createdAt: ago(hoursAgo),
+		writerId,
+		kind: 'note'
+	});
+
+	it('writes a record under the note’s id before anything else, then the note', async () => {
+		const { store, log, posts } = fakeStore({ photos: [upload('pic-1', RIN)] });
+		const answer = await call({ ...vega, photoId: 'pic-1', link: { toPlace: 'gal:mw' } }, store);
+		expect(answer.status).toBe(200);
+		expect(log[0]).toBe(`create posts ${DRAFT}`);
+		expect(log.at(-1)).toBe(`create notes ${DRAFT}`);
+		expect(posts.get(DRAFT)).toMatchObject({ writerId: RIN, kind: 'note' });
+	});
+
+	it('counts the records of deleted notes: four left and one deleted is five', async () => {
+		const left = [1, 3, 5, 20].map((h, i) => note(`n${i}`, RIN, { $createdAt: ago(h) }));
+		const { store, writes, postWrites } = fakeStore({
+			notes: left,
+			posts: [...left.map((x, i) => post(x.$id, [1, 3, 5, 20][i])), post('deleted', 23)]
+		});
+		expect(await call(vega, store)).toEqual({
+			status: 429,
+			// the deleted one, 23 hours ago, turns 24 hours old in one hour
+			body: { error: 'too-many', nextAt: new Date(NOW.getTime() + HOUR).toISOString() }
+		});
+		expect(writes).toEqual([]);
+		expect(postWrites).toEqual([]);
+	});
+
+	it('counts a note and its record once', async () => {
+		const mine = [1, 3, 5, 20].map((h, i) => note(`n${i}`, RIN, { $createdAt: ago(h) }));
+		const { store } = fakeStore({
+			notes: mine,
+			posts: mine.map((x, i) => post(x.$id, [1, 3, 5, 20][i]))
+		});
+		expect((await call(vega, store)).status).toBe(200);
+	});
+
+	it('a draft sent again after a run cut short reuses its own record: it never counts twice', async () => {
+		const mine = [1, 3, 5, 20].map((h, i) => note(`n${i}`, RIN, { $createdAt: ago(h) }));
+		const { store, posts, notes, postWrites } = fakeStore({
+			notes: mine,
+			posts: [post(DRAFT, 0.1)]
+		});
+		expect((await call(vega, store)).status).toBe(200);
+		expect(notes.has(DRAFT)).toBe(true);
+		expect(posts.get(DRAFT)?.$createdAt).toBe(ago(0.1));
+		expect(postWrites.filter((w) => w.op === 'delete' && w.id === DRAFT)).toEqual([]);
+	});
+
+	it('refuses a note id whose record someone else wrote (403), writing nothing', async () => {
+		const { store, writes } = fakeStore({ posts: [post(DRAFT, 0.1, ANA)] });
+		expect(await call(vega, store)).toEqual({ status: 403, body: { error: 'not-allowed' } });
+		expect(writes).toEqual([]);
+	});
+
+	it('takes the record back when the note cannot be written', async () => {
+		const { store, posts } = fakeStore({ failOn: 'createNote' });
+		expect((await call(vega, store)).status).toBe(500);
+		expect(posts.has(DRAFT)).toBe(false);
+	});
+
+	it('deletes the record with a note parallel runs took past the limit', async () => {
+		const mine = [1, 3, 5, 20].map((h, i) => note(`n${i}`, RIN, { $createdAt: ago(h) }));
+		const fake = fakeStore({
+			notes: mine,
+			race: { on: 'createNote', run: () => void fake.posts.set('racer', post('racer', 0.5)) }
+		});
+		expect((await call(vega, fake.store)).status).toBe(429);
+		expect(fake.notes.has(DRAFT)).toBe(false);
+		expect(fake.posts.has(DRAFT)).toBe(false);
+	});
+
+	it('prunes the writer’s records older than a day once the note is written, no one else’s', async () => {
+		const { store, posts } = fakeStore({
+			posts: [post('old', 30), post('recent', 2), post('theirs-old', 30, ANA)]
+		});
+		expect((await call(vega, store)).status).toBe(200);
+		expect([...posts.keys()].sort()).toEqual([DRAFT, 'recent', 'theirs-old'].sort());
+	});
+
+	it('keeps the note, logging why, when pruning fails', async () => {
+		const { store, notes } = fakeStore({ failOn: 'prunePosts' });
+		const logged: string[] = [];
+		expect((await call(vega, store, {}, logged)).status).toBe(200);
+		expect(notes.has(DRAFT)).toBe(true);
+		expect(logged.join('\n')).toContain('prunePosts broke');
+	});
+
+	it('a note deleted by its writer still counts until a day after it was posted', async () => {
+		const fake = fakeStore();
+		for (let i = 0; i < NOTES_PER_DAY; i++)
+			expect((await call({ ...vega, noteId: `d${i}` }, fake.store)).status).toBe(200);
+		expect((await call({ action: 'delete', noteId: 'd0' }, fake.store)).status).toBe(200);
+		expect(fake.notes.has('d0')).toBe(false);
+		expect((await call({ ...vega, noteId: 'one-more' }, fake.store)).status).toBe(429);
 	});
 });

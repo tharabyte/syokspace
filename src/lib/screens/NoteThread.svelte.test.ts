@@ -81,3 +81,46 @@ describe('NoteThread', () => {
 		expect(screen.getByRole('alert').element().textContent).toContain('Replies can be up to 280.');
 	});
 });
+
+describe('NoteThread on a removed note (3.10)', () => {
+	const removed = {
+		id: 'a',
+		who: '',
+		hue: 0,
+		mine: false,
+		meta: '',
+		text: '',
+		photo: null,
+		links: [],
+		replies: 2,
+		arrived: false,
+		removed: true
+	};
+
+	it('titles it Note on the place, shows its replies, and says replies are closed', async () => {
+		const screen = await render(NoteThread, props({ card: removed }));
+		await expect
+			.element(screen.getByRole('heading', { level: 2, name: 'Note on Vega' }))
+			.toBeVisible();
+		expect(document.querySelector('.sk-panel__titles .sk-eyebrow')).toBeNull();
+		await expect.element(screen.getByRole('article', { name: 'Removed note' })).toBeVisible();
+		expect(document.querySelectorAll('.sk-reply')).toHaveLength(2);
+		await expect.element(screen.getByText('Replies are closed.')).toHaveClass('sk-panel__closed');
+		expect(screen.container.querySelector('form')).toBeNull();
+		expect(screen.container.querySelector('input')).toBeNull();
+		expect(document.querySelector('.sk-note__act--link')).toBeNull();
+		expect(document.querySelector('.sk-note__more')).toBeNull();
+	});
+});
+
+describe('NoteThread on your note', () => {
+	it('has More, which asks to delete it', async () => {
+		const onMore = vi.fn();
+		const screen = await render(
+			NoteThread,
+			props({ card: { ...props().card, who: 'You', mine: true }, onMore })
+		);
+		await screen.getByRole('button', { name: 'More' }).click();
+		expect(onMore).toHaveBeenCalledOnce();
+	});
+});

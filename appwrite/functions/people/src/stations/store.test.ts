@@ -153,6 +153,17 @@ describe('the stations store on TablesDB and Storage', () => {
 		]);
 	});
 
+	it('names a station’s founder in one write of founderId alone (D-045)', async () => {
+		const { store, calls } = fakes();
+		await store.setFounder('st-1', 'user-rin');
+		expect(calls).toEqual([
+			{ op: 'updateRow', params: { ...STATIONS, rowId: 'st-1', data: { founderId: 'user-rin' } } }
+		]);
+		await expect(
+			fakes(aw(500, 'general_server_error')).store.setFounder('st-1', 'user-rin')
+		).rejects.toThrow();
+	});
+
 	it('reads a board a page at a time, in id order, after a cursor', async () => {
 		const { store, calls } = fakes();
 		await store.boardPage('notes', 'place', ['st:st-1'], null);

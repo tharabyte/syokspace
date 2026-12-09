@@ -28,6 +28,7 @@ const {
 	declineInvite,
 	foundStation,
 	getStation,
+	handOver,
 	inviteToStation,
 	leaveStation,
 	listMembers,
@@ -180,6 +181,32 @@ describe('writing through Fn people at /stations', () => {
 		expect(sent()).toEqual({ action: 'decline', stationId: 'st-1' });
 		await expect(leaveStation('st-1')).resolves.toBeUndefined();
 		expect(sent()).toEqual({ action: 'leave', stationId: 'st-1' });
+	});
+
+	// D-045: the founder hands their station to a member.
+	it('hands a station to a member and gives back the station with its new founder', async () => {
+		const handed = { ...stationRow('st-1'), founderId: 'user-ana' } as StationRow;
+		fake.createExecution.mockResolvedValue(ran(200, { station: handed }));
+		expect(await handOver('st-1', 'user-ana')).toEqual(handed);
+		expect(sent()).toEqual({ action: 'handOver', stationId: 'st-1', userId: 'user-ana' });
+	});
+
+	it('words the hand-over refusals: not yours, not a member, and past the limit', async () => {
+		const cases: [number, object, string, object | undefined][] = [
+			[403, { error: 'not-allowed' }, 'not-allowed', undefined],
+			[
+				400,
+				{ error: 'invalid', problems: { userId: 'not-member' } },
+				'invalid',
+				{ userId: 'not-member' }
+			],
+			[409, { error: 'over-limit' }, 'over-limit', undefined]
+		];
+		for (const [status, body, code, problems] of cases) {
+			fake.createExecution.mockResolvedValue(ran(status, body));
+			const e = await refusal(handOver('st-1', 'user-ana'));
+			expect([e.code, e.problems]).toEqual([code, problems]);
+		}
 	});
 
 	it('takes a leave or decline answered 404 as done: you are already out (a retry after a cut run)', async () => {

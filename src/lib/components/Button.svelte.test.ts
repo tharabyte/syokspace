@@ -34,6 +34,30 @@ describe('Button', () => {
 	});
 });
 
+describe('Button with a reason', () => {
+	it('cannot be pressed yet: still focusable, aria-disabled, named reason under it', async () => {
+		const onclick = vi.fn();
+		const screen = await render(Button, {
+			variant: 'danger',
+			block: true,
+			reason: 'Continue opens once both stations are handed over.',
+			onclick,
+			children: text('Continue')
+		});
+		const b = screen.getByRole('button', { name: 'Continue' });
+		await expect.element(b).toHaveAttribute('aria-disabled', 'true');
+		expect((b.element() as HTMLButtonElement).disabled).toBe(false);
+		await expect
+			.element(b)
+			.toHaveAccessibleDescription('Continue opens once both stations are handed over.');
+		const reason = screen.getByText('Continue opens once both stations are handed over.');
+		await expect.element(reason).toHaveClass('sk-reason');
+		expect(b.element().nextElementSibling).toBe(reason.element());
+		(b.element() as HTMLElement).click();
+		expect(onclick).not.toHaveBeenCalled();
+	});
+});
+
 describe('IconButton', () => {
 	it('is named by its label and shows the dot when asked', async () => {
 		const screen = await render(IconButton, {

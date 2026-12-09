@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { checkNote, checkReply, cleanText, isAppwriteId } from './note.ts';
+import {
+	NO_LONGER_HERE,
+	REMOVED_NOTE,
+	checkNote,
+	checkReply,
+	cleanText,
+	isAppwriteId,
+	isRemoved
+} from './note.ts';
+import { NO_LONGER_HERE as APP_MARKER } from './data/ids.ts';
 import { NOTE_MAX_CHARS, PLACE_NAME_MAX_CHARS } from './limits.ts';
 
 describe('cleanText', () => {
@@ -103,5 +112,30 @@ describe('isAppwriteId', () => {
 
 	it.each(['', '_a', '-a', 'a b', 'a/b', 'a'.repeat(37), 3, null])('%j is not an id', (id) => {
 		expect(isAppwriteId(id)).toBe(false);
+	});
+});
+
+// D-045: a note others replied to stays when its writer deletes it, as a removed note.
+describe('a removed note', () => {
+	it('names a writer nobody can sign up as, the same one the app and Fn people use', () => {
+		expect(isAppwriteId(NO_LONGER_HERE)).toBe(false);
+		expect(NO_LONGER_HERE.length).toBeLessThanOrEqual(36);
+		expect(NO_LONGER_HERE).toBe(APP_MARKER);
+	});
+
+	it('keeps no words, no photo and no writer, and says it is removed', () => {
+		expect(REMOVED_NOTE).toEqual({
+			text: '',
+			photoId: null,
+			authorId: NO_LONGER_HERE,
+			removed: true
+		});
+	});
+
+	it('is told by removed true alone: a note from before the column reads null or nothing', () => {
+		expect(isRemoved({ removed: true })).toBe(true);
+		expect(isRemoved({ removed: false })).toBe(false);
+		expect(isRemoved({ removed: null })).toBe(false);
+		expect(isRemoved({})).toBe(false);
 	});
 });

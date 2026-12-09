@@ -5,7 +5,9 @@ import { PUBLIC_READ, ownerDelete } from './handler.ts';
 import {
 	LINKS,
 	NOTES,
+	PAGE,
 	PHOTOS,
+	POSTS,
 	REPLIES,
 	STATIONS,
 	STATION_MEMBERS,
@@ -34,7 +36,8 @@ function fakes(fail?: AppwriteException) {
 	} as unknown as NotesTables;
 	const files = {
 		getFile: (p: object) => answer('getFile', p, file),
-		updateFile: (p: object) => answer('updateFile', p, file)
+		updateFile: (p: object) => answer('updateFile', p, file),
+		deleteFile: (p: object) => answer('deleteFile', p, {})
 	} as unknown as NotesFiles;
 	return { store: notesStore(tables, files), calls };
 }
@@ -71,6 +74,72 @@ describe('the notes store on TablesDB and Storage', () => {
 					total: false
 				}
 			}
+		]);
+	});
+
+	// D-046: records of notes posted, readable by no client.
+	it('reads a writer’s note records since a time, newest first, from the posts table', async () => {
+		expect(POSTS).toEqual({ databaseId: DATABASE_ID, tableId: TABLES.posts });
+		const { store, calls } = fakes();
+		expect(await store.recentPostsBy('user-rin', '2026-12-05T12:00:00.000Z', 6)).toEqual([row]);
+		expect(calls).toEqual([
+			{
+				op: 'listRows',
+				params: {
+					...POSTS,
+					queries: [
+						Query.equal('writerId', 'user-rin'),
+						Query.equal('kind', 'note'),
+						Query.createdAfter('2026-12-05T12:00:00.000Z'),
+						Query.orderDesc('$createdAt'),
+						Query.limit(6)
+					],
+					total: false
+				}
+			}
+		]);
+	});
+
+	it('writes a record under the note’s id with no permissions at all, null when taken', async () => {
+		const { store, calls } = fakes();
+		await store.createPost('draft-1', { writerId: 'user-rin', kind: 'note' });
+		expect(calls).toEqual([
+			{
+				op: 'createRow',
+				params: {
+					...POSTS,
+					rowId: 'draft-1',
+					data: { writerId: 'user-rin', kind: 'note' },
+					permissions: []
+				}
+			}
+		]);
+		const taken = fakes(aw(409, 'row_already_exists')).store;
+		expect(await taken.createPost('draft-1', { writerId: 'u', kind: 'note' })).toBeNull();
+		expect(await fakes(aw(404, 'row_not_found')).store.getPost('draft-1')).toBeNull();
+		await expect(
+			fakes(aw(404, 'row_not_found')).store.deletePost('draft-1')
+		).resolves.toBeUndefined();
+	});
+
+	it('prunes a page of a writer’s note records made before a time', async () => {
+		const { store, calls } = fakes();
+		await store.prunePosts('user-rin', '2026-12-05T12:00:00.000Z');
+		expect(calls).toEqual([
+			{
+				op: 'listRows',
+				params: {
+					...POSTS,
+					queries: [
+						Query.equal('writerId', 'user-rin'),
+						Query.equal('kind', 'note'),
+						Query.createdBefore('2026-12-05T12:00:00.000Z'),
+						Query.limit(PAGE)
+					],
+					total: false
+				}
+			},
+			{ op: 'deleteRow', params: { ...POSTS, rowId: row.$id } }
 		]);
 	});
 
@@ -208,6 +277,90 @@ describe('the notes store on TablesDB and Storage', () => {
 		await expect(
 			fakes(aw(500, 'general_server_error')).store.setReads('notes', 'note-a', [])
 		).rejects.toThrow();
+	});
+
+	// D-045: deleting a note reads everything on it and takes what goes, each
+	// delete taking a row or file already gone as done, so a run sent again finishes.
+	it('reads every reply to a note and every link to it, a page at a time in id order', async () => {
+		const page = Array.from({ length: PAGE }, (_, i) => ({
+			...row,
+			$id: `r${String(i).padStart(3, '0')}`
+		}));
+		const calls: object[] = [];
+		const tables = {
+			listRows: (p: { queries: string[] }) => {
+				calls.push(p);
+				return Promise.resolve({ total: 0, rows: calls.length === 1 ? page : [row] });
+			}
+		} as unknown as NotesTables;
+		const store = notesStore(tables, {} as NotesFiles);
+		expect(await store.repliesTo('note-a')).toHaveLength(PAGE + 1);
+		expect(calls).toEqual([
+			{
+				...REPLIES,
+				queries: [Query.equal('noteId', 'note-a'), Query.orderAsc('$id'), Query.limit(PAGE)],
+				total: false
+			},
+			{
+				...REPLIES,
+				queries: [
+					Query.equal('noteId', 'note-a'),
+					Query.orderAsc('$id'),
+					Query.limit(PAGE),
+					Query.cursorAfter(page[PAGE - 1].$id)
+				],
+				total: false
+			}
+		]);
+		const one = fakes();
+		expect(await one.store.linksTo('note-a')).toEqual([row]);
+		expect(one.calls).toEqual([
+			{
+				op: 'listRows',
+				params: {
+					...LINKS,
+					queries: [Query.equal('toNoteId', 'note-a'), Query.orderAsc('$id'), Query.limit(PAGE)],
+					total: false
+				}
+			}
+		]);
+	});
+
+	it('reads a reply by id, and gives null for a missing one', async () => {
+		const { store, calls } = fakes();
+		expect(await store.getReply('r-1')).toEqual(row);
+		expect(calls).toEqual([{ op: 'getRow', params: { ...REPLIES, rowId: 'r-1' } }]);
+		expect(await fakes(aw(404, 'row_not_found')).store.getReply('r-1')).toBeNull();
+	});
+
+	it('changes a note’s columns in one write', async () => {
+		const { store, calls } = fakes();
+		await store.updateNote('note-a', { text: '', removed: true });
+		expect(calls).toEqual([
+			{ op: 'updateRow', params: { ...NOTES, rowId: 'note-a', data: { text: '', removed: true } } }
+		]);
+	});
+
+	it('deletes a note, a reply, a link and a photo, taking one already gone as done', async () => {
+		const { store, calls } = fakes();
+		await store.deleteNote('note-a');
+		await store.deleteReply('r-1');
+		await store.deleteLink('p0123');
+		await store.deletePhoto('pic-1');
+		expect(calls).toEqual([
+			{ op: 'deleteRow', params: { ...NOTES, rowId: 'note-a' } },
+			{ op: 'deleteRow', params: { ...REPLIES, rowId: 'r-1' } },
+			{ op: 'deleteRow', params: { ...LINKS, rowId: 'p0123' } },
+			{ op: 'deleteFile', params: { ...PHOTOS, fileId: 'pic-1' } }
+		]);
+		const gone = fakes(aw(404, 'row_not_found')).store;
+		await expect(gone.deleteNote('note-a')).resolves.toBeUndefined();
+		await expect(gone.deleteReply('r-1')).resolves.toBeUndefined();
+		await expect(gone.deleteLink('p0123')).resolves.toBeUndefined();
+		await expect(gone.deletePhoto('pic-1')).resolves.toBeUndefined();
+		const broken = fakes(aw(500, 'general_server_error')).store;
+		await expect(broken.deleteReply('r-1')).rejects.toThrow();
+		await expect(broken.deletePhoto('pic-1')).rejects.toThrow();
 	});
 
 	it('passes any other failure through', async () => {

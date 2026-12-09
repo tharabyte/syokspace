@@ -100,12 +100,16 @@ async function afterRefusal(error: DataError, me: string | null): Promise<void> 
 
 /**
  * Deletes your account and what goes with it, for good (Fn people at
- * /account, D-044): your notes and all on them, your replies, links, reports,
- * watches and presence, letters to you and your letters not yet opened, your
- * place in stations (a station of yours passes to its earliest member, or
- * closes when nobody else is in), your profile, then the account itself, so
+ * /account, D-044): your notes (one someone else replied to stays as a
+ * removed note, D-045), your replies, links, reports, watches and presence,
+ * letters to you and your letters not yet opened, your place in stations (a
+ * station only you are in closes), your profile, then the account itself, so
  * this session ends with it. Letters you wrote that were already opened stay
  * with their recipient, their writer NO_LONGER_HERE.
+ *
+ * Throws DataError 'hand-over-first', with `stationIds`, before anything is
+ * deleted while you built a station another member is in: hand each over
+ * (handOver in stations.ts) and call this again.
  *
  * One run works up to about 20 s and answers more when work is left; this
  * sends it again at once, up to DELETE_ROUNDS runs. Resolves once the account

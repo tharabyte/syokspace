@@ -117,6 +117,13 @@
 					"type": "datetime",
 					"required": false,
 					"array": false
+				},
+				{
+					"key": "removed",
+					"type": "boolean",
+					"required": false,
+					"array": false,
+					"default": false
 				}
 			],
 			"indexes": [
@@ -548,6 +555,39 @@
 					"type": "key",
 					"columns": ["reporterId"],
 					"orders": ["ASC"]
+				}
+			]
+		},
+		{
+			"$id": "posts",
+			"$permissions": [],
+			"databaseId": "syokspace",
+			"name": "posts",
+			"enabled": true,
+			"rowSecurity": true,
+			"columns": [
+				{
+					"key": "writerId",
+					"type": "varchar",
+					"required": true,
+					"array": false,
+					"size": 36
+				},
+				{
+					"key": "kind",
+					"type": "string",
+					"format": "enum",
+					"elements": ["note", "letter"],
+					"required": true,
+					"array": false
+				}
+			],
+			"indexes": [
+				{
+					"key": "by_writer",
+					"type": "key",
+					"columns": ["writerId", "kind"],
+					"orders": ["ASC", "ASC"]
 				}
 			]
 		}

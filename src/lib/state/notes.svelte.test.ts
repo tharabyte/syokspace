@@ -86,6 +86,7 @@ function fakeSky(over: Partial<NotesSky> = {}) {
 function fakeDeps(over: Partial<NotesDeps> = {}) {
 	const live: ((n: NoteRow) => void)[] = [];
 	const gone: ((noteId: string) => void)[] = [];
+	const removed: ((n: NoteRow) => void)[] = [];
 	let ids = 0;
 	const deps = {
 		newNoteId: vi.fn(() => `note-${++ids}`),
@@ -107,13 +108,17 @@ function fakeDeps(over: Partial<NotesDeps> = {}) {
 				_place: string,
 				onNote: (n: NoteRow) => void,
 				_onError?: (e: DataError) => void,
-				onGone?: (noteId: string) => void
+				onGone?: (noteId: string) => void,
+				onRemoved?: (n: NoteRow) => void
 			) => {
 				live.push(onNote);
 				if (onGone) gone.push(onGone);
+				if (onRemoved) removed.push(onRemoved);
 				return vi.fn();
 			}
 		),
+		deleteNote: vi.fn(() => Promise.resolve({ removed: false })),
+		repliesToMany: vi.fn(() => Promise.resolve([] as ReplyRow[])),
 		getProfiles: vi.fn((ids: readonly string[]) =>
 			Promise.resolve(
 				new Map(
@@ -133,7 +138,7 @@ function fakeDeps(over: Partial<NotesDeps> = {}) {
 		photoUrl: vi.fn((id: string) => `https://photos.test/${id}`),
 		...over
 	} satisfies NotesDeps;
-	return { deps, live, gone };
+	return { deps, live, gone, removed };
 }
 
 const rin: NotesMe = { id: 'rin', name: 'Rin', handle: 'rin', hue: 40 };
@@ -141,14 +146,14 @@ const rin: NotesMe = { id: 'rin', name: 'Rin', handle: 'rin', hue: 40 };
 function session(
 	options: { deps?: Partial<NotesDeps>; sky?: Partial<NotesSky>; me?: NotesMe | null } = {}
 ) {
-	const { deps, live, gone } = fakeDeps(options.deps);
+	const { deps, live, gone, removed } = fakeDeps(options.deps);
 	const sky = fakeSky(options.sky);
 	const askSignIn = vi.fn();
 	const posted = vi.fn();
 	const me = options.me === undefined ? rin : options.me;
 	const notes = new NotesSession({ sky: () => sky, me: () => me, askSignIn, posted, deps });
 	notes.now = NOW;
-	return { notes, deps, sky, askSignIn, posted, live, gone };
+	return { notes, deps, sky, askSignIn, posted, live, gone, removed };
 }
 
 const settled = () => vi.waitFor(() => new Promise((r) => setTimeout(r, 0)));
@@ -193,6 +198,7 @@ describe('a place opens from the sky', () => {
 			'star:91262',
 			expect.any(Function),
 			undefined,
+			expect.any(Function),
 			expect.any(Function)
 		);
 	});
@@ -1101,5 +1107,182 @@ describe('a note posting holds the panels', () => {
 		await settled();
 		expect(again.noteId).not.toBe('note-1');
 		expect(deps.newNoteId).toHaveBeenCalledTimes(2);
+	});
+});
+
+/** A note its writer deleted after others replied (D-045). */
+const removedNote = (id: string, over: Partial<NoteRow> = {}) =>
+	note(id, { text: '', photoId: null, authorId: '_gone', removed: true, ...over });
+
+describe('removed notes', () => {
+	it('show as removed, keeping their place and reply count; nothing names a writer', async () => {
+		const { notes } = session({
+			deps: {
+				listNotes: vi.fn(() =>
+					Promise.resolve({ notes: [removedNote('gone'), note('b')], total: 2, next: null })
+				),
+				replyCounts: vi.fn(() => Promise.resolve(new Map([['gone', 2]])))
+			}
+		});
+		notes.follow({ key: 'star:91262', name: 'Vega' });
+		await vi.waitFor(() => expect(notes.replyCounts.get('gone')).toBe(2));
+		expect(notes.place!.notes.map((n) => n.$id)).toEqual(['gone', 'b']);
+		expect(notes.card(notes.place!.notes[0])).toMatchObject({ removed: true, replies: 2 });
+		expect(notes.card(notes.place!.notes[1]).removed).toBe(false);
+		expect(notes.noteLabel(removedNote('gone'))).toBe('a removed note');
+		expect(notes.noteTitle(removedNote('gone'))).toBe('A removed note on Vega');
+	});
+
+	it('become removed live where they sit, in the place and in an open thread', async () => {
+		const { notes, removed } = session({
+			deps: {
+				listNotes: vi.fn(() =>
+					Promise.resolve({ notes: [note('a'), note('b')], total: 2, next: null })
+				)
+			}
+		});
+		notes.follow({ key: 'star:91262', name: 'Vega' });
+		await vi.waitFor(() => expect(notes.place!.loading).toBe(false));
+		const thread = notes.openThread(notes.place!.notes[1]);
+		await vi.waitFor(() => expect(thread.loading).toBe(false));
+		expect(thread.closed).toBe(false);
+		removed[0](removedNote('b'));
+		expect(notes.place!.notes.map((n) => [n.$id, n.removed === true])).toEqual([
+			['a', false],
+			['b', true]
+		]);
+		expect(notes.place!.total).toBe(2);
+		expect(thread.note?.removed).toBe(true);
+		expect(thread.closed).toBe(true);
+	});
+
+	it('take no reply: one refused as removed closes the thread and says why', async () => {
+		const { notes, deps } = session({
+			deps: { postReply: vi.fn(() => Promise.reject(new DataError('removed'))) }
+		});
+		const thread = notes.openThread(note('a'));
+		await vi.waitFor(() => expect(thread.loading).toBe(false));
+		thread.text = 'Hello';
+		await notes.sendReply(thread);
+		expect(thread.sendError).toBe('That note was removed, so it takes no new replies.');
+		expect(thread.closed).toBe(true);
+		expect(thread.note?.removed).toBe(true);
+		await notes.sendReply(thread);
+		expect(deps.postReply).toHaveBeenCalledOnce();
+	});
+
+	it('take no link: Link on one does nothing, and a link refused as removed says why', async () => {
+		const { notes, deps } = session({
+			deps: {
+				linkNotes: vi.fn(() => Promise.reject(new DataError('removed'))),
+				listNotesBy: vi.fn(() =>
+					Promise.resolve({ notes: [note('mine', { authorId: 'rin' })], total: 1, next: null })
+				)
+			}
+		});
+		notes.link(removedNote('gone'));
+		expect(notes.view).toBeNull();
+		notes.link(note('a'));
+		const view = notes.view;
+		if (view?.kind !== 'link') throw new Error('expected link');
+		await notes.linkFrom(view.link, note('mine', { authorId: 'rin' }));
+		expect(deps.linkNotes).toHaveBeenCalledOnce();
+		expect(view.link.error).toBe('That note was removed, so nothing new can link to it.');
+	});
+
+	it('are dropped from a new note that links to one, and from what you carry', async () => {
+		const { notes } = session({
+			deps: { postNote: vi.fn(() => Promise.reject(new DataError('removed'))) }
+		});
+		notes.carry(note('a'));
+		const draft = notes.write({ key: 'star:97649', name: 'Altair' })!;
+		draft.text = 'Over here.';
+		await notes.post(draft);
+		expect([draft.link, notes.carried]).toEqual([null, null]);
+		expect(draft.error).toBe('That note was removed, so nothing new can link to it.');
+	});
+});
+
+describe('deleting your note', () => {
+	const placeWith = (...rows: NoteRow[]) => ({
+		listNotes: vi.fn(() => Promise.resolve({ notes: rows, total: rows.length, next: null }))
+	});
+
+	it('asks first, knowing whether anyone else replied', async () => {
+		const mine = note('mine', { authorId: 'rin' });
+		const { notes, deps } = session({
+			deps: {
+				repliesToMany: vi.fn(() =>
+					Promise.resolve([{ $id: 'r1', noteId: 'mine', authorId: 'aina' } as ReplyRow])
+				)
+			}
+		});
+		const asking = notes.askDelete(mine);
+		expect(notes.deleting?.answered).toBeNull();
+		await asking;
+		expect(deps.repliesToMany).toHaveBeenCalledWith(['mine'], 'rin');
+		expect(notes.deleting).toMatchObject({ answered: true, busy: false, error: null });
+		notes.cancelDelete();
+		expect(notes.deleting).toBeNull();
+		expect(deps.deleteNote).not.toHaveBeenCalled();
+	});
+
+	it('asks only about your own notes', async () => {
+		const { notes } = session();
+		await notes.askDelete(note('theirs'));
+		expect(notes.deleting).toBeNull();
+	});
+
+	it('a note nobody else replied to goes: off its place, its thread closed, and says so', async () => {
+		const mine = note('mine', { authorId: 'rin' });
+		const { notes, deps } = session({ deps: placeWith(mine, note('b')) });
+		notes.follow({ key: 'star:91262', name: 'Vega' });
+		await vi.waitFor(() => expect(notes.place!.loading).toBe(false));
+		notes.openThread(mine);
+		await notes.askDelete(mine);
+		expect(notes.deleting?.answered).toBe(false);
+		await notes.confirmDelete();
+		expect(deps.deleteNote).toHaveBeenCalledWith('mine');
+		expect(notes.deleting).toBeNull();
+		expect(notes.place!.notes.map((n) => n.$id)).toEqual(['b']);
+		expect(notes.view?.kind).toBe('place');
+		expect(notes.toast).toBe('Your note is deleted.');
+	});
+
+	it('a note others replied to stays where it was as a removed note, its thread closed', async () => {
+		const mine = note('mine', { authorId: 'rin', photoId: 'pic' });
+		const { notes } = session({
+			deps: {
+				...placeWith(note('a'), mine),
+				repliesToMany: vi.fn(() =>
+					Promise.resolve([{ $id: 'r1', noteId: 'mine', authorId: 'aina' } as ReplyRow])
+				),
+				deleteNote: vi.fn(() => Promise.resolve({ removed: true }))
+			}
+		});
+		notes.follow({ key: 'star:91262', name: 'Vega' });
+		await vi.waitFor(() => expect(notes.place!.loading).toBe(false));
+		const thread = notes.openThread(mine);
+		await notes.askDelete(mine);
+		await notes.confirmDelete();
+		expect(notes.place!.notes.map((n) => [n.$id, n.removed === true, n.text])).toEqual([
+			['a', false, 'Note a'],
+			['mine', true, '']
+		]);
+		expect(notes.view?.kind).toBe('thread');
+		expect(thread.closed).toBe(true);
+		expect(notes.card(thread.note!).removed).toBe(true);
+		expect(notes.toast).toBe('Your note is removed. Its replies stay.');
+	});
+
+	it('says when it did not go, and stays asking', async () => {
+		const mine = note('mine', { authorId: 'rin' });
+		const { notes } = session({
+			deps: { deleteNote: vi.fn(() => Promise.reject(new DataError('offline'))) }
+		});
+		await notes.askDelete(mine);
+		await notes.confirmDelete();
+		expect(notes.deleting?.error).toBe('You are offline. Check your connection and try again.');
+		expect(notes.deleting?.busy).toBe(false);
 	});
 });

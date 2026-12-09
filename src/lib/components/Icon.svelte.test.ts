@@ -18,4 +18,19 @@ describe('Icon', () => {
 		expect(svg.getAttribute('stroke-width')).toBe('2');
 		expect(svg.getAttribute('width')).toBe('16');
 	});
+
+	it('draws More and the hand-over swap arrows as line icons', async () => {
+		for (const name of ['more', 'handOver'] as const) {
+			const screen = await render(Icon, { name });
+			const svg = screen.container.querySelector('svg')!;
+			expect(svg.getAttribute('stroke-width')).toBe('2');
+			await screen.unmount();
+		}
+	});
+
+	it('tints an icon ice, for a station', async () => {
+		const screen = await render(Icon, { name: 'station', tint: 'ice' });
+		const svg = screen.container.querySelector('svg') as SVGElement;
+		expect(svg.style.color).toBe('var(--ice)');
+	});
 });

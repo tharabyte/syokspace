@@ -96,6 +96,7 @@ function setup(over: Partial<StationsDeps> = {}, me: string | null = 'rin') {
 	const showStations = vi.fn();
 	const say = vi.fn();
 	const askSignIn = vi.fn();
+	const handedYou = vi.fn();
 	let who = me;
 	const stations = new Stations({
 		deps: d,
@@ -103,9 +104,10 @@ function setup(over: Partial<StationsDeps> = {}, me: string | null = 'rin') {
 		sky: () => ({ showStations }),
 		say,
 		askSignIn,
+		handedYou,
 		now: () => NOW
 	});
-	return { stations, d, showStations, say, askSignIn, signOut: () => (who = null) };
+	return { stations, d, showStations, say, askSignIn, handedYou, signOut: () => (who = null) };
 }
 
 describe('Stations', () => {
@@ -257,7 +259,7 @@ describe('Stations', () => {
 		const draft = stations.newFound({ key: 'star:97649', name: 'Altair' });
 		draft.name = 'Fourth';
 		expect(await stations.found(draft)).toBeNull();
-		expect(draft.error).toBe('You have founded 3 stations, the most one person can.');
+		expect(draft.error).toBe('You keep 3 stations, the most anyone can.');
 		expect(d.foundStation).not.toHaveBeenCalled();
 	});
 
@@ -414,5 +416,75 @@ describe('Stations', () => {
 			expect(await answering).toBe(false);
 			expect(stations.memberships).toBeNull();
 		});
+	});
+});
+
+describe('a station handed to you (6.9)', () => {
+	const before = [member('haze', 'rin', 'member', 300), member('night', 'rin', 'founder', 600)];
+	const after = [member('haze', 'rin', 'founder', 300), member('night', 'rin', 'founder', 600)];
+
+	it('says so once, naming who kept it before, and lists it in Updates', async () => {
+		const visible = vi
+			.fn()
+			.mockResolvedValueOnce([night, haze])
+			.mockResolvedValue([night, { ...haze, founderId: 'rin' }]);
+		const myMemberships = vi.fn().mockResolvedValueOnce(before).mockResolvedValue(after);
+		const { stations, handedYou } = setup({ listVisibleStations: visible, myMemberships });
+		await stations.load();
+		expect(handedYou).not.toHaveBeenCalled();
+		await stations.load();
+		expect(handedYou).toHaveBeenCalledOnce();
+		expect(handedYou).toHaveBeenCalledWith({ ...haze, founderId: 'rin' }, 'Mei');
+		await stations.load();
+		expect(handedYou).toHaveBeenCalledOnce();
+		expect(stations.updates((key) => (key === 'star:91262' ? 'Vega' : null))).toContainEqual({
+			id: 'station:haze',
+			kind: 'station',
+			title: 'Mei handed you Haze watch. You keep it now.',
+			sub: 'Station beside Vega',
+			end: 'just now',
+			at: new Date(NOW).toISOString()
+		});
+	});
+
+	it('is not said for a station you found, nor on the first read', async () => {
+		const myMemberships = vi.fn().mockResolvedValue(after);
+		const { stations, handedYou } = setup({
+			listVisibleStations: vi.fn(() => Promise.resolve([night, { ...haze, founderId: 'rin' }])),
+			myMemberships
+		});
+		await stations.load();
+		await stations.load();
+		expect(handedYou).not.toHaveBeenCalled();
+		expect(stations.updates(() => null).some((u) => u.kind === 'station')).toBe(false);
+	});
+});
+
+describe('stations you keep, before deleting your account (9.5)', () => {
+	it('splits them into those others are in (hand over first) and those only you are in (close)', async () => {
+		const alone = station('diary', 'Sky diary', 'rin');
+		const { stations } = setup({
+			listVisibleStations: vi.fn(() => Promise.resolve([night, haze, alone])),
+			myMemberships: vi.fn(() =>
+				Promise.resolve([
+					member('night', 'rin', 'founder', 600),
+					member('haze', 'rin', 'member', 300),
+					member('diary', 'rin', 'founder', 100)
+				])
+			),
+			listMembers: vi.fn((id: string) =>
+				Promise.resolve(
+					id === 'night'
+						? [member('night', 'rin', 'founder'), member('night', 'mei', 'member')]
+						: id === 'diary'
+							? [member('diary', 'rin', 'founder'), member('diary', 'kairi', 'invited')]
+							: [member('haze', 'mei', 'founder'), member('haze', 'rin', 'member')]
+				)
+			)
+		});
+		await stations.load();
+		expect(stations.kept).toBeNull();
+		await stations.loadFellows();
+		expect(stations.kept).toEqual({ handOver: [night], closes: [alone] });
 	});
 });

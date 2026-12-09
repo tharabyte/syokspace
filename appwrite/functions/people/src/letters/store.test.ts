@@ -7,6 +7,7 @@ import {
 	LETTERS,
 	MEMBERS,
 	PHOTOS,
+	POSTS,
 	lettersStore,
 	type LettersFiles,
 	type LettersTables
@@ -44,6 +45,59 @@ describe('the letters store on TablesDB and Storage', () => {
 		expect(BODIES).toEqual({ databaseId: DATABASE_ID, tableId: TABLES.letterBodies });
 		expect(MEMBERS).toEqual({ databaseId: DATABASE_ID, tableId: TABLES.stationMembers });
 		expect(PHOTOS).toEqual({ bucketId: BUCKETS.photos });
+	});
+
+	// D-046: records of letters sent, readable by no client.
+	it('reads, writes and prunes a writer’s letter records in the posts table', async () => {
+		expect(POSTS).toEqual({ databaseId: DATABASE_ID, tableId: TABLES.posts });
+		const { store, calls } = fakes();
+		await store.recentPostsBy('user-rin', '2026-12-05T12:00:00.000Z', 6);
+		await store.createPost('draft-l', { writerId: 'user-rin', kind: 'letter' });
+		await store.prunePosts('user-rin', '2026-12-05T12:00:00.000Z');
+		expect(calls).toEqual([
+			{
+				op: 'listRows',
+				params: {
+					...POSTS,
+					queries: [
+						Query.equal('writerId', 'user-rin'),
+						Query.equal('kind', 'letter'),
+						Query.createdAfter('2026-12-05T12:00:00.000Z'),
+						Query.orderDesc('$createdAt'),
+						Query.limit(6)
+					],
+					total: false
+				}
+			},
+			{
+				op: 'createRow',
+				params: {
+					...POSTS,
+					rowId: 'draft-l',
+					data: { writerId: 'user-rin', kind: 'letter' },
+					permissions: []
+				}
+			},
+			{
+				op: 'listRows',
+				params: {
+					...POSTS,
+					queries: [
+						Query.equal('writerId', 'user-rin'),
+						Query.equal('kind', 'letter'),
+						Query.createdBefore('2026-12-05T12:00:00.000Z'),
+						Query.limit(100)
+					],
+					total: false
+				}
+			},
+			{ op: 'deleteRow', params: { ...POSTS, rowId: row.$id } }
+		]);
+		const missing = fakes(aw(404, 'row_not_found')).store;
+		expect(await missing.getPost('draft-l')).toBeNull();
+		await expect(missing.deletePost('draft-l')).resolves.toBeUndefined();
+		const taken = fakes(aw(409, 'row_already_exists')).store;
+		expect(await taken.createPost('draft-l', { writerId: 'u', kind: 'letter' })).toBeNull();
 	});
 
 	it('writes permissions in the form Appwrite reads them', () => {

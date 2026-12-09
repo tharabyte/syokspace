@@ -4,6 +4,7 @@
 	// when it closes, and closes (or goes back, for a step inside another
 	// panel) on Escape.
 	import { onMount, type Snippet } from 'svelte';
+	import Icon from '#lib/components/Icon.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
 	import { messages } from '#lib/i18n/messages.ts';
 
@@ -16,7 +17,8 @@
 		onBack,
 		head,
 		children,
-		foot
+		foot,
+		closed
 	}: {
 		/** Names the region: "You". */
 		label: string;
@@ -35,6 +37,8 @@
 		children: Snippet;
 		/** Actions pinned under the body. */
 		foot?: Snippet;
+		/** In the foot's place, why nobody can act here: "Replies are closed." with a lock. */
+		closed?: string;
 	} = $props();
 
 	let panel: HTMLElement;
@@ -87,7 +91,13 @@
 	<div class={['sk-panel__body', !(head || onBack || onClose) && 'headless']}>
 		{@render children()}
 	</div>
-	{#if foot}<div class="sk-panel__foot">{@render foot()}</div>{/if}
+	{#if foot}
+		<div class="sk-panel__foot">{@render foot()}</div>
+	{:else if closed}
+		<div class="sk-panel__foot">
+			<p class="sk-panel__closed"><Icon name="lock" size={16} />{closed}</p>
+		</div>
+	{/if}
 </section>
 
 <style>

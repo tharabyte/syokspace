@@ -68,6 +68,20 @@ never reaches Appwrite. Only `npm run test:permissions` runs it.
   every read is made by the person's own session. Redeploy Fn `people` after
   changing it. A letter set to open 15 s ahead is opened by asking again every 2 s until
   the function lets it.
+- The removed-note tests (`removed.test.ts`, D-045) delete a note someone
+  replied to and read it back as a guest: no words, no photo, writer `_gone`,
+  the reply still readable, the writer's links gone and others' kept, a new
+  reply or link refused; then the last reply goes and takes the note with it.
+  A removed note names no writer, so the tests delete it by id afterwards.
+- The records tests (`posts.test.ts`, D-046) check that no client reads or
+  writes a `posts` row, that a draft sent again counts once, and that a note
+  deleted or a letter taken back still counts toward its day. The removed-note
+  tests also read a person's own replies the way `listMyReplies` does.
+- The hand-over tests (`handover.test.ts`, D-045) check who may hand a
+  station on and to whom (a member, under the founded limit), and that the
+  same people read it after. The account tests check that the delete is
+  refused (`hand-over-first`) while the person built a station others are in,
+  and goes through once they handed it over.
 - The profiles tests also search as a guest, by the start of a handle and by a
   word of a name, the reads Find makes: they fail if the `name_search` index is
   not on the project.

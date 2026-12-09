@@ -1,5 +1,6 @@
 <script lang="ts">
 	// 3.3 A note and its replies, oldest first, and the notes that link to it.
+	// 3.10 A removed note: titled by its place, its replies, and replying closed.
 	import Button from '#lib/components/Button.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import NoteCard from '#lib/components/NoteCard.svelte';
@@ -34,7 +35,8 @@
 		onOpenLink,
 		onMoreReplies,
 		onOpenLinked,
-		onSend
+		onSend,
+		onMore
 	}: {
 		/** Where the note was left: "Vega". */
 		placeName: string;
@@ -55,7 +57,11 @@
 		onMoreReplies: () => void;
 		onOpenLinked: (id: string) => void;
 		onSend: () => void;
+		/** More on your own note: asks to delete it. */
+		onMore?: () => void;
 	} = $props();
+
+	const removed = $derived(!!card?.removed);
 
 	const replyLabel = $derived(!card || card.mine ? messages.addAReply : messages.replyTo(card.who));
 
@@ -65,18 +71,50 @@
 	}
 </script>
 
-<Panel label={messages.aNoteOn(placeName)} size="tall" {onBack}>
+{#snippet replyFoot()}
+	<form class="reply" novalidate onsubmit={send}>
+		<input
+			class="sk-field__input"
+			type="text"
+			enterkeyhint="send"
+			aria-label={replyLabel}
+			placeholder={replyLabel}
+			aria-invalid={sendError ? 'true' : undefined}
+			bind:value={text}
+		/>
+		<Button
+			variant="primary"
+			type="submit"
+			aria-disabled={sending || !text.trim()}
+			aria-busy={sending}
+		>
+			{messages.reply}
+		</Button>
+	</form>
+{/snippet}
+
+<Panel
+	label={messages.aNoteOn(placeName)}
+	size="tall"
+	{onBack}
+	closed={removed ? messages.repliesClosed : undefined}
+	foot={removed ? undefined : replyFoot}
+>
 	{#snippet head()}
 		<div class="sk-panel__titles">
-			<span class="sk-eyebrow">{messages.noteOn(placeName)}</span>
-			<h2 class="sk-h2">{card?.who ?? ''}</h2>
+			{#if removed}
+				<h2 class="sk-h2">{messages.noteOn(placeName)}</h2>
+			{:else}
+				<span class="sk-eyebrow">{messages.noteOn(placeName)}</span>
+				<h2 class="sk-h2">{card?.who ?? ''}</h2>
+			{/if}
 		</div>
 	{/snippet}
 	{#if error}
 		<p class="sk-composer__error" role="alert"><Icon name="alert" size={14} />{error}</p>
 	{/if}
 	{#if card}
-		<NoteCard {...card} {onLink} {onOpenLink} />
+		<NoteCard {...card} {onLink} {onOpenLink} onMore={card.mine ? onMore : undefined} />
 	{:else if loading}
 		<p class="sk-quiet flat" aria-busy="true">{messages.loadingNotes}</p>
 	{/if}
@@ -101,27 +139,6 @@
 	{#if sendError}
 		<p class="sk-composer__error" role="alert"><Icon name="alert" size={14} />{sendError}</p>
 	{/if}
-	{#snippet foot()}
-		<form class="reply" novalidate onsubmit={send}>
-			<input
-				class="sk-field__input"
-				type="text"
-				enterkeyhint="send"
-				aria-label={replyLabel}
-				placeholder={replyLabel}
-				aria-invalid={sendError ? 'true' : undefined}
-				bind:value={text}
-			/>
-			<Button
-				variant="primary"
-				type="submit"
-				aria-disabled={sending || !text.trim()}
-				aria-busy={sending}
-			>
-				{messages.reply}
-			</Button>
-		</form>
-	{/snippet}
 </Panel>
 
 <style>

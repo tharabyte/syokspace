@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { stubAppwrite } from './appwrite-stub.ts';
+import { VEGA, row, stubAppwrite } from './appwrite-stub.ts';
 
 // Settings, its keys and its steps (M6.5 part A), against the pretend Appwrite
 // in appwrite-stub.ts.
@@ -185,4 +185,72 @@ test('a delete cut short after the profile went is finished, not named', async (
 	await expect(page.getByRole('button', { name: 'Start flying' })).toBeVisible();
 	expect(appwrite.state.signedIn).toBe(false);
 	expect(await page.evaluate(() => localStorage.getItem('syokspace:deleting:u1'))).toBe('');
+});
+
+test('Delete my account waits until a station others are in is handed over', async ({ page }) => {
+	const appwrite = await stubAppwrite(page, { signedIn: true });
+	const t = appwrite.state.tables;
+	const station = (id: string, name: string) =>
+		row(
+			{
+				$id: id,
+				name,
+				place: VEGA,
+				model: 'rotor-nexus',
+				hue: 190,
+				visibility: 'private',
+				founderId: 'u1'
+			},
+			600
+		);
+	const member = (stationId: string, userId: string, role: string) =>
+		row({ $id: `${stationId}-${userId}`, stationId, userId, role, joinedAt: null }, 300);
+	t.stations.push(station('night', 'Night shift'), station('diary', 'Sky diary'));
+	t.station_members.push(
+		member('night', 'u1', 'founder'),
+		member('night', 'aina', 'member'),
+		member('diary', 'u1', 'founder'),
+		member('diary', 'daniel', 'invited')
+	);
+	await startFlying(page);
+	let settings = await openSettings(page);
+	await settings.getByRole('button', { name: 'Delete my account' }).click();
+
+	const first = page.getByRole('dialog', { name: 'Delete your account?' });
+	await expect(first.getByText('Hand over first')).toBeVisible();
+	await expect(first.getByText('Beside Vega · only you are in it')).toBeVisible();
+	const go = first.getByRole('button', { name: 'Continue' });
+	await expect(go).toHaveAttribute('aria-disabled', 'true');
+	await expect(go).toHaveAccessibleDescription('Continue opens once Night shift is handed over.');
+	// pressed anyway, it stays on step 1
+	await go.dispatchEvent('click');
+	await expect(page.getByRole('dialog', { name: 'Type your handle to delete' })).toHaveCount(0);
+
+	// its row opens that station's hand over
+	await first.getByRole('button', { name: /Night shift/ }).click();
+	await expect(first).toBeHidden();
+	const pick = page.getByRole('region', { name: 'Hand over Night shift' });
+	await pick.getByRole('button', { name: /Aina/ }).click();
+	await page
+		.getByRole('dialog', { name: 'Give Night shift to Aina?' })
+		.getByRole('button', { name: 'Hand over' })
+		.click();
+	await expect(
+		page.getByRole('status').filter({ hasText: 'Aina keeps Night shift now.' })
+	).toBeVisible();
+
+	// handed over: Continue opens, and the account goes
+	settings = await openSettings(page);
+	await settings.getByRole('button', { name: 'Delete my account' }).click();
+	const again = page.getByRole('dialog', { name: 'Delete your account?' });
+	await expect(again.getByText('Hand over first')).toHaveCount(0);
+	await again.getByRole('button', { name: 'Continue' }).click();
+	const second = page.getByRole('dialog', { name: 'Type your handle to delete' });
+	await second.getByRole('textbox', { name: 'Your handle' }).fill('@rin_tan');
+	await second.getByRole('button', { name: 'Delete my account' }).click();
+	await expect(
+		page.getByRole('status').filter({ hasText: 'Your account is deleted.' })
+	).toBeVisible();
+	expect(appwrite.state.tables.stations.find((s) => s.$id === 'night')?.founderId).toBe('aina');
+	expect(appwrite.state.tables.stations.some((s) => s.$id === 'diary')).toBe(false);
 });

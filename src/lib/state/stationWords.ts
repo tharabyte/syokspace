@@ -43,6 +43,7 @@ export function stationErrorWords(
 		case 'invalid':
 			if (error.problems?.name === 'name-empty') return messages.stationNameEmpty;
 			if (error.problems?.name === 'name-too-long') return messages.stationNameTooLongAny;
+			if (error.problems?.userId === 'not-member') return messages.notAMemberAnyMore;
 	}
 	return dataErrorWords(error.code, refused);
 }

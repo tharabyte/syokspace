@@ -102,6 +102,16 @@ describe('Updates', () => {
 		expect(updates.items).toHaveLength(3);
 	});
 
+	it('leaves out a removed note where you watch: nobody wrote it any more', async () => {
+		const gone = { ...note('gone', '_gone', 50), text: '', removed: true } as NoteRow;
+		const { updates } = setup({
+			notesAtMany: vi.fn(() => Promise.resolve([gone, note('aina1', 'aina', 120)]))
+		});
+		await updates.load();
+		expect(updates.items.map((i) => i.id)).not.toContain('note:gone');
+		expect(updates.items.map((i) => i.id)).toContain('note:aina1');
+	});
+
 	it('opens the note each one is about', async () => {
 		const { updates } = setup();
 		await updates.load();

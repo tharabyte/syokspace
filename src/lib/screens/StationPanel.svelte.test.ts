@@ -248,3 +248,28 @@ describe('StationPanel', () => {
 		expect(p.onWriteBack).toHaveBeenCalledWith('l2');
 	});
 });
+
+describe('StationPanel, Hand over this station (6.5)', () => {
+	it('sits at the foot of People, after a divider, for its keeper', async () => {
+		const onHandOver = vi.fn();
+		const screen = await render(StationPanel, props({ tab: 'people', onHandOver }));
+		const row = screen.getByRole('button', { name: /Hand over this station/ });
+		await expect.element(row).toBeVisible();
+		expect(row.element().querySelector('.sk-row__sub')?.textContent).toBe(
+			'Give it to a member. You stay in it.'
+		);
+		expect(row.element().previousElementSibling?.classList.contains('sk-divider')).toBe(true);
+		expect(row.element().querySelector('.sk-row__mark--station svg')).not.toBeNull();
+		await row.click();
+		expect(onHandOver).toHaveBeenCalledOnce();
+	});
+
+	it('is not there without onHandOver, nor on Notes', async () => {
+		await render(StationPanel, props({ tab: 'people' }));
+		const notes = await render(StationPanel, props({ tab: 'notes', onHandOver: vi.fn() }));
+		expect(notes.getByRole('button', { name: /Hand over this station/ }).elements()).toHaveLength(
+			0
+		);
+		expect(document.querySelectorAll('.sk-divider')).toHaveLength(0);
+	});
+});

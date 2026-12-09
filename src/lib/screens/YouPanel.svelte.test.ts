@@ -128,6 +128,46 @@ describe('YouPanel', () => {
 		expect(p.onMoreNotes).toHaveBeenCalledOnce();
 	});
 
+	it('lists your replies among your notes, each opening the note it is on (3.12)', async () => {
+		const p = props({
+			tab: 'notes',
+			notes: {
+				loading: false,
+				error: null,
+				rows: [
+					{
+						id: 'reply:r1',
+						mark: 'reply',
+						icon: 'reply',
+						title: 'Your reply to a removed note on Vega',
+						sub: '\u201cIt\u2019s the bright one.\u201d',
+						end: '20m'
+					},
+					{
+						id: 'note:n1',
+						mark: 'star',
+						icon: 'place',
+						title: 'Your note on Deneb',
+						sub: '\u201cNight shift view.\u201d',
+						end: '2d'
+					}
+				]
+			}
+		});
+		const screen = await render(YouPanel, p);
+		const list = screen.getByRole('tabpanel', { name: 'Your notes' });
+		const reply = list.getByRole('button', { name: /Your reply to a removed note on Vega/ });
+		expect(reply.element().querySelector('.sk-row__mark--reply')).not.toBeNull();
+		expect(
+			list
+				.getByRole('button', { name: /Your note on Deneb/ })
+				.element()
+				.querySelector('.sk-row__mark--star')
+		).not.toBeNull();
+		await reply.click();
+		expect(p.onOpenNote).toHaveBeenCalledWith('reply:r1');
+	});
+
 	it('switches tabs', async () => {
 		const p = props();
 		const screen = await render(YouPanel, p);

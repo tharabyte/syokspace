@@ -16,6 +16,7 @@ import {
 	type StationVisibility
 } from '#lib/station.ts';
 import { SvelteMap } from 'svelte/reactivity';
+import { moment } from './letterDays.ts';
 import { ago } from './noteWords.ts';
 import { stationErrorWords } from './stationWords.ts';
 import type { UpdateItem } from './updateItems.ts';
@@ -71,8 +72,13 @@ export type StationsOptions = {
 	/** A passing message. */
 	say: (text: string) => void;
 	askSignIn: () => void;
+	/** A station was handed to you while you are here (6.9): its row, and who kept it before. */
+	handedYou?: (station: StationRow, from: string) => void;
 	now?: () => number;
 };
+
+/** A station handed to you this visit: Updates lists it. */
+type Handed = { station: StationRow; from: string; at: string };
 
 /** A station being founded (6.2), beside the star you are nearest. */
 export class FoundDraft {
@@ -107,6 +113,8 @@ export class Stations {
 	/** The people you share a station with, each with the stations you share; null before read. */
 	fellows = $state.raw<Map<string, string[]> | null>(null);
 	readonly profiles = new SvelteMap<string, ProfileRow | null>();
+	/** Stations handed to you this visit, newest first. */
+	#handed = $state.raw<Handed[]>([]);
 	/** The people in each station you are invited to, for its faces. */
 	readonly #members = new SvelteMap<string, StationMemberRow[]>();
 
@@ -177,20 +185,82 @@ export class Stations {
 		return (this.memberships ?? []).filter((m) => m.role === 'founder').length;
 	}
 
-	/** Your invitations as updates: "Siti invited you to Rooftop watchers". */
+	/**
+	 * The stations you keep, for Delete my account (9.5): those another member
+	 * is in, to hand over first, and those only you are in, which close.
+	 * Invited people do not count. Null until loadFellows has read who is in them.
+	 */
+	get kept(): { handOver: StationRow[]; closes: StationRow[] } | null {
+		const fellows = this.fellows;
+		if (!fellows) return null;
+		const shared = [...fellows.values()].flat();
+		const mine = this.yours.filter((s) => s.role === 'founder').map((s) => s.station);
+		return {
+			handOver: mine.filter((s) => shared.includes(s.$id)),
+			closes: mine.filter((s) => !shared.includes(s.$id))
+		};
+	}
+
+	/**
+	 * Your invitations as updates, "Siti invited you", and the stations handed
+	 * to you this visit, "Mei handed you Haze watch. You keep it now.".
+	 */
 	updates(placeName: (key: string) => string | null): UpdateItem[] {
 		const now = this.#now();
-		return this.invitations.map(({ station, member, from }) => {
+		const sub = (station: StationRow) => {
+			const beside = placeName(station.place);
+			return beside ? messages.stationBesidePlace(station.name, beside) : station.name;
+		};
+		const invites: UpdateItem[] = this.invitations.map(({ station, member, from }) => ({
+			id: `invite:${station.$id}`,
+			kind: 'invite',
+			title: messages.invitedYou(from),
+			sub: sub(station),
+			end: ago(member.$createdAt, now),
+			at: member.$createdAt
+		}));
+		const handed: UpdateItem[] = this.#handed.map(({ station, from, at }) => {
+			// the title names the station, so the line under it says only where
 			const beside = placeName(station.place);
 			return {
-				id: `invite:${station.$id}`,
-				kind: 'invite',
-				title: messages.invitedYou(from),
-				sub: beside ? messages.stationBesidePlace(station.name, beside) : station.name,
-				end: ago(member.$createdAt, now),
-				at: member.$createdAt
+				id: `station:${station.$id}`,
+				kind: 'station',
+				title: messages.handedYou(from, station.name),
+				sub: beside ? messages.stationBeside(beside) : messages.station,
+				end: ago(at, now),
+				at
 			};
 		});
+		return [...invites, ...handed];
+	}
+
+	/**
+	 * Stations you are now the keeper of that you were a member of at the last
+	 * read: handed to you while you are here. Each is said once.
+	 */
+	async #noticeHanded(
+		before: StationMemberRow[] | null,
+		was: StationRow[],
+		now: StationMemberRow[] | null
+	): Promise<void> {
+		if (!before || !now) return;
+		const handed = now.flatMap((m) => {
+			const prior = before.find((b) => b.stationId === m.stationId);
+			const row = this.station(m.stationId);
+			const from = was.find((s) => s.$id === m.stationId)?.founderId;
+			return m.role === 'founder' && prior?.role === 'member' && row && from ? [{ row, from }] : [];
+		});
+		if (handed.length === 0) return;
+		await this.#people(handed.map((h) => h.from));
+		const at = moment(this.#now()).toISOString();
+		for (const { row, from } of handed) {
+			const name = this.nameOf(from);
+			this.#handed = [
+				{ station: row, from: name, at },
+				...this.#handed.filter((h) => h.station.$id !== row.$id)
+			];
+			this.#options.handedYou?.(row, name);
+		}
 	}
 
 	#show(): void {
@@ -232,9 +302,12 @@ export class Stations {
 				me ? deps.myMemberships(me) : Promise.resolve(null)
 			]);
 			if (!current()) return;
+			const before = this.memberships;
+			const was = this.visible;
 			this.visible = visible;
 			this.memberships = memberships;
 			this.#show();
+			void this.#noticeHanded(before, was, memberships);
 			const invited = (memberships ?? []).filter((m) => m.role === 'invited');
 			const people = await Promise.all(
 				invited.map((m) => deps.listMembers(m.stationId).catch(() => [] as StationMemberRow[]))
@@ -281,6 +354,7 @@ export class Stations {
 		this.#stop = null;
 		this.memberships = null;
 		this.fellows = null;
+		this.#handed = [];
 		this.busy = [];
 		this.#members.clear();
 		return this.load();

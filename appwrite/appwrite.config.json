@@ -234,6 +234,12 @@
 					"type": "key",
 					"columns": ["toPlace"],
 					"orders": ["ASC"]
+				},
+				{
+					"key": "by_author",
+					"type": "key",
+					"columns": ["authorId"],
+					"orders": ["ASC"]
 				}
 			]
 		},

@@ -4,7 +4,7 @@
 	// puts them away; / or Cmd/Ctrl+K takes focus from anywhere but another field.
 	import type { Snippet } from 'svelte';
 	import Icon from '#lib/components/Icon.svelte';
-	import { shortcut } from '#lib/keys.ts';
+	import { modalOpen, shortcut } from '#lib/keys.ts';
 
 	let {
 		label,
@@ -18,6 +18,7 @@
 		onClose,
 		onFocus,
 		onBlur,
+		allowKeys = () => true,
 		children
 	}: {
 		/** Names the field: "Search". */
@@ -37,6 +38,8 @@
 		onFocus?: () => void;
 		/** Focus left the field (a pick keeps it there). */
 		onBlur?: () => void;
+		/** The page lets / and Cmd/Ctrl+K through (the sky is flying); never behind a modal dialog. */
+		allowKeys?: () => boolean;
 		/** The results, floating under the field. */
 		children?: Snippet;
 	} = $props();
@@ -58,9 +61,9 @@
 		}
 	}
 
-	/** / or Cmd/Ctrl+K focuses the field, unless the key goes to something you are typing in. */
+	/** / or Cmd/Ctrl+K focuses the field, unless the key goes to something you are typing in or a dialog is open. */
 	function slash(e: KeyboardEvent) {
-		if (shortcut(e) !== 'search') return;
+		if (shortcut(e) !== 'search' || modalOpen() || !allowKeys()) return;
 		e.preventDefault();
 		input.focus();
 	}

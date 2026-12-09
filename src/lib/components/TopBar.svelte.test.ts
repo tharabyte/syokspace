@@ -53,6 +53,20 @@ describe('TopBar while flying', () => {
 			.toHaveAttribute('aria-pressed', 'false');
 	});
 
+	it('says when all sound is muted, and the same button unmutes', async () => {
+		const h = handlers();
+		const screen = await render(TopBar, { ...h, soundOn: true, muted: true });
+		await expect
+			.element(screen.getByRole('button', { name: 'Sound', exact: true }))
+			.not.toBeInTheDocument();
+		const unmute = screen.getByRole('button', { name: 'Sound muted, unmute' });
+		// not a music switch while muted: an action
+		await expect.element(unmute).not.toHaveAttribute('aria-pressed');
+		expect(unmute.element().querySelector('.lucide-volume-x')).not.toBeNull();
+		await unmute.click();
+		expect(h.onSound).toHaveBeenCalledOnce();
+	});
+
 	it('calls back for Notes, Take me somewhere, Sound and You', async () => {
 		const h = handlers();
 		const screen = await render(TopBar, h);

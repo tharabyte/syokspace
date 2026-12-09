@@ -495,7 +495,9 @@ async function leave(userId: string, body: Record<string, unknown>, { store, log
 	const found = await mine(store, userId, body, healer(store, logError));
 	if (isAnswer(found)) return found;
 	const role = roleOf(found.row);
-	if (role === 'founder') return FOUNDER_STAYS;
+	// founderId decides, as invite does: a hand-over cut short (Fn people
+	// /account) names the new founder there before their row says so.
+	if (role === 'founder' || found.station.founderId === userId) return FOUNDER_STAYS;
 	if (role !== 'member') return NOT_ALLOWED;
 	return takeOut(store, found.station, found.id, logError);
 }

@@ -26,6 +26,8 @@ export type DataErrorCode =
 	| 'opened'
 	/** The letter's day has not come; `nextAt` says when it opens. */
 	| 'not-yet'
+	/** Your session ended before your account was deleted: sign in again to finish. */
+	| 'signed-out'
 	/** The browser cannot open this photo (heic in Chromium, a broken file). */
 	| 'photo-unreadable'
 	| 'unknown';

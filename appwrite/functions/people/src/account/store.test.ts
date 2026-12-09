@@ -1,6 +1,12 @@
 import { AppwriteException, Query } from 'node-appwrite';
 import { describe, expect, it } from 'vitest';
-import { BUCKETS, DATABASE_ID, TABLES } from '../../../../../src/lib/data/ids.ts';
+import {
+	BUCKETS,
+	DATABASE_ID,
+	NO_LONGER_HERE as APP_MARKER,
+	TABLES
+} from '../../../../../src/lib/data/ids.ts';
+import { NO_LONGER_HERE } from './handler.ts';
 import { readFor } from '../stations/handler.ts';
 import {
 	PAGE,
@@ -40,7 +46,9 @@ function fakes(options: { fail?: AppwriteException; pages?: { $id: string }[][] 
 	const users = { delete: (p: object) => answer('users.delete', p, {}) } as unknown as AccountUsers;
 	const caller = {
 		tables: {
-			listRows: (p: object) => answer('caller.listRows', p, { total: 0, rows: pages.shift() ?? [] })
+			listRows: (p: object) =>
+				answer('caller.listRows', p, { total: 0, rows: pages.shift() ?? [] }),
+			deleteRow: (p: object) => answer('caller.deleteRow', p, {})
 		} as unknown as CallerTables,
 		presences: {
 			delete: (p: object) => answer('caller.presences.delete', p, {})
@@ -70,6 +78,8 @@ describe('the account store on TablesDB, Storage, Users and the caller’s sessi
 			tableId: TABLES.letterBodies
 		});
 		expect(WATCHES).toEqual({ databaseId: DATABASE_ID, tableId: TABLES.watches });
+		// the app reads the writer of a kept letter by the same marker
+		expect(NO_LONGER_HERE).toBe(APP_MARKER);
 		expect(PHOTOS).toEqual({ bucketId: BUCKETS.photos });
 	});
 
@@ -126,11 +136,11 @@ describe('the account store on TablesDB, Storage, Users and the caller’s sessi
 		expect(await fakes({ fail: aw(404, 'row_not_found') }).store.getRow('notes', 'x')).toBeNull();
 	});
 
-	it('deletes rows and sets reads and founders, a row already gone counting as done', async () => {
+	it('deletes rows and changes their columns or reads, a row already gone counting as done', async () => {
 		const { store, calls } = fakes();
 		await store.deleteRow('reports', 'rep1');
-		await store.setReads('letters', 'L2', [readFor('user-rin')]);
-		await store.setFounder('S1', 'user-rin');
+		await store.updateRow('letters', 'L2', { permissions: [readFor('user-rin')] });
+		await store.updateRow('stations', 'S1', { data: { founderId: 'user-rin' } });
 		expect(calls).toEqual([
 			{
 				op: 'deleteRow',
@@ -157,8 +167,10 @@ describe('the account store on TablesDB, Storage, Users and the caller’s sessi
 		]);
 		const missing = fakes({ fail: aw(404, 'row_not_found') }).store;
 		await expect(missing.deleteRow('notes', 'x')).resolves.toBeUndefined();
-		await expect(missing.setReads('notes', 'x', [])).resolves.toBeUndefined();
-		await expect(missing.setFounder('x', 'y')).rejects.toBeInstanceOf(AppwriteException);
+		await expect(missing.updateRow('notes', 'x', { permissions: [] })).resolves.toBeUndefined();
+		await expect(
+			fakes({ fail: aw(500, 'general_unknown') }).store.updateRow('stations', 'x', { data: {} })
+		).rejects.toBeInstanceOf(AppwriteException);
 	});
 
 	it('deletes photos and sets their reads, a photo already gone counting as done', async () => {
@@ -174,13 +186,29 @@ describe('the account store on TablesDB, Storage, Users and the caller’s sessi
 		await expect(missing.setPhotoReads('x', [])).resolves.toBeUndefined();
 	});
 
-	it('reads watches as the caller (only theirs are readable) and deletes them with the key', async () => {
-		const { store, calls } = fakes({ pages: [[rowOf('w1')]] });
-		expect((await store.callerWatches()).map((w) => w.$id)).toEqual(['w1']);
+	it('reads watches as the caller a page at a time in id order, and deletes them as the caller, never with the key', async () => {
+		const { store, calls } = fakes({ pages: [[rowOf('w1')], []] });
+		expect((await store.callerWatches(null)).map((w) => w.$id)).toEqual(['w1']);
+		await store.callerWatches('w1');
 		await store.deleteWatch('w1');
 		expect(calls).toEqual([
-			{ op: 'caller.listRows', params: { ...WATCHES, queries: [Query.limit(PAGE)], total: false } },
-			{ op: 'deleteRow', params: { ...WATCHES, rowId: 'w1' } }
+			{
+				op: 'caller.listRows',
+				params: {
+					...WATCHES,
+					queries: [Query.orderAsc('$id'), Query.limit(PAGE)],
+					total: false
+				}
+			},
+			{
+				op: 'caller.listRows',
+				params: {
+					...WATCHES,
+					queries: [Query.orderAsc('$id'), Query.limit(PAGE), Query.cursorAfter('w1')],
+					total: false
+				}
+			},
+			{ op: 'caller.deleteRow', params: { ...WATCHES, rowId: 'w1' } }
 		]);
 		await expect(
 			fakes({ fail: aw(404, 'row_not_found') }).store.deleteWatch('w1')

@@ -15,6 +15,7 @@
 		active,
 		youNew = false,
 		soundOn = false,
+		muted = false,
 		onSteer,
 		onThrottle,
 		onStop,
@@ -43,6 +44,8 @@
 		youNew?: boolean;
 		/** Music is on. */
 		soundOn?: boolean;
+		/** All sound is muted: the sound button unmutes. */
+		muted?: boolean;
 		/** Thumb stick, below desktop: x right, y up, -1..1; 0, 0 on release. */
 		onSteer: (x: number, y: number) => void;
 		onThrottle: (value: number) => void;
@@ -69,6 +72,7 @@
 	<TopBar
 		{youNew}
 		{soundOn}
+		{muted}
 		notesOn={active === 'notes'}
 		{search}
 		{onNotes}

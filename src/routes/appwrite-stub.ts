@@ -479,10 +479,16 @@ export async function stubAppwrite(page: Page, options: { signedIn?: boolean } =
 			keep(
 				'links',
 				(x) =>
-					x.authorId === me || myNotes.has(String(x.fromNoteId)) || myNotes.has(String(x.toNoteId))
+					x.authorId === me ||
+					myNotes.has(String(x.fromNoteId)) ||
+					myNotes.has(String(x.toNoteId)) ||
+					closed.has(String(x.toPlace).slice(3))
 			);
 			keep('notes', (x) => myNotes.has(x.$id));
+			// the stub's watches are all yours (others' on a closed station would go too)
 			keep('watches', () => true);
+			// an opened letter you wrote stays with its recipient, its writer no longer here
+			for (const l of t.letters) if (l.fromId === me && l.openedAt) l.fromId = '_gone';
 			const gone = new Set(
 				t.letters.filter((l) => l.toId === me || (l.fromId === me && !l.openedAt)).map((l) => l.$id)
 			);

@@ -1,7 +1,7 @@
 import { AppwriteException, ExecutionMethod, Query } from 'appwrite';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DataError } from './errors.ts';
-import { DATABASE_ID, FUNCTIONS, TABLES } from './ids.ts';
+import { DATABASE_ID, FUNCTIONS, NO_LONGER_HERE, TABLES } from './ids.ts';
 
 // The one Appwrite client (./client.ts) is replaced by a recording fake.
 const fake = vi.hoisted(() => ({ listRows: vi.fn(), createExecution: vi.fn() }));
@@ -36,6 +36,19 @@ describe('getProfiles', () => {
 		});
 		expect([...found.keys()]).toEqual(['rin', 'ana']);
 		expect(found.get('ana')).toEqual(profile('ana'));
+	});
+
+	it('never asks for a writer no longer here (NO_LONGER_HERE): they simply have no profile', async () => {
+		fake.listRows.mockResolvedValue({ total: 1, rows: [profile('rin')] });
+		const found = await getProfiles([NO_LONGER_HERE, 'rin']);
+		expect(fake.listRows).toHaveBeenCalledExactlyOnceWith({
+			...PROFILES,
+			queries: [Query.equal('$id', ['rin']), Query.limit(1)]
+		});
+		expect(found.has(NO_LONGER_HERE)).toBe(false);
+		fake.listRows.mockClear();
+		expect(await getProfiles([NO_LONGER_HERE])).toEqual(new Map());
+		expect(fake.listRows).not.toHaveBeenCalled();
 	});
 
 	it('splits a long list into chunks', async () => {

@@ -54,7 +54,10 @@ are shared across the organization's projects, so the three were grouped into
 ## Pushing
 
 The tables and the bucket were pushed on 2026-12-06 and match this config,
-the `name_search` fulltext index on `profiles` (Find) included.
+the `name_search` fulltext index on `profiles` (Find) included. The `by_author`
+index on `links` (for Fn people `/account`) was pushed to develop on
+2026-12-07 with `push tables --all --force`, after a pull into a scratch
+folder showed it as the only difference.
 Pushing changes the live project, so every push is a step the user approves
 first:
 
@@ -100,7 +103,9 @@ Fn `people` replaced `profiles`, `stations` and `letters` on develop on
 2026-12-07: `profiles` was deleted to free its slot and `people` pushed in its
 place (deployment `6b1595c7bf48bc86cf97`). `/account` and the `users.write`
 scope went to develop on 2026-12-07 (deployment `6b15a5a21cfde88a0a1a`); the
-CLI's `push functions` sets the scopes with the code, so no separate push.
+CLI's `push functions` sets the scopes with the code, so no separate push. The review
+fixes to `/account` (time budget, `_gone` writer, watches as the caller,
+closing order) went to develop the same day (deployment `6b15f3a7505c0e3f5f7e`).
 
 ## Permission tests
 

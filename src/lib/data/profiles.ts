@@ -1,5 +1,6 @@
 import { ExecutionMethod, Query } from 'appwrite';
 import { HANDLE_MAX_CHARS } from '#lib/limits.ts';
+import { isAppwriteId } from '#lib/note.ts';
 import { normaliseHandle, type ProfileInput } from '#lib/profile.ts';
 import { rowsByIds } from './byIds.ts';
 import { functions, tablesDB } from './client.ts';
@@ -29,11 +30,15 @@ export async function getProfile(userId: string): Promise<ProfileRow | null> {
 
 /**
  * The profiles of these people, by user id, for the names and colours next to
- * notes. Someone with no profile yet is simply missing from the map.
+ * notes. Someone with no profile yet is simply missing from the map, and so is
+ * anything that is not a user id (NO_LONGER_HERE, a writer who deleted their
+ * account), which is never asked for.
  */
 export async function getProfiles(userIds: readonly string[]): Promise<Map<string, ProfileRow>> {
+	const ids = userIds.filter((id) => isAppwriteId(id));
+	if (ids.length === 0) return new Map();
 	try {
-		const rows = await rowsByIds<ProfileRow>(TABLES.profiles, userIds);
+		const rows = await rowsByIds<ProfileRow>(TABLES.profiles, ids);
 		return new Map(rows.map((row) => [row.$id, row]));
 	} catch (e) {
 		throw toDataError(e);

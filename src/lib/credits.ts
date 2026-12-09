@@ -16,6 +16,8 @@ export type CreditItem = {
 	/** Last in its line: "flown as the Kestrel". */
 	note?: string;
 	licence: string;
+	/** We changed the work (converted for the web), as CC BY and CC BY-SA ask us to say. */
+	changed?: boolean;
 };
 
 const SKETCHFAB = 'Sketchfab';
@@ -26,10 +28,12 @@ const sky: CreditItem[] = [
 	{
 		what: 'HYG Database v4.4',
 		about: 'Stars',
-		by: 'HYG Database v4.4 by David Nash (astronexus)',
+		// docs/credits/data.md shows "HYG Database v4.4 by David Nash (astronexus)": the title, then who
+		by: 'David Nash (astronexus)',
 		href: 'https://codeberg.org/astronexus/hyg',
 		site: 'Codeberg',
-		licence: 'CC BY-SA 4.0'
+		licence: 'CC BY-SA 4.0',
+		changed: true
 	},
 	{
 		what: 'Constellation lines and names',
@@ -66,7 +70,8 @@ const sky: CreditItem[] = [
 	{
 		what: 'NASA Exoplanet Archive',
 		about: 'Planets',
-		by: 'NASA Exoplanet Archive, operated by Caltech under contract with NASA under the Exoplanet Exploration Program (doi:10.26133/NEA45)',
+		// shown in full: "NASA Exoplanet Archive, operated by ...", the title once
+		by: 'operated by Caltech under contract with NASA under the Exoplanet Exploration Program (doi:10.26133/NEA45)',
 		href: 'https://exoplanetarchive.ipac.caltech.edu/',
 		site: 'exoplanetarchive.ipac.caltech.edu',
 		licence: 'Public, acknowledgement asked'
@@ -80,7 +85,8 @@ const ships: CreditItem[] = [
 		href: 'https://sketchfab.com/3d-models/space-fighter-e766136d4871441289d37d44a4bbcd3b',
 		site: SKETCHFAB,
 		note: 'flown as the Kestrel',
-		licence: CC_BY
+		licence: CC_BY,
+		changed: true
 	},
 	{
 		what: 'Aegis Nemesis',
@@ -88,7 +94,8 @@ const ships: CreditItem[] = [
 		href: 'https://sketchfab.com/3d-models/aegis-nemesis-536b22f20a9c4d0ca51a97f71933bac7',
 		site: SKETCHFAB,
 		note: 'the Nemesis',
-		licence: CC_BY
+		licence: CC_BY,
+		changed: true
 	},
 	{
 		what: 'TMP Guardian Starfighter',
@@ -96,7 +103,8 @@ const ships: CreditItem[] = [
 		href: 'https://sketchfab.com/3d-models/tmp-guardian-starfighter-1feceb93b58e46f0912eb952256c349e',
 		site: SKETCHFAB,
 		note: 'the Guardian',
-		licence: CC_BY
+		licence: CC_BY,
+		changed: true
 	},
 	{
 		what: 'Spaceship',
@@ -104,7 +112,8 @@ const ships: CreditItem[] = [
 		href: 'https://sketchfab.com/3d-models/spaceship-f0bd3aa9c49c434f988ef8a75c225170',
 		site: SKETCHFAB,
 		note: 'the Atlas',
-		licence: CC_BY
+		licence: CC_BY,
+		changed: true
 	},
 	{
 		what: 'Space Ship',
@@ -112,7 +121,8 @@ const ships: CreditItem[] = [
 		href: 'https://sketchfab.com/3d-models/space-ship-63ce372c1aa843e98bf1548109e055d8',
 		site: SKETCHFAB,
 		note: 'the Heron',
-		licence: CC_BY
+		licence: CC_BY,
+		changed: true
 	}
 ];
 
@@ -122,35 +132,40 @@ const stations: CreditItem[] = [
 		by: 'Comrade1280',
 		href: 'https://sketchfab.com/3d-models/gangut-space-hub-db9e338f04ae402c82f8ebdf12b55f9e',
 		site: SKETCHFAB,
-		licence: CC_BY
+		licence: CC_BY,
+		changed: true
 	},
 	{
 		what: 'Sci-Fi Space Station: Rotor Nexus',
 		by: 'Harri Snellman',
 		href: 'https://sketchfab.com/3d-models/sci-fi-space-station-rotor-nexus-bed59d60b4c24c528737e3a505e124c5',
 		site: SKETCHFAB,
-		licence: CC_BY
+		licence: CC_BY,
+		changed: true
 	},
 	{
 		what: 'STATION - A12',
 		by: 'Portal.Studio',
 		href: 'https://sketchfab.com/3d-models/station-a12-1f511e5482bf481191544ebc132696bb',
 		site: SKETCHFAB,
-		licence: CC_BY
+		licence: CC_BY,
+		changed: true
 	},
 	{
 		what: 'Giant Round Spacestation by Jungle Jim',
 		by: 'Jungle Jim',
 		href: 'https://sketchfab.com/3d-models/giant-round-spacestation-by-jungle-jim-9ab0fb8c18cd484a97abdce2e6aab0ba',
 		site: SKETCHFAB,
-		licence: CC_BY
+		licence: CC_BY,
+		changed: true
 	},
 	{
 		what: 'Ancient Colony Ship',
 		by: 'Vaportrash',
 		href: 'https://sketchfab.com/3d-models/ancient-colony-ship-956d09cb2e53483f90c24c72ab69bb0d',
 		site: SKETCHFAB,
-		licence: CC_BY
+		licence: CC_BY,
+		changed: true
 	}
 ];
 
@@ -206,4 +221,19 @@ export function creditParts(c: CreditItem): (string | { href: string; label: str
 		c.href ? { href: c.href, label: c.site } : c.site,
 		...(c.note ? [c.note] : [])
 	];
+}
+
+/** Where each licence's text is, by the start of its name; none for terms with no text to link. */
+const LICENCES: [string, string][] = [
+	['CC BY-SA 4.0', 'https://creativecommons.org/licenses/by-sa/4.0/'],
+	['CC BY 4.0', 'https://creativecommons.org/licenses/by/4.0/'],
+	['CC0', 'https://creativecommons.org/publicdomain/zero/1.0/'],
+	['GPL-2.0', 'https://www.gnu.org/licenses/old-licenses/gpl-2.0.html'],
+	['SIL Open Font License 1.1', 'https://openfontlicense.org/'],
+	['ISC', 'https://opensource.org/license/isc-license-txt']
+];
+
+/** The licence's text, to link its name to. */
+export function licenceHref(licence: string): string | undefined {
+	return LICENCES.find(([name]) => licence.startsWith(name))?.[1];
 }

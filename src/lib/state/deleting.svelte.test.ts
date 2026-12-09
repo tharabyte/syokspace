@@ -63,4 +63,22 @@ describe('DeleteAccount', () => {
 		expect(run).toHaveBeenCalledOnce();
 		expect(flow.error).toBe('Your account was not deleted. Try again.');
 	});
+
+	it('finishes a delete cut short with no handle to type', async () => {
+		const run = vi.fn(() => Promise.resolve(null));
+		const flow = new DeleteAccount('', run, { finish: true });
+		expect(flow.finish).toBe(true);
+		expect(flow.step).toBe(2);
+		expect(flow.matches).toBe(true);
+		expect(await flow.confirm()).toBe(true);
+		expect(run).toHaveBeenCalledOnce();
+	});
+
+	it('says you were signed out, to sign in again and finish', async () => {
+		const { flow } = setup('signed-out');
+		flow.next();
+		flow.typed = 'rin';
+		expect(await flow.confirm()).toBe(false);
+		expect(flow.error).toBe('You were signed out. Sign in again to finish.');
+	});
 });

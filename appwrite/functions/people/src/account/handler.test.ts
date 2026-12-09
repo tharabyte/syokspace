@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { memberRowId, PUBLIC_READ, readFor, type StationsStore } from '../stations/handler.ts';
+import { isAppwriteId } from '../shared/note.ts';
 import {
+	BUDGET_MS,
+	NO_LONGER_HERE,
 	handleAccount,
 	type AccountRequest,
 	type AccountStore,
@@ -23,7 +26,6 @@ type Tables = Record<AccountTable, Map<string, StoredRow>>;
 type World = {
 	tables: Tables;
 	photos: Map<string, string[]>;
-	watches: Map<string, string>;
 	presences: Set<string>;
 	users: Set<string>;
 };
@@ -67,16 +69,24 @@ const station = (
 	);
 
 const reads = (...ids: string[]) => ids.map(readFor);
+const ownerDelete = (id: string) => `delete("user:${id}")`;
+/** A watch as the app writes it: read and delete for its person alone. */
+const watchOf = (id: string, place: string, owner: string) =>
+	r(id, { place }, [readFor(owner), ownerDelete(owner)]);
+/** Public watch rows someone planted: more than a page. */
+const PLANTED = 250;
 
 /**
  * A small world around Ana, who deletes her account:
  * - her note n1 (photo p1) with Rin's reply r1, her link l1 from it, Rin's link l2 to it;
  *   Rin's note n2 with Ana's reply r2; a link l3 Ana left from a note never written;
- * - reports rep1 (Ana's) and rep2 (Rin's); watches w1, w2 (Ana's) and w3 (Rin's);
+ * - reports rep1 (Ana's) and rep2 (Rin's); watches w1, w2 (Ana's), w3 (Rin's), w4 and w5
+ *   (Rin's and Dov's, at S2) and PLANTED public rows nobody may delete but their maker;
  * - letters: L1 Ana to Rin, not opened (photo lp1); L2 Ana to Rin, opened (photo lp2);
  *   L3 Rin to Ana (photo lp3); L4 Rin to Cai;
  * - S1, private, Ana's, with Rin (joined first), Cai and Dov invited; its board n3 (photo p3) and r3;
- * - S2, public, Ana's, nobody else in but Dov invited; its board n4 (photo p4), r4, l4;
+ * - S2, public, Ana's, nobody else in but Dov invited; its board n4 (photo p4), r4, l4,
+ *   and Rin's link l5 from her sky note n2 to S2's place;
  * - S3, private, Rin's, with Ana and Cai; S4, public, Rin's, Ana invited.
  */
 function seed(): World {
@@ -101,7 +111,19 @@ function seed(): World {
 				r('l1', { fromNoteId: 'n1', toNoteId: null, toPlace: 'star:2', authorId: ANA }),
 				r('l2', { fromNoteId: 'n2', toNoteId: 'n1', toPlace: null, authorId: RIN }),
 				r('l3', { fromNoteId: 'never', toNoteId: null, toPlace: 'star:3', authorId: ANA }),
-				r('l4', { fromNoteId: 'n4', toNoteId: null, toPlace: 'star:4', authorId: RIN })
+				r('l4', { fromNoteId: 'n4', toNoteId: null, toPlace: 'star:4', authorId: RIN }),
+				r('l5', { fromNoteId: 'n2', toNoteId: null, toPlace: 'st:S2', authorId: RIN })
+			]),
+			watches: t([
+				watchOf('w1', 'star:1', ANA),
+				watchOf('w2', 'st:S3', ANA),
+				watchOf('w3', 'star:1', RIN),
+				watchOf('w4', 'st:S2', RIN),
+				watchOf('w5', 'st:S2', DOV),
+				// planted by someone else, readable by anyone, never Ana's to delete
+				...Array.from({ length: PLANTED }, (_, i) =>
+					r(`pub${String(i).padStart(3, '0')}`, { place: 'star:1' }, [PUBLIC_READ])
+				)
 			]),
 			reports: t([
 				r('rep1', { targetType: 'note', targetId: 'n2', reporterId: ANA }),
@@ -148,11 +170,6 @@ function seed(): World {
 			['lp3', reads(RIN)],
 			['other', [PUBLIC_READ]]
 		]),
-		watches: new Map([
-			['w1', ANA],
-			['w2', ANA],
-			['w3', RIN]
-		]),
 		presences: new Set([ANA, RIN]),
 		users: new Set([ANA, RIN, CAI, DOV])
 	};
@@ -160,6 +177,9 @@ function seed(): World {
 
 /** As a store answers: never at once, a throw becoming a rejection. */
 const later = <T>(f: () => T): Promise<T> => Promise.resolve().then(f);
+
+/** Rows a fake caller page holds. */
+const WATCH_PAGE = 100;
 
 const gone = () => Object.assign(new Error('row_not_found'), { code: 404 });
 
@@ -194,18 +214,13 @@ function fakes(world: World, options: { cutAt?: number; presenceFails?: boolean 
 				write(`delete ${table} ${id}`);
 				tables[table].delete(id);
 			}),
-		setReads: (table, id, permissions) =>
+		updateRow: (table, id, { data, permissions }) =>
 			later(() => {
-				write(`reads ${table} ${id}`);
+				write(`update ${table} ${id}`);
 				const there = tables[table].get(id);
-				if (there) there.$permissions = [...permissions];
-			}),
-		setFounder: (stationId, userId) =>
-			later(() => {
-				write(`founder ${stationId} ${userId}`);
-				const there = tables.stations.get(stationId);
-				if (!there) throw gone();
-				there.founderId = userId;
+				if (!there) return;
+				Object.assign(there, data ?? {});
+				if (permissions) there.$permissions = [...permissions];
 			}),
 		deletePhoto: (id) =>
 			later(() => {
@@ -217,16 +232,25 @@ function fakes(world: World, options: { cutAt?: number; presenceFails?: boolean 
 				write(`reads photo ${id}`);
 				if (world.photos.has(id)) world.photos.set(id, [...permissions]);
 			}),
-		callerWatches: () =>
-			later(() =>
-				[...world.watches.entries()]
-					.filter(([, owner]) => owner === ANA)
-					.map(([id]) => r(id, { place: 'star:1' }))
-			),
+		// as Ana's session reads them: rows she may read, a page at a time in id order
+		callerWatches: (after) =>
+			later(() => {
+				const readable = [...tables.watches.values()]
+					.filter((w) =>
+						(w.$permissions ?? []).some((p) => p === PUBLIC_READ || p === readFor(ANA))
+					)
+					.sort((a, b) => a.$id.localeCompare(b.$id));
+				const start = after === null ? 0 : readable.findIndex((w) => w.$id === after) + 1;
+				return readable.slice(start, start + WATCH_PAGE).map((w) => structuredClone(w));
+			}),
+		// as Ana's session deletes: Appwrite refuses a row she has no delete right on
 		deleteWatch: (id) =>
 			later(() => {
+				const there = tables.watches.get(id);
+				if (there && !(there.$permissions ?? []).includes(ownerDelete(ANA)))
+					throw Object.assign(new Error('user_unauthorized'), { code: 401 });
 				write(`delete watch ${id}`);
-				world.watches.delete(id);
+				tables.watches.delete(id);
 			}),
 		deletePresence: (userId) =>
 			later(() => {
@@ -320,13 +344,21 @@ const request = (over: Partial<AccountRequest> = {}): AccountRequest => ({
 
 async function run(
 	world: World,
-	options: { cutAt?: number; presenceFails?: boolean; req?: Partial<AccountRequest> } = {}
+	options: {
+		cutAt?: number;
+		presenceFails?: boolean;
+		req?: Partial<AccountRequest>;
+		/** How far the clock moves each time the run looks at it (each store call). */
+		msPerCall?: number;
+	} = {}
 ) {
 	const { account, stations, writes } = fakes(world, options);
 	const logged: string[] = [];
+	let clock = 0;
 	const answer = await handleAccount(request(options.req), {
 		store: account,
 		stations,
+		now: () => (clock += options.msPerCall ?? 0),
 		logError: (m) => logged.push(m)
 	});
 	return { answer, writes, logged };
@@ -350,7 +382,6 @@ const snapshot = (world: World) =>
 			photos: [...world.photos.entries()]
 				.map(([id, p]) => [id, sorted(p)])
 				.sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
-			watches: ids(world.watches),
 			presences: [...world.presences].sort(),
 			users: [...world.users].sort()
 		})
@@ -422,11 +453,32 @@ describe('Fn people /account: what goes and what stays', () => {
 		expect(ids(world.tables.reports)).toEqual(['rep2']);
 	});
 
-	it('removes her watches (read as her) and her presence, and nobody else’s', async () => {
+	it('removes her presence and her watches, found page by page as her and deleted as her', async () => {
 		const world = seed();
 		await run(world);
-		expect(ids(world.watches)).toEqual(['w3']);
 		expect([...world.presences]).toEqual([RIN]);
+		expect(world.tables.watches.has('w1')).toBe(false);
+		expect(world.tables.watches.has('w2')).toBe(false);
+		expect(world.tables.watches.has('w3')).toBe(true);
+	});
+
+	it('leaves alone watches she can read but did not make (public rows planted past a page)', async () => {
+		const world = seed();
+		const { answer, writes } = await run(world);
+		expect(answer.status).toBe(200);
+		const planted = [...world.tables.watches.keys()].filter((id) => id.startsWith('pub'));
+		expect(planted).toHaveLength(PLANTED);
+		expect(writes.filter((w) => w.startsWith('delete watch '))).toEqual([
+			'delete watch w1',
+			'delete watch w2'
+		]);
+	});
+
+	it('finds her watches on a page after the planted ones', async () => {
+		const world = seed();
+		world.tables.watches.set('zz-late', watchOf('zz-late', 'star:9', ANA));
+		await run(world);
+		expect(world.tables.watches.has('zz-late')).toBe(false);
 	});
 
 	it('still removes everything else when the presence cannot be removed (it expires on its own), logging why', async () => {
@@ -449,10 +501,24 @@ describe('Fn people /account: what goes and what stays', () => {
 	it('keeps an opened letter she wrote for its recipient alone, her reads taken off', async () => {
 		const world = seed();
 		await run(world);
-		expect(world.tables.letters.get('L2')).toMatchObject({ fromId: ANA, toId: RIN });
+		expect(world.tables.letters.get('L2')).toMatchObject({ fromId: NO_LONGER_HERE, toId: RIN });
 		expect(world.tables.letters.get('L2')!.$permissions).toEqual(reads(RIN));
 		expect(world.tables.letter_bodies.get('L2')!.$permissions).toEqual(reads(RIN));
 		expect(world.photos.get('lp2')).toEqual(reads(RIN));
+	});
+
+	it('names the writer of a letter it keeps as nobody who could sign in again under her id', () => {
+		// Appwrite lets a client pick its user id, so her id could come back as someone else
+		expect(isAppwriteId(NO_LONGER_HERE)).toBe(false);
+		expect(NO_LONGER_HERE.length).toBeLessThanOrEqual(36);
+	});
+
+	it('changes the kept letter’s envelope last: its body and photo first, so a cut run finds it again by her', async () => {
+		const world = seed();
+		const { writes } = await run(world);
+		const at = (w: string) => writes.indexOf(w);
+		expect(at('update letters L2')).toBeGreaterThan(at('update letter_bodies L2'));
+		expect(at('update letters L2')).toBeGreaterThan(at('reads photo lp2'));
 	});
 
 	it('hands a station others are in to the member who joined it earliest, reads rewritten without her', async () => {
@@ -485,6 +551,32 @@ describe('Fn people /account: what goes and what stays', () => {
 		expect(world.photos.has('p4')).toBe(false);
 	});
 
+	it('closing a station also removes links to its place and everyone’s watches on it', async () => {
+		const world = seed();
+		await run(world);
+		expect(world.tables.links.has('l5')).toBe(false);
+		expect(world.tables.watches.has('w4')).toBe(false);
+		expect(world.tables.watches.has('w5')).toBe(false);
+		expect(world.tables.notes.has('n2')).toBe(true); // l5's note is Rin's own, on the sky
+	});
+
+	it('closing a station takes its reads away first, before its board or any member row goes', async () => {
+		const world = seed();
+		const { writes } = await run(world);
+		const s2Rows = [memberRowId('S2', ANA), memberRowId('S2', DOV)];
+		const first = writes.findIndex(
+			(w) =>
+				w.includes(' S2') ||
+				s2Rows.some((id) => w.endsWith(id)) ||
+				/\b(n4|r4|l4|l5|p4|w4|w5)$/.test(w)
+		);
+		expect(writes[first]).toBe('update stations S2');
+		const cut = seed();
+		await run(cut, { cutAt: first + 1 });
+		expect(cut.tables.stations.get('S2')!.$permissions).toEqual([]);
+		expect(cut.tables.station_members.has(memberRowId('S2', DOV))).toBe(true);
+	});
+
 	it('takes her out of stations others built, and declines invitations to her', async () => {
 		const world = seed();
 		await run(world);
@@ -499,6 +591,15 @@ describe('Fn people /account: what goes and what stays', () => {
 		expect(world.tables.station_members.get(memberRowId('S4', RIN))!.$permissions).toEqual(
 			reads(RIN)
 		);
+	});
+
+	it('leaves her id nowhere: no row names her, no right reads for her', async () => {
+		const world = seed();
+		await run(world);
+		const fields = Object.values(world.tables).flatMap((t) =>
+			[...t.values()].map((x) => JSON.stringify({ ...x, $permissions: [] }))
+		);
+		for (const f of fields) expect(f).not.toContain(ANA);
 	});
 
 	it('leaves no read for her anywhere', async () => {
@@ -519,6 +620,21 @@ describe('Fn people /account: what goes and what stays', () => {
 		await run(world);
 		expect(world.tables.stations.get('S1')!.founderId).toBe(CAI);
 		expect(world.tables.station_members.get(memberRowId('S1', RIN))!.role).toBe('member');
+	});
+
+	it('names the new founder in founderId first, then their row: in between they already found (stations tests)', async () => {
+		const world = seed();
+		const { writes } = await run(world);
+		const named = writes.indexOf('update stations S1');
+		const row = writes.indexOf(`update station_members ${memberRowId('S1', RIN)}`);
+		expect(named).toBeGreaterThanOrEqual(0);
+		expect(row).toBeGreaterThan(named);
+		const cut = seed();
+		expect((await run(cut, { cutAt: named + 1 })).answer.status).toBe(500);
+		expect(cut.tables.stations.get('S1')!.founderId).toBe(RIN);
+		expect(cut.tables.station_members.get(memberRowId('S1', RIN))!.role).toBe('member');
+		expect((await run(cut)).answer.status).toBe(200);
+		expect(cut.tables.station_members.get(memberRowId('S1', RIN))!.role).toBe('founder');
 	});
 
 	it('takes the earliest joiner by joinedAt, not by when their invitation was made', async () => {
@@ -594,5 +710,36 @@ describe('Fn people /account: a run cut short, sent again', () => {
 			expect(third.answer.status).toBe(200);
 			expect(snapshot(world)).toEqual(want);
 		}
+	});
+});
+
+describe('Fn people /account: a run out of time', () => {
+	it('stops between writes once BUDGET_MS has passed and answers more, keeping the account', async () => {
+		const world = seed();
+		const { answer, logged } = await run(world, { msPerCall: 1000 });
+		expect(answer).toEqual({ status: 200, body: { more: true } });
+		expect(world.users.has(ANA)).toBe(true);
+		expect(world.tables.profiles.has(ANA)).toBe(true);
+		expect(logged.join('\n')).not.toMatch(/presence/);
+	});
+
+	it('leaves time to spare: the budget is well inside the 30 s a waiting run is given', () => {
+		expect(BUDGET_MS).toBeLessThanOrEqual(20_000);
+	});
+
+	it('sent again while it answers more, ends exactly where an uncut run does', async () => {
+		const clean = seed();
+		await run(clean);
+		const world = seed();
+		let rounds = 0;
+		for (; rounds < 30; rounds++) {
+			const { answer } = await run(world, { msPerCall: 250 });
+			expect(answer.status).toBe(200);
+			if (answer.body.deleted) break;
+			expect(answer.body).toEqual({ more: true });
+		}
+		expect(rounds).toBeGreaterThan(0);
+		expect(rounds).toBeLessThan(30);
+		expect(snapshot(world)).toEqual(snapshot(clean));
 	});
 });

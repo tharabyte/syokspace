@@ -12,6 +12,7 @@
 		search,
 		phone,
 		listboxId,
+		allowKeys,
 		onPick
 	}: {
 		search: SearchSession;
@@ -19,6 +20,8 @@
 		phone: boolean;
 		/** The id the results listbox takes, here or in the sheet. */
 		listboxId: string;
+		/** / and Cmd/Ctrl+K go to the field only while this says so (the sky is flying). */
+		allowKeys?: () => boolean;
 		/** True when the pick went through; the search then empties, else it stays as it was. */
 		onPick: (found: Found) => boolean;
 	} = $props();
@@ -37,6 +40,7 @@
 	placeholder={messages.searchPlaceholder}
 	bind:value={search.query}
 	{listboxId}
+	{allowKeys}
 	expanded={showing}
 	{activeId}
 	onMove={(step: number) => search.move(step)}

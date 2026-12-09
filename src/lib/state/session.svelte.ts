@@ -5,6 +5,7 @@ import type { Me } from '#lib/data/account.ts';
 import { DataError, type DataErrorCode } from '#lib/data/errors.ts';
 import type { ProfileRow } from '#lib/data/types.ts';
 import type { ProfileInput } from '#lib/profile.ts';
+import { deviceStorage, type DeviceStorage } from './device.ts';
 
 export type SessionStatus = 'checking' | 'guest' | 'naming' | 'ready';
 
@@ -33,6 +34,9 @@ const realDeps: SessionDeps = {
 	startGoogleSignIn: async (origin) => (await account()).startGoogleSignIn(origin)
 };
 
+/** Marks a delete under way for one user on this device, so one cut short can be finished. */
+const deletingKey = (userId: string) => `syokspace:deleting:${userId}`;
+
 /** The code a screen words; anything that is not a DataError is unknown. */
 const codeOf = (e: unknown): DataErrorCode => (e instanceof DataError ? e.code : 'unknown');
 
@@ -42,11 +46,15 @@ export class Session {
 	profile = $state<ProfileRow | null>(null);
 	/** Why the last check could not tell who you are (offline, say); null when it could. */
 	problem = $state<DataErrorCode | null>(null);
+	/** You deleted your account here and it stopped after your profile went: finish it, not who is flying. */
+	unfinishedDelete = $state(false);
 
 	#deps: SessionDeps;
+	#store: DeviceStorage;
 
-	constructor(deps: SessionDeps = realDeps) {
+	constructor(deps: SessionDeps = realDeps, storage: DeviceStorage = deviceStorage) {
 		this.#deps = deps;
+		this.#store = storage;
 	}
 
 	/** Asks Appwrite who this is: a guest, someone to name, or someone ready. */
@@ -59,6 +67,8 @@ export class Session {
 			this.profile = profile;
 			this.problem = null;
 			this.status = !me ? 'guest' : profile ? 'ready' : 'naming';
+			this.unfinishedDelete =
+				this.status === 'naming' && !!me && this.#store.get(deletingKey(me.id)) === 'on';
 		} catch (e) {
 			this.me = null;
 			this.profile = null;
@@ -97,15 +107,30 @@ export class Session {
 	 * 'unknown': it may have gone, and trying again finishes it).
 	 */
 	async deleteAccount(): Promise<DataErrorCode | null> {
+		const id = this.me?.id;
+		// remembered first: a run cut after the profile went is finished on the next visit
+		if (id) this.#store.set(deletingKey(id), 'on');
 		try {
 			await this.#deps.deleteAccount();
 		} catch (e) {
-			return codeOf(e);
+			const code = codeOf(e);
+			// the run ended this session: a guest here, the mark kept to finish next time
+			if (code === 'signed-out') this.#forget();
+			return code;
 		}
+		if (id) this.#store.set(deletingKey(id), '');
 		this.me = null;
 		this.profile = null;
+		this.unfinishedDelete = false;
 		this.status = 'guest';
 		return null;
+	}
+
+	#forget(): void {
+		this.me = null;
+		this.profile = null;
+		this.unfinishedDelete = false;
+		this.status = 'guest';
 	}
 
 	/** Emails a sign-in link that comes back to `origin`. Null when sent. */

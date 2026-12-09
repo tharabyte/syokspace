@@ -82,6 +82,7 @@ const AREAS: Record<string, Area> = {
 					caller: { tables: new TablesDB(caller), presences: new Presences(caller) }
 				}),
 				stations: stationsStore(new TablesDB(client), new Storage(client)),
+				now: () => Date.now(),
 				logError
 			}
 		);

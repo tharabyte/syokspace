@@ -6,6 +6,7 @@
 	import Navigation2 from '@lucide/svelte/icons/navigation-2';
 	import TextAlignStart from '@lucide/svelte/icons/text-align-start';
 	import Volume2 from '@lucide/svelte/icons/volume-2';
+	import VolumeX from '@lucide/svelte/icons/volume-x';
 	import UserRound from '@lucide/svelte/icons/user-round';
 	import Pause from '@lucide/svelte/icons/pause';
 	import PenLine from '@lucide/svelte/icons/pen-line';
@@ -39,6 +40,7 @@
 		ship: Navigation2,
 		notes: TextAlignStart,
 		sound: Volume2,
+		muted: VolumeX,
 		user: UserRound,
 		pause: Pause,
 		pen: PenLine,

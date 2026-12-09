@@ -58,6 +58,19 @@ describe('FlyingHud', () => {
 		expect(onHome).toHaveBeenCalledOnce();
 	});
 
+	it('shows sound muted in the top bar, and the button unmutes', async () => {
+		const onSound = vi.fn();
+		const screen = await render(FlyingHud, {
+			target: frame(),
+			props: { ...props(), onSound, muted: true }
+		});
+		// the sound button shows from tablet up; the frame is a phone, so look past layout
+		const unmute = screen.getByRole('button', { name: 'Sound muted, unmute', includeHidden: true });
+		await expect.element(unmute).toBeInTheDocument();
+		(unmute.element() as HTMLElement).click();
+		expect(onSound).toHaveBeenCalledOnce();
+	});
+
 	it('shows a toast only when given one', async () => {
 		const p = props();
 		const screen = await render(FlyingHud, { target: frame(), props: p });

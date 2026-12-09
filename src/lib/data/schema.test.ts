@@ -290,7 +290,14 @@ describe('indexes', () => {
 		[TABLES.letters, 'toId'],
 		[TABLES.letters, 'fromId'],
 		// your own watches come back through row permissions; place finds one you already have
-		[TABLES.watches, 'place']
+		[TABLES.watches, 'place'],
+		// Fn people /account (D-044) finds everything a person left by these
+		[TABLES.replies, 'authorId'],
+		[TABLES.links, 'toNoteId'],
+		[TABLES.links, 'toPlace'],
+		[TABLES.links, 'authorId'],
+		[TABLES.reports, 'reporterId'],
+		[TABLES.stations, 'founderId']
 	])('%s can be read by %s', (id, col) => {
 		expect(table(id).indexes.some((ix) => ix.columns[0] === col)).toBe(true);
 	});

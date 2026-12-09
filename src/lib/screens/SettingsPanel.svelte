@@ -18,6 +18,7 @@
 	let {
 		music,
 		effects,
+		muted = false,
 		me,
 		detail,
 		software = false,
@@ -28,6 +29,7 @@
 		onMusic,
 		onNext,
 		onEffects,
+		onUnmute,
 		onEdit,
 		onWatched,
 		onSignOut,
@@ -44,6 +46,8 @@
 		music: { on: boolean; title: string; author: string };
 		/** The sound effects are on. */
 		effects: boolean;
+		/** All sound is muted (M): a line says so first in Sound, with Unmute. */
+		muted?: boolean;
 		/** You, signed in; null for a guest. `ship` by name; `watched` the places you watch, in words. */
 		me: { name: string; handle: string; hue: number; ship: string; watched: string } | null;
 		detail: DetailMode;
@@ -57,6 +61,7 @@
 		onMusic: (on: boolean) => void;
 		onNext: () => void;
 		onEffects: (on: boolean) => void;
+		onUnmute: () => void;
 		onEdit: () => void;
 		onWatched: () => void;
 		onSignOut: () => void;
@@ -78,6 +83,10 @@
 	{beforeKey}<span class="sk-kbd">M</span>{afterKey}
 {/snippet}
 
+{#snippet unmute()}
+	<Button onclick={onUnmute}>{messages.unmute}</Button>
+{/snippet}
+
 {#snippet edit()}
 	<Button onclick={onEdit}>{messages.edit}</Button>
 {/snippet}
@@ -88,6 +97,15 @@
 	{/snippet}
 
 	<SettingsGroup title={messages.sound} hint={muteHint} hintDesktop>
+		{#if muted}
+			<Row
+				mark="plain"
+				icon="muted"
+				title={messages.muted}
+				sub={messages.mutedSub}
+				action={unmute}
+			/>
+		{/if}
 		<Toggle label={messages.music} hint={messages.musicHint} on={music.on} onChange={onMusic} />
 		{#if music.on}
 			<NowPlaying title={music.title} author={music.author} {onNext} />

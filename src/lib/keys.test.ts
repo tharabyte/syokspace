@@ -16,7 +16,7 @@ const press = (over: Partial<KeyPress> = {}): KeyPress => ({
 describe('shortcut', () => {
 	it('reads F, H, M and / whatever the case', () => {
 		expect(shortcut(press({ key: 'f' }))).toBe('fly-here');
-		expect(shortcut(press({ key: 'F', shiftKey: true }))).toBe('fly-here');
+		expect(shortcut(press({ key: 'F' }))).toBe('fly-here');
 		expect(shortcut(press({ key: 'h' }))).toBe('home');
 		expect(shortcut(press({ key: 'm' }))).toBe('mute');
 		expect(shortcut(press({ key: '/' }))).toBe('search');
@@ -32,6 +32,15 @@ describe('shortcut', () => {
 		expect(shortcut(press({ key: 'f', ctrlKey: true }))).toBeNull();
 		expect(shortcut(press({ key: 'h', metaKey: true }))).toBeNull();
 		expect(shortcut(press({ key: 'm', altKey: true }))).toBeNull();
+	});
+
+	it('takes no F, H, M or K with Shift or Alt held, but / with Shift (some keyboards need it)', () => {
+		for (const key of ['f', 'F', 'h', 'H', 'm', 'M']) {
+			expect(shortcut(press({ key, shiftKey: true }))).toBeNull();
+			expect(shortcut(press({ key, altKey: true }))).toBeNull();
+		}
+		expect(shortcut(press({ key: 'K', ctrlKey: true, shiftKey: true }))).toBeNull();
+		expect(shortcut(press({ key: '/', shiftKey: true }))).toBe('search');
 	});
 
 	it('never fires while you type in a field', () => {

@@ -42,4 +42,12 @@ export const PEOPLE_PATHS = {
 	account: '/account'
 } as const;
 
+/**
+ * The writer a kept letter names once its writer deleted their account
+ * (D-044): not an Appwrite id, so no one signing up later can be it. It has
+ * no profile, so the app names it "Someone no longer here". Fn people
+ * (/account) writes the same value (a test holds them equal).
+ */
+export const NO_LONGER_HERE = '_gone';
+
 export type FunctionId = (typeof FUNCTIONS)[keyof typeof FUNCTIONS];

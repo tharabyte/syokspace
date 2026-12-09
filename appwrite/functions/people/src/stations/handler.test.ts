@@ -706,6 +706,22 @@ describe('Fn people /stations: accept, decline and leave', () => {
 		expect(writes).toEqual([]);
 	});
 
+	// A hand-over cut short (Fn people /account, D-044) names the new founder in
+	// founderId before their row says founder: they are the founder already.
+	it('whoever founderId names is the founder, whatever their row says: they invite and cannot leave', async () => {
+		const fake = privateStation();
+		fake.stations.get('st-1')!.founderId = RIN;
+		expect(await call({ action: 'leave', stationId: 'st-1' }, fake.store, { userId: RIN })).toEqual(
+			{ status: 403, body: { error: 'founder-stays' } }
+		);
+		expect(fake.members.has(memberRowId('st-1', RIN))).toBe(true);
+		const invited = await call({ action: 'invite', stationId: 'st-1', userId: DOV }, fake.store, {
+			userId: RIN
+		});
+		expect(invited.status).toBe(200);
+		expect(fake.members.get(memberRowId('st-1', DOV))?.role).toBe('invited');
+	});
+
 	/** Every read left anywhere at st-1: the station, its rows, its board and the photo. */
 	function allReads(fake: ReturnType<typeof fakeStore>): string[] {
 		return [

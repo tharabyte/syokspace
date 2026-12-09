@@ -2,7 +2,8 @@
 // store handler.ts asks for: TablesDB and Storage with the run's key, Users
 // with the key (users.write) for the account itself, and the caller's own
 // session (the run's user JWT) for watches and the presence, which carry no
-// user id column and are found by being the caller's. A missing row, file,
+// user id column: they are read and deleted as the caller, so only their own
+// can go (Appwrite refuses a delete on anyone else's). A missing row, file,
 // presence or user is null on read and done on delete; anything else is
 // thrown as it came.
 import { AppwriteException, Query } from 'node-appwrite';
@@ -23,7 +24,7 @@ export const tableOf = (table: AccountTable) => ({ databaseId: DATABASE, tableId
 export type AccountTables = Pick<TablesDB, 'listRows' | 'getRow' | 'updateRow' | 'deleteRow'>;
 export type AccountFiles = Pick<Storage, 'deleteFile' | 'updateFile'>;
 export type AccountUsers = Pick<Users, 'delete'>;
-export type CallerTables = Pick<TablesDB, 'listRows'>;
+export type CallerTables = Pick<TablesDB, 'listRows' | 'deleteRow'>;
 export type AccountPresences = Pick<Presences, 'delete'>;
 
 const isMissing = (e: unknown) => e instanceof AppwriteException && e.code === 404;
@@ -73,27 +74,31 @@ export function accountStore(clients: {
 			}
 		},
 		deleteRow: (table, id) => goneIsDone(tables.deleteRow({ ...tableOf(table), rowId: id })),
-		setReads: (table, id, permissions) =>
-			goneIsDone(tables.updateRow({ ...tableOf(table), rowId: id, permissions })),
-		async setFounder(stationId, userId) {
-			await tables.updateRow({
-				...tableOf('stations'),
-				rowId: stationId,
-				data: { founderId: userId }
-			});
-		},
+		updateRow: (table, id, { data, permissions }) =>
+			goneIsDone(
+				tables.updateRow({
+					...tableOf(table),
+					rowId: id,
+					...(data ? { data } : {}),
+					...(permissions ? { permissions } : {})
+				})
+			),
 		deletePhoto: (id) => goneIsDone(files.deleteFile({ ...PHOTOS, fileId: id })),
 		setPhotoReads: (id, permissions) =>
 			goneIsDone(files.updateFile({ ...PHOTOS, fileId: id, permissions })),
-		async callerWatches() {
+		async callerWatches(after) {
 			const { rows } = await caller.tables.listRows({
 				...WATCHES,
-				queries: [Query.limit(PAGE)],
+				queries: [
+					Query.orderAsc('$id'),
+					Query.limit(PAGE),
+					...(after === null ? [] : [Query.cursorAfter(after)])
+				],
 				total: false
 			});
 			return rows;
 		},
-		deleteWatch: (id) => goneIsDone(tables.deleteRow({ ...WATCHES, rowId: id })),
+		deleteWatch: (id) => goneIsDone(caller.tables.deleteRow({ ...WATCHES, rowId: id })),
 		deletePresence: (userId) => goneIsDone(caller.presences.delete({ presenceId: userId })),
 		deleteUser: (userId) => goneIsDone(users.delete({ userId }))
 	};

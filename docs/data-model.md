@@ -15,7 +15,7 @@ holds an Appwrite id (36). Times are datetime columns.
 | `profiles` (row id = user id) | handle (3 to 20, a-z 0-9 _, unique), name (40), hue (0 to 359), ship (32), showPath | Fn `people` (/profiles) | any |
 | `notes` (row id made by the app, once per draft) | authorId, place (64), placeName (80), text (280), photoId?, editedAt? | Fn `notes` | any (sky place, public station); members (private station) |
 | `replies` | noteId, authorId, text (280) | Fn `notes` | same as its note |
-| `links` (row id fixed by what it joins, below) | fromNoteId, toNoteId? or toPlace? (64), authorId | Fn `notes` | same as the from note |
+| `links` (row id fixed by what it joins, below) | fromNoteId, toNoteId? or toPlace? (64), authorId (index `by_author`, for `/account`) | Fn `notes` | same as the from note |
 | `stations` (row id made by the app, once per draft) | name (40), place (64), model (32), hue (0 to 359), visibility (public, private), founderId | Fn `people` (/stations) | any (public); its members and invited people (private) |
 | `station_members` (row id fixed by station and person) | stationId, userId, role (founder, member, invited), joinedAt? | Fn `people` (/stations) | members of that station, and an invited person their own row (public); members and invited people (private) |
 | `letters` (envelope, row id made by the app, once per draft) | stationId, fromId, toId, opensAt, openedAt? | Fn `people` (/letters) | writer and recipient |
@@ -230,18 +230,20 @@ letter. There is no schedule: a letter opens when its recipient asks.
 
 POST JSON `{ "action": "delete" }`; the person is only the caller
 (`x-appwrite-user-id`), never the body. The app calls it with
-`deleteAccount()` (`src/lib/data/account.ts`). Answers 200 `{ deleted: true }`;
-400 `invalid` (problems.action) for any other body; 401 for a guest or a run
-without the caller's session; 500 `unknown` when a step fails (send it again).
+`deleteAccount()` (`src/lib/data/account.ts`). Answers 200 `{ deleted: true }`
+when everything is gone; 200 `{ more: true }` when a run stopped at its time
+budget with work left; 400 `invalid` (problems.action) for any other body; 401
+for a guest or a run without the caller's session; 500 `unknown` when a step
+fails (send it again).
 
 | Goes | Stays |
 |---|---|
 | your notes, every reply and link on them (others' too) and their photos | others' notes and replies elsewhere |
 | your replies, your links (a link from a note never written too), the reports you made | reports others made |
-| your watches and your presence | |
-| letters to you, and letters you sent that are not yet opened: envelope, body, photo | letters you sent that were already opened: they stay with their recipient, readable by them alone (your reads on the envelope, body and photo are taken off) |
+| your watches (only rows carrying your own delete right) and your presence | watches anyone else made, even ones you can read |
+| letters to you, and letters you sent that are not yet opened: envelope, body, photo | letters you sent that were already opened: they stay with their recipient, readable by them alone; your reads on the envelope, body and photo are taken off and the envelope's `fromId` becomes `_gone` (`NO_LONGER_HERE`) |
 | your member rows and invitations, as a leave or decline takes them (reads first, row after, then settled) | the stations others built |
-| a station you built that nobody else is in (invited people do not count): its board (notes at `st:<id>` with their replies, links and photos), its member rows, then the station row | a station you built that others are in: it passes to the member who joined it earliest (`joinedAt`), who becomes `founder` and its `founderId`, and every read is rewritten and settled as `/stations` does |
+| a station you built that nobody else is in (invited people do not count): its reads first, then its board (notes at `st:<id>` with their replies, links and photos), links to its place (`by_to_place`), everyone's watches on it, its member rows, and the station row last | a station you built that others are in: it passes to the member who joined it earliest (`joinedAt`), named in its `founderId` first, then their row becomes `founder`, and every read is rewritten and settled as `/stations` does. The new founder may then hold more than 3 founded (D-044) |
 | your profile, then your Appwrite account (Users API) | |
 
 Order, so a run cut short is finished by sending it again: the presence (best
@@ -250,22 +252,41 @@ watches, notes, replies, links, reports, letters, stations, the profile, and
 last the account. Each step finds its rows again by whose they are (author,
 reporter, writer, recipient, member, founder), and a row goes only after what
 hangs on it: a note after its replies, links and photo, a letter after its
-photo and body, a station after its board and member rows. A station being
-handed over gets its new founder's role first and its `founderId` after, so a
-cut between the two finds that founder again. Until the account goes the
-person can still sign in and send it again; once it has gone, a retry is
-refused as signed out, which `deleteAccount()` counts as done.
+photo and body (a kept letter's envelope changes last, in one write), a
+station after its board and member rows. A closing station's reads go before
+anything else of it, so a cut never leaves it readable by people whose rows
+are gone. A station handed over names its new founder in `founderId` before
+their row says `founder`; `/stations` goes by `founderId` for invite and
+leave, so in between the new founder already invites and cannot leave, and
+the next run sets their row (it finds the station by the leaver's own row,
+still `founder`).
+
+A run that is waited for (`async: false`) gets 30 s from Appwrite, whatever
+the function's own 60 s timeout. So `/account` stops before its next call
+once 20 s (`BUDGET_MS`) have gone and answers `{ more: true }`; stopping there
+is a cut of its own choosing, safe for the reasons above. `deleteAccount()`
+sends it again at once, up to 5 runs (`DELETE_ROUNDS`), and only then throws
+`unknown` (pressing Delete again finishes it).
 
 Watches and the presence carry no user id column, so the run finds them as
-the caller: with the run's user JWT (`x-appwrite-user-jwt`) it lists the
-watches the caller can read (only their own) and deletes the caller's
-presence. Everything else uses the run's key. Fn people's key gains
-`users.write` for the account itself (Users API `delete({ userId })`).
+the caller: with the run's user JWT (`x-appwrite-user-jwt`) it pages through
+the watches the caller can read (by `$id`, `cursorAfter`), keeps those whose
+permissions hold `delete("user:<caller>")`, as `watchPlace` writes them, and
+deletes those as the caller, so a public row someone planted is never touched.
+The presence is deleted as the caller too. Everything else uses the run's key.
+Fn people's key gains `users.write` for the account itself (Users API
+`delete({ userId })`).
+
+After the account has gone, its old session is refused: Appwrite answers 401
+`user_unauthorized` (checked by `tests/permissions/account.test.ts`). A run
+refused with 401 or 403 is read by `deleteAccount()` from your profile
+(readable by anyone): gone means the delete finished; still there means your
+session ended first, and it throws `signed-out` (sign in again to finish).
 
 Not reached: a photo uploaded but never attached to a note or letter (Appwrite
-cannot list a person's files without reading every file). A person no longer
-here has no profile, so the app names them as it names any missing profile
-("A traveller"); a letter whose writer has gone shows that name.
+cannot list a person's files without reading every file). A kept letter's
+writer `_gone` is not a user id, so `getProfiles` never asks for it and the app
+names it "Someone no longer here", as it does any writer whose profile has gone.
 
 ### Reading
 

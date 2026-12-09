@@ -19,5 +19,13 @@ describe('CreditsPanel', () => {
 		await expect
 			.element(panel.getByRole('link', { name: 'Codeberg' }))
 			.toHaveAttribute('href', 'https://codeberg.org/astronexus/hyg');
+		// HYG once, in its title
+		expect(panel.getByText(/HYG Database v4\.4/).elements()).toHaveLength(1);
+		await expect
+			.element(panel.getByRole('link', { name: 'CC BY-SA 4.0' }))
+			.toHaveAttribute('href', 'https://creativecommons.org/licenses/by-sa/4.0/');
+		expect(panel.getByText('Changed: converted for the web').elements()).toHaveLength(
+			CREDITS.ships.length + CREDITS.stations.length + 1
+		);
 	});
 });

@@ -83,6 +83,31 @@ describe('SearchField', () => {
 		await expect.element(box).toHaveValue('');
 	});
 
+	it('takes no / or Cmd/Ctrl+K while the page holds its keys (a dialog open, not flying)', async () => {
+		let allow = false;
+		const screen = await render(SearchField, props({ allowKeys: () => allow }));
+		const box = screen.getByRole('combobox');
+		(document.activeElement as HTMLElement | null)?.blur();
+		await userEvent.keyboard('{Control>}k{/Control}');
+		await userEvent.keyboard('/');
+		await expect.element(box).not.toHaveFocus();
+		allow = true;
+		await userEvent.keyboard('{Control>}k{/Control}');
+		await expect.element(box).toHaveFocus();
+	});
+
+	it('takes no Cmd/Ctrl+K from behind an open modal dialog', async () => {
+		const screen = await render(SearchField, props());
+		const modal = document.createElement('div');
+		modal.setAttribute('role', 'dialog');
+		modal.setAttribute('aria-modal', 'true');
+		document.body.append(modal);
+		(document.activeElement as HTMLElement | null)?.blur();
+		await userEvent.keyboard('{Control>}k{/Control}');
+		await expect.element(screen.getByRole('combobox')).not.toHaveFocus();
+		modal.remove();
+	});
+
 	it('holds the results under it', async () => {
 		const children = createRawSnippet(() => ({ render: () => '<div id="found">results</div>' }));
 		const screen = await render(SearchField, props({ children }));

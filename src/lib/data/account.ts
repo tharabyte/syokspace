@@ -3,6 +3,7 @@ import { account, functions } from './client.ts';
 import { DataError, toDataError } from './errors.ts';
 import { readExecution } from './execution.ts';
 import { FUNCTIONS, PEOPLE_PATHS } from './ids.ts';
+import { getProfile } from './profiles.ts';
 
 // Signing in and out. Both ways in (Google and an email link) come back to
 // AUTH_PATH with a userId and a secret, which finishSignIn turns into a
@@ -69,6 +70,34 @@ export async function signOut(): Promise<void> {
 	}
 }
 
+/** Runs of Fn people /account one delete sends at most, each up to its time budget. */
+export const DELETE_ROUNDS = 5;
+
+/** Who this page last saw deleting, for a retry once their session has gone. */
+let deleting: string | null = null;
+
+/** Your user id, while your session lasts; else the one this page saw start deleting. */
+async function whoIsDeleting(): Promise<string | null> {
+	try {
+		deleting = (await account.get()).$id;
+	} catch (e) {
+		const error = toDataError(e);
+		if (error.code !== 'not-signed-in' && error.code !== 'not-allowed') throw error;
+	}
+	return deleting;
+}
+
+/**
+ * A run refused for want of a session (401, 403): your account went (a deleted
+ * user's session is refused) or your session ended. Your profile, readable by
+ * anyone, tells which: gone means done; still there means signed out.
+ */
+async function afterRefusal(error: DataError, me: string | null): Promise<void> {
+	if (error.code !== 'not-signed-in' && error.code !== 'not-allowed') throw error;
+	if (me && (await getProfile(me)) === null) return;
+	throw new DataError('signed-out', { cause: error });
+}
+
 /**
  * Deletes your account and what goes with it, for good (Fn people at
  * /account, D-044): your notes and all on them, your replies, links, reports,
@@ -76,24 +105,32 @@ export async function signOut(): Promise<void> {
  * place in stations (a station of yours passes to its earliest member, or
  * closes when nobody else is in), your profile, then the account itself, so
  * this session ends with it. Letters you wrote that were already opened stay
- * with their recipient. A run cut short (DataError with outcomeUnknown) is
- * finished by calling this again; once the account is gone a retry is
- * refused as signed out, which counts as done.
+ * with their recipient, their writer NO_LONGER_HERE.
+ *
+ * One run works up to about 20 s and answers more when work is left; this
+ * sends it again at once, up to DELETE_ROUNDS runs. Resolves once the account
+ * is gone. Throws DataError 'signed-out' when your session ended first (sign
+ * in again to finish), or 'unknown' / 'offline' (outcomeUnknown) when it
+ * stopped part way: calling this again finishes it.
  */
 export async function deleteAccount(): Promise<void> {
-	let run;
-	try {
-		run = await functions.createExecution({
-			functionId: FUNCTIONS.people,
-			xpath: PEOPLE_PATHS.account,
-			body: JSON.stringify({ action: 'delete' }),
-			method: ExecutionMethod.POST,
-			async: false
-		});
-	} catch (e) {
-		const error = toDataError(e);
-		if (error.code === 'not-signed-in') return;
-		throw error;
+	const me = await whoIsDeleting();
+	for (let round = 0; round < DELETE_ROUNDS; round++) {
+		let answer: { deleted?: unknown; more?: unknown };
+		try {
+			const run = await functions.createExecution({
+				functionId: FUNCTIONS.people,
+				xpath: PEOPLE_PATHS.account,
+				body: JSON.stringify({ action: 'delete' }),
+				method: ExecutionMethod.POST,
+				async: false
+			});
+			answer = readExecution(run) as typeof answer;
+		} catch (e) {
+			return afterRefusal(toDataError(e), me);
+		}
+		if (answer.deleted === true) return;
+		if (answer.more !== true) throw new DataError('unknown', { cause: answer });
 	}
-	readExecution(run);
+	throw new DataError('unknown', { cause: `still more after ${DELETE_ROUNDS} rounds` });
 }

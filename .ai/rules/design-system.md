@@ -56,11 +56,11 @@ has its link and the sync steps. The repo holds copies, never forks.
 ## Inventory
 | Component | What it is |
 |---|---|
-| `Icon` | Lucide line icon by name, or the filled spark; the only Lucide import (stations: `station` hexagon; letters: `letter`, `letterOpen`, `lock`; `plus`, `next`, `down`, `calendar`; settings: `settings` gear, `keyboard`, `book`, `signIn`, `signOut`, `music`, `skip`) |
+| `Icon` | Lucide line icon by name, or the filled spark; the only Lucide import (stations: `station` hexagon; letters: `letter`, `letterOpen`, `lock`; `plus`, `next`, `down`, `calendar`; settings: `settings` gear, `keyboard`, `book`, `signIn`, `signOut`, `music`, `skip`, `muted`) |
 | `Brand` | `sk-brand`: the spark and the word, a link home; `onclick` takes a plain click (flies home) and leaves the link for no-JS and new tabs |
 | `Button` | `sk-btn` with `variant` (primary, ghost, glass, quiet, danger, quiet-danger: Delete my account), `size`, `block`; a glass button with `aria-pressed` true shows on (Notes while the feed is open) |
 | `IconButton` | `sk-iconbtn`: one icon, an `aria-label`, `glass`, `on`, `disabled` and a dot for something new; `pressed` sets `aria-pressed` and turns it gold (`sk-iconbtn--on`: watching, music on) |
-| `TopBar` | `sk-top`: `arrive` (brand, and Sign in when `onSignIn` is given) or `fly` (brand, search, Notes, Take me somewhere, sound, Settings, you; Settings is there for guests too); `search` takes the live field, `notesOn` presses Notes; `onHome` makes the brand fly home |
+| `TopBar` | `sk-top`: `arrive` (brand, and Sign in when `onSignIn` is given) or `fly` (brand, search, Notes, Take me somewhere, sound, Settings, you; Settings is there for guests too); `search` takes the live field, `notesOn` presses Notes; `onHome` makes the brand fly home; `muted` turns the sound button into Sound muted, unmute (the muted icon, not a toggle) |
 | `WhereCard` | `sk-where`: the nearest place and one second line |
 | `FlightPad` | `sk-flight`: throttle gauge (a slider: drag or arrow keys), mode in words, reading, Stop |
 | `Stick` | `sk-stick`: touch thumb stick, reports x and y in -1..1 while held, 0, 0 on release |
@@ -92,5 +92,5 @@ has its link and the sync steps. The repo holds copies, never forks.
 | `SettingsGroup` | `sk-set`: an `h3` heading (`sk-set__title`) over one tinted list (`sk-set__list`) of `Toggle`s, `Row`s and `sk-set__item` controls (Detail), an optional `sk-set__hint` (text or snippet; `hintDesktop` shows it on desktop only) and a quiet `sk-set__more` button (`more.danger` for Delete my account); `list={false}` for content with its own layout (`KeyList`); `label` names a group with no heading |
 | `NowPlaying` | `sk-playing`: under the Music switch, the track and who made it, and Next |
 | `KeyList` | `sk-keys`: a `dl` of what each key, button or gesture does on one device; keys as `sk-kbd sk-kbd--cap`, gestures as `sk-keys__gesture` |
-| `Credit` | `sk-credit`: what we used, who made it and where from (a plain link), and its licence (`sk-credit__licence`) |
+| `Credit` | `sk-credit`: what we used, who made it and where from (a plain link), `changed` a quiet line that we converted it, and its licence (`sk-credit__licence`, a link to its text with `licenceHref`) |
 | `Bullets` | `sk-bullets`: a short plain list with dots; `danger` dots for what will be removed |

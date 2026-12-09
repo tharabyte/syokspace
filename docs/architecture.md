@@ -206,8 +206,10 @@ the same side panel with Back (`Side` `{ kind: 'settings', step }` in
 `state/panels.svelte.ts`); Your profile (9.3) and Delete my account (9.5) are
 dialogs over it.
 - **Sound**: Music with the track and Next (`NowPlaying`, only while Music is
-  on), Sound effects, and on desktop a line that M mutes all. The top bar's
-  Sound button still turns Music on and off.
+  on), Sound effects, and on desktop a line that M mutes all. While all sound
+  is muted (remembered), a Muted line with Unmute comes first, and the top
+  bar's sound button shows muted and unmutes on a tap; otherwise it turns Music
+  on and off. Phones have no top bar sound button, so Settings is their way back.
 - **You** (signed in only): your profile with Edit (`ProfileDialog` with
   `edit`, saving through `Session.saveProfile`; a taken handle is said on the
   handle field), your ship (by name, opens nothing until the hangar), Watched
@@ -220,6 +222,11 @@ dialogs over it.
   handle typed. Your ship leaves the sky first; `Session.deleteAccount` signs
   out locally on success. A run cut short says it may have gone and Delete
   tries again; a retry refused as signed out counts as done (`data/account.ts`).
+  Before it runs, `Session` marks the delete on the device
+  (`syokspace:deleting:<user id>`) and clears the mark once done. Signed in
+  again with the mark and no profile (a run cut after the profile went),
+  `Session.unfinishedDelete` is set and a Finish deleting your account dialog
+  (one step, no handle; or Sign out) shows in place of Who is flying?.
 - **Display**: Detail (`sky.setDetail`, Auto/Low/High; a line says when Auto
   stays low on a software renderer), and two switches remembered on the device
   for when you arrive (`DisplayPrefs` in `state/settings.svelte.ts`:
@@ -227,11 +234,14 @@ dialogs over it.
   off, signed in only). Nothing reads them yet.
 - **Help**: Controls (opens on the tab for the input used last, else a coarse
   pointer opens Touch) and Credits, typed in `src/lib/credits.ts` from
-  `docs/credits/` (a test fails if a row in those docs is missing).
+  `docs/credits/` (a test fails if a row in those docs is missing). Each
+  licence links to its text (`licenceHref`); the models and the HYG star files
+  say they were converted for the web, as CC BY and CC BY-SA ask.
 - **Keys** (`src/lib/keys.ts`): F flies to the open place (none when you are
   beside it), H home to the Sun, M mutes all (with a toast), / and Cmd/Ctrl+K
-  go to search. None fires while typing in a field, on a held key, with Alt,
-  while a dialog is open or before the sky is flying. The brand stays a link
+  go to search. None fires while typing in a field, on a held key, with Shift
+  (bar /) or Alt, while a modal dialog is open (`modalOpen`) or before the sky
+  is flying; the search field's own / and Cmd/Ctrl+K take the same guards. The brand stays a link
   home for no-JS and flies home on a plain click. Fly here in the place and
   station panel feet does what F does.
 

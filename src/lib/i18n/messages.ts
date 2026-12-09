@@ -508,6 +508,10 @@ export const messages = {
 	mutesAllSound: (key: string) => `${key} mutes all sound.`,
 	soundMuted: 'Sound muted. Press M to hear it again.',
 	soundUnmuted: 'Sound on.',
+	soundMutedUnmute: 'Sound muted, unmute',
+	muted: 'Muted',
+	mutedSub: 'Music and sound effects are silent.',
+	unmute: 'Unmute',
 	edit: 'Edit',
 	editProfile: 'Edit your profile',
 	yourShip: 'Your ship',
@@ -570,6 +574,7 @@ export const messages = {
 		"syokspace is made from other people's work. Past the catalogues, the sky is generated.",
 	theSky: 'The sky',
 	ships: 'Ships',
+	changedForWeb: 'Changed: converted for the web',
 	typeAndIcons: 'Type and icons',
 
 	// watched places (9.4)
@@ -615,6 +620,11 @@ export const messages = {
 	deleting: 'Deleting',
 	accountNotDeleted: 'Your account was not deleted. Try again.',
 	accountMaybeDeleted: 'We could not tell if your account was deleted. Try again.',
+	deleteSignedOut: 'You were signed out. Sign in again to finish.',
+	finishDeleteTitle: 'Finish deleting your account',
+	finishDeleteBody:
+		'Deleting your account stopped part way. Finish to delete what is left and sign out.',
+	finishDeleting: 'Finish deleting',
 	accountDeleted: 'Your account is deleted. You are flying as a guest.',
 
 	// fly here (3.1, 3.8, 6.1)

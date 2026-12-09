@@ -9,7 +9,7 @@
 	import { canWriteAt, stationIdOf, stationPlace } from '#lib/station.ts';
 	import { STATIONS_FOUNDED_MAX } from '#lib/limits.ts';
 	import { SUN_KEY } from '#lib/engine/places.ts';
-	import { shortcut } from '#lib/keys.ts';
+	import { modalOpen, shortcut } from '#lib/keys.ts';
 	import ConfirmDialog from '#lib/screens/ConfirmDialog.svelte';
 	import ControlsPanel from '#lib/screens/ControlsPanel.svelte';
 	import CreditsPanel from '#lib/screens/CreditsPanel.svelte';
@@ -382,8 +382,7 @@
 	/** F, H and M while flying (/ and Cmd/Ctrl+K are the search field's); never while typing or in a dialog. */
 	function keys(e: KeyboardEvent) {
 		const key = shortcut(e);
-		if (!key || key === 'search' || sky?.phase !== 'flying') return;
-		if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+		if (!key || key === 'search' || sky?.phase !== 'flying' || modalOpen()) return;
 		if (key === 'fly-here') {
 			if (!flyHereKey) return;
 			e.preventDefault();
@@ -393,9 +392,14 @@
 			flyHome();
 		} else {
 			e.preventDefault();
-			mute.toggle();
-			notes.say(mute.muted ? messages.soundMuted : messages.soundUnmuted);
+			toggleMute();
 		}
+	}
+
+	/** M, or Unmute: all sound off or back, said in a toast. */
+	function toggleMute() {
+		mute.toggle();
+		notes.say(mute.muted ? messages.soundMuted : messages.soundUnmuted);
 	}
 
 	/**
@@ -647,12 +651,21 @@
 		});
 	}
 
+	/** A delete cut short after your profile went: finished in one step, in place of naming. */
+	const finishing = $derived(
+		session.unfinishedDelete
+			? new DeleteAccount('', () => session.deleteAccount(), { finish: true })
+			: null
+	);
+
 	async function confirmDelete(flow: DeleteAccount) {
-		if (!(await flow.confirm())) return;
+		const done = await flow.confirm();
+		// signed out part way: a guest now, told to sign in again to finish
+		if (!done && session.status !== 'guest') return;
 		deleting = null;
 		panels.closeSide();
 		notes.signedOut();
-		notes.say(messages.accountDeleted);
+		notes.say(done ? messages.accountDeleted : (flow.error ?? messages.deleteSignedOut));
 	}
 
 	function openSignIn() {
@@ -1019,6 +1032,8 @@
 			<SettingsPanel
 				music={{ on: music.on, title: music.title, author: music.author }}
 				effects={sound.on}
+				muted={mute.muted}
+				onUnmute={toggleMute}
 				me={profile
 					? {
 							name: profile.name,
@@ -1057,7 +1072,13 @@
 {/snippet}
 
 {#snippet findBar()}
-	<FindBar {search} {phone} listboxId={FIND_ID} onPick={found} />
+	<FindBar
+		{search}
+		{phone}
+		listboxId={FIND_ID}
+		allowKeys={() => sky?.phase === 'flying'}
+		onPick={found}
+	/>
 {/snippet}
 
 {#snippet findSheet()}
@@ -1187,7 +1208,8 @@
 				onWrite={() => notes.startWrite()}
 				youNew={updates.fresh}
 				soundOn={music.on}
-				onSound={() => music.toggle()}
+				muted={mute.muted}
+				onSound={() => (mute.muted ? toggleMute() : music.toggle())}
 				onSettings={openSettings}
 				onYou={you}
 				onHome={flyHome}
@@ -1215,7 +1237,23 @@
 			/>
 		{/if}
 
-		{#if skyUp && askName && session.me}
+		{#if skyUp && askName && finishing}
+			{@const flow = finishing}
+			<div class="cover over">
+				<DeleteAccountDialog
+					finish
+					step={2}
+					handle=""
+					matches
+					busy={flow.busy || leaving.busy}
+					error={flow.error ?? leaving.error}
+					onContinue={() => {}}
+					onConfirm={() => void confirmDelete(flow)}
+					onCancel={() => {}}
+					onSignOut={signOut}
+				/>
+			</div>
+		{:else if skyUp && askName && session.me}
 			<div class="cover over">
 				<ProfileDialog
 					name={session.me.name}

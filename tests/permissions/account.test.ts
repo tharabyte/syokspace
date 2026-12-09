@@ -15,6 +15,7 @@ import {
 	type Models
 } from 'node-appwrite';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { NO_LONGER_HERE } from '../../src/lib/data/ids.ts';
 import { ENDPOINT, KEY, PROJECT, RUN, canRead, refused, where, world, type Person } from './m6.ts';
 
 // Deleting an account (Fn people at /account, D-044, docs/data-model.md
@@ -54,7 +55,11 @@ describe.skipIf(!KEY)('deleting an account (needs APPWRITE_API_KEY)', () => {
 		rinReply: '',
 		link: '',
 		watch: '',
-		report: ''
+		report: '',
+		planted: '',
+		closing: '',
+		closingLink: '',
+		closingWatch: ''
 	};
 
 	const presencesOf = (who: Person) =>
@@ -143,6 +148,35 @@ describe.skipIf(!KEY)('deleting an account (needs APPWRITE_API_KEY)', () => {
 			permissions: [Permission.read(Role.user(ana.id)), Permission.delete(Role.user(ana.id))]
 		});
 		made.watch = watch.$id;
+		// a watch Rin made readable by anyone: Ana can read it, but it is not hers to delete
+		const planted = await rin.tables.createRow({
+			...where.watches,
+			rowId: ID.unique(),
+			data: { place: 'star:91262' },
+			permissions: [Permission.read(Role.any()), Permission.delete(Role.user(rin.id))]
+		});
+		made.planted = planted.$id;
+
+		// a public station only Ana is in, with a link from Rin's note to its place and Rin's watch on it
+		// (a link to a station's place needs one of its people: Rin joins, links, then leaves)
+		made.closing = await w.found(ana, 'public');
+		ok(await w.stations(ana, { action: 'invite', stationId: made.closing, userId: rin.id }));
+		ok(await w.stations(rin, { action: 'accept', stationId: made.closing }));
+		const linked = await w.notes(rin, {
+			action: 'link',
+			fromNoteId: made.rinNote,
+			toPlace: `st:${made.closing}`
+		});
+		ok(linked);
+		made.closingLink = (linked.body.link as Models.DefaultRow).$id;
+		ok(await w.stations(rin, { action: 'leave', stationId: made.closing }));
+		const onClosing = await rin.tables.createRow({
+			...where.watches,
+			rowId: ID.unique(),
+			data: { place: `st:${made.closing}` },
+			permissions: [Permission.read(Role.user(rin.id)), Permission.delete(Role.user(rin.id))]
+		});
+		made.closingWatch = onClosing.$id;
 		await presencesOf(ana).upsert({
 			presenceId: ana.id,
 			status: 'flying',
@@ -178,6 +212,10 @@ describe.skipIf(!KEY)('deleting an account (needs APPWRITE_API_KEY)', () => {
 	}, SETUP_MS);
 
 	afterAll(async () => {
+		if (made.planted)
+			await w.serverTables
+				.deleteRow({ ...where.watches, rowId: made.planted })
+				.catch(() => undefined);
 		await w.cleanUp();
 	}, SETUP_MS);
 
@@ -256,7 +294,8 @@ describe.skipIf(!KEY)('deleting an account (needs APPWRITE_API_KEY)', () => {
 	it('her opened letter stays with Rin, readable by Rin alone', async () => {
 		const envelope = await rowOf(where.letters, made.opened);
 		const body = await rowOf(where.bodies, made.opened);
-		expect(envelope).toMatchObject({ fromId: ana.id, toId: rin.id });
+		// her id could come back as someone else's: the letter names nobody who can sign in
+		expect(envelope).toMatchObject({ fromId: NO_LONGER_HERE, toId: rin.id });
 		expect(sorted(envelope!.$permissions)).toEqual(readsOf(rin.id));
 		expect(sorted(body!.$permissions)).toEqual(readsOf(rin.id));
 		expect(await canRead(rin, where.letters, made.opened)).toBe(true);
@@ -292,8 +331,20 @@ describe.skipIf(!KEY)('deleting an account (needs APPWRITE_API_KEY)', () => {
 		expect(e.code).toBe(404);
 	});
 
-	it('her old session can no longer run anything', async () => {
+	it('a watch she could read but did not make stays', async () => {
+		expect(await rowOf(where.watches, made.planted)).not.toBeNull();
+	});
+
+	it('her station nobody else was in is closed, with the link to its place and Rin’s watch on it', async () => {
+		expect(await rowOf(where.stations, made.closing)).toBeNull();
+		expect(await rowOf(where.links, made.closingLink)).toBeNull();
+		expect(await rowOf(where.watches, made.closingWatch)).toBeNull();
+		expect(await rowOf(where.notes, made.rinNote)).not.toBeNull();
+	});
+
+	// What deleteAccount() in src/lib/data/account.ts reads as "gone" once the profile is gone.
+	it('her old session is refused as Appwrite refuses a deleted user: 401 user_unauthorized', async () => {
 		const e = await refused(w.account(ana, { action: 'delete' }));
-		expect([401, 403]).toContain(e.code);
+		expect({ code: e.code, type: e.type }).toEqual({ code: 401, type: 'user_unauthorized' });
 	});
 });

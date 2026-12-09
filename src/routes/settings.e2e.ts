@@ -90,6 +90,9 @@ test('F flies to the open place, H and the brand fly home, M mutes', async ({ pa
 	await expect(star.getByRole('button', { name: 'Fly here' })).toBeVisible();
 
 	const banner = page.getByRole('status').filter({ hasText: 'Autopilot engaged' });
+	// not with Shift held
+	await page.keyboard.press('Shift+F');
+	await expect(banner).toHaveCount(0);
 	await page.keyboard.press('f');
 	await expect(banner).toHaveText('Autopilot engaged. Heading to Betelgeuse. Stop');
 	// home turns back only once you have left it (at the Sun, you are already there)
@@ -144,4 +147,42 @@ test('Delete my account takes two steps and your handle, then you fly as a guest
 	// a guest again: Settings offers Sign in
 	const again = await openSettings(page);
 	await expect(again.getByRole('button', { name: /Sign in/ })).toBeVisible();
+});
+
+test('muted shows in the top bar and in Settings, and either unmutes', async ({ page }) => {
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await stubAppwrite(page);
+	await startFlying(page);
+	await page.keyboard.press('m');
+	const unmute = page.getByRole('button', { name: 'Sound muted, unmute' });
+	await expect(unmute).toBeVisible();
+	await unmute.click();
+	await expect(page.getByRole('status').filter({ hasText: 'Sound on.' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Sound', exact: true })).toBeVisible();
+
+	await page.keyboard.press('m');
+	const sound = (await openSettings(page)).getByRole('region', { name: 'Sound' });
+	await expect(sound.getByText('Music and sound effects are silent.')).toBeVisible();
+	await sound.getByRole('button', { name: 'Unmute' }).click();
+	await expect(sound.getByText('Music and sound effects are silent.')).toBeHidden();
+	await expect(unmute).toBeHidden();
+});
+
+test('a delete cut short after the profile went is finished, not named', async ({ page }) => {
+	const appwrite = await stubAppwrite(page, { signedIn: true });
+	// the last run stopped after your profile went
+	appwrite.state.tables.profiles = appwrite.state.tables.profiles.filter((p) => p.$id !== 'u1');
+	await page.addInitScript(() => localStorage.setItem('syokspace:deleting:u1', 'on'));
+	await page.goto('/');
+
+	// signed in with no profile: this asks in place of Who is flying?
+	const dialog = page.getByRole('dialog', { name: 'Finish deleting your account' });
+	await expect(dialog).toBeVisible({ timeout: 60_000 });
+	await expect(page.getByRole('dialog', { name: 'Who is flying?' })).toHaveCount(0);
+	await dialog.getByRole('button', { name: 'Finish deleting' }).click();
+	await expect(dialog).toBeHidden();
+	// a guest at the start, as anyone signed out
+	await expect(page.getByRole('button', { name: 'Start flying' })).toBeVisible();
+	expect(appwrite.state.signedIn).toBe(false);
+	expect(await page.evaluate(() => localStorage.getItem('syokspace:deleting:u1'))).toBe('');
 });

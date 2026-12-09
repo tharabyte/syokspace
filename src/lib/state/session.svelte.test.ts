@@ -3,6 +3,7 @@ import type { Me } from '#lib/data/account.ts';
 import { DataError } from '#lib/data/errors.ts';
 import type { ProfileRow } from '#lib/data/types.ts';
 import type { ProfileInput } from '#lib/profile.ts';
+import { memoryStorage } from './device.ts';
 import { Session, type SessionDeps } from './session.svelte.ts';
 
 const rin: Me = { id: 'u1', name: 'Rin Tan', email: 'rin@example.com' };
@@ -145,6 +146,89 @@ describe('Session.deleteAccount', () => {
 		expect(await session.deleteAccount()).toBe('unknown');
 		expect(session.status).toBe('ready');
 		expect(session.profile?.handle).toBe('rin_tan');
+	});
+});
+
+describe('a delete cut short', () => {
+	const KEY = 'syokspace:deleting:u1';
+
+	it('is remembered on the device before it runs, and forgotten once done', async () => {
+		const storage = memoryStorage();
+		let marked: string | null = null;
+		const deps = fakes({
+			currentUser: vi.fn(() => Promise.resolve(rin)),
+			getProfile: vi.fn(() => Promise.resolve(row())),
+			deleteAccount: vi.fn(() => {
+				marked = storage.get(KEY);
+				return Promise.resolve();
+			})
+		});
+		const session = new Session(deps, storage);
+		await session.check();
+		expect(await session.deleteAccount()).toBeNull();
+		expect(marked).toBe('on');
+		expect(storage.get(KEY) || null).toBeNull();
+	});
+
+	it('stays remembered when the run did not finish', async () => {
+		const storage = memoryStorage();
+		const session = new Session(
+			fakes({
+				currentUser: vi.fn(() => Promise.resolve(rin)),
+				getProfile: vi.fn(() => Promise.resolve(row())),
+				deleteAccount: vi.fn(() => Promise.reject(new DataError('unknown')))
+			}),
+			storage
+		);
+		await session.check();
+		expect(await session.deleteAccount()).toBe('unknown');
+		expect(storage.get(KEY)).toBe('on');
+	});
+
+	it('is a guest when the delete signed you out, keeping the mark to finish next time', async () => {
+		const storage = memoryStorage();
+		const session = new Session(
+			fakes({
+				currentUser: vi.fn(() => Promise.resolve(rin)),
+				getProfile: vi.fn(() => Promise.resolve(row())),
+				deleteAccount: vi.fn(() => Promise.reject(new DataError('signed-out')))
+			}),
+			storage
+		);
+		await session.check();
+		expect(await session.deleteAccount()).toBe('signed-out');
+		expect(session.status).toBe('guest');
+		expect(session.me).toBeNull();
+		expect(storage.get(KEY)).toBe('on');
+	});
+
+	it('asks to finish deleting, not who is flying, when you come back with no profile', async () => {
+		const deps = fakes({ currentUser: vi.fn(() => Promise.resolve(rin)) });
+		const session = new Session(deps, memoryStorage({ [KEY]: 'on' }));
+		await session.check();
+		expect(session.status).toBe('naming');
+		expect(session.unfinishedDelete).toBe(true);
+		expect(await session.deleteAccount()).toBeNull();
+		expect(session.unfinishedDelete).toBe(false);
+		expect(session.status).toBe('guest');
+	});
+
+	it("asks who is flying as ever when no delete was cut short, or the mark is someone else's", async () => {
+		const deps = fakes({ currentUser: vi.fn(() => Promise.resolve(rin)) });
+		const session = new Session(deps, memoryStorage({ 'syokspace:deleting:u2': 'on' }));
+		await session.check();
+		expect(session.status).toBe('naming');
+		expect(session.unfinishedDelete).toBe(false);
+	});
+
+	it('does not ask to finish while you still have a profile', async () => {
+		const deps = fakes({
+			currentUser: vi.fn(() => Promise.resolve(rin)),
+			getProfile: vi.fn(() => Promise.resolve(row()))
+		});
+		const session = new Session(deps, memoryStorage({ [KEY]: 'on' }));
+		await session.check();
+		expect(session.unfinishedDelete).toBe(false);
 	});
 });
 

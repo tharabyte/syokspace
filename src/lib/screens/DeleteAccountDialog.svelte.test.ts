@@ -73,4 +73,24 @@ describe('DeleteAccountDialog', () => {
 		await userEvent.keyboard('{Escape}');
 		expect(p.onCancel).toHaveBeenCalledOnce();
 	});
+
+	it('finishes a delete cut short: no steps, no handle, Finish deleting or Sign out', async () => {
+		const onSignOut = vi.fn();
+		const p = props({ step: 2, finish: true, handle: '', matches: true, onSignOut });
+		const screen = await render(DeleteAccountDialog, p);
+		const dialog = screen.getByRole('dialog', { name: 'Finish deleting your account' });
+		await expect
+			.element(
+				dialog.getByText(
+					'Deleting your account stopped part way. Finish to delete what is left and sign out.'
+				)
+			)
+			.toBeVisible();
+		await expect.element(dialog.getByText(/Step/)).not.toBeInTheDocument();
+		await expect.element(dialog.getByRole('textbox')).not.toBeInTheDocument();
+		await dialog.getByRole('button', { name: 'Finish deleting' }).click();
+		expect(p.onConfirm).toHaveBeenCalledOnce();
+		await dialog.getByRole('button', { name: 'Sign out' }).click();
+		expect(onSignOut).toHaveBeenCalledOnce();
+	});
 });

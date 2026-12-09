@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { CREDITS, creditParts, type CreditItem } from './credits.ts';
+import { CREDITS, creditParts, licenceHref, type CreditItem } from './credits.ts';
 
 // Every row of docs/credits is shown in Credits (Settings, Help): a row added
 // to a doc and not here fails.
@@ -49,7 +49,10 @@ describe('credits', () => {
 		const sources = rows('data.md');
 		expect(sources.length).toBeGreaterThan(0);
 		for (const [, source, shown, licence] of sources) {
-			const credit = CREDITS.sky.find((c) => c.by === shown);
+			// the credit as shown: the work's name over the rest of it, each once
+			const credit = CREDITS.sky.find(
+				(c) => c.by === shown || [' by ', ', '].some((join) => `${c.what}${join}${c.by}` === shown)
+			);
 			expect(credit, `${shown} is credited`).toBeDefined();
 			expect(credit?.licence).toBe(licence);
 			const href = hrefIn(source);
@@ -67,5 +70,33 @@ describe('credits', () => {
 		]);
 		const hyg = CREDITS.sky[0];
 		expect(creditParts(hyg)[0]).toBe('Stars');
+	});
+
+	it('says each fact once: no credit repeats its title in its line', () => {
+		for (const c of Object.values(CREDITS).flat())
+			for (const part of creditParts(c))
+				if (typeof part === 'string') expect(part, c.what).not.toContain(c.what);
+		expect(creditParts(CREDITS.sky[0])).toContain('David Nash (astronexus)');
+	});
+
+	it('links each licence to its text', () => {
+		expect(licenceHref('CC BY 4.0')).toBe('https://creativecommons.org/licenses/by/4.0/');
+		expect(licenceHref('CC BY-SA 4.0')).toBe('https://creativecommons.org/licenses/by-sa/4.0/');
+		expect(licenceHref('CC0')).toBe('https://creativecommons.org/publicdomain/zero/1.0/');
+		expect(licenceHref('GPL-2.0 or later (data used as published)')).toBe(
+			'https://www.gnu.org/licenses/old-licenses/gpl-2.0.html'
+		);
+		expect(licenceHref('SIL Open Font License 1.1')).toBe('https://openfontlicense.org/');
+		expect(licenceHref('ISC')).toBe('https://opensource.org/license/isc-license-txt');
+		expect(licenceHref('Free to use')).toBeUndefined();
+		for (const c of Object.values(CREDITS).flat())
+			if (/^(CC|GPL)/.test(c.licence)) expect(licenceHref(c.licence), c.what).toBeDefined();
+	});
+
+	it('says the models and the HYG star files were changed, as CC BY and CC BY-SA ask', () => {
+		for (const c of [...CREDITS.ships, ...CREDITS.stations, CREDITS.sky[0]])
+			expect(c.changed, c.what).toBe(true);
+		for (const c of [...CREDITS.music, ...CREDITS.type, ...CREDITS.sky.slice(1)])
+			expect(c.changed, c.what).toBeFalsy();
 	});
 });

@@ -13,6 +13,7 @@ const me = {
 const props = (over: Record<string, unknown> = {}) => ({
 	music: { on: true, title: 'Somnium', author: 'Adiutorium' },
 	effects: false,
+	muted: false,
 	me,
 	detail: 'auto' as const,
 	software: false,
@@ -21,6 +22,7 @@ const props = (over: Record<string, unknown> = {}) => ({
 	onMusic: vi.fn(),
 	onNext: vi.fn(),
 	onEffects: vi.fn(),
+	onUnmute: vi.fn(),
 	onEdit: vi.fn(),
 	onWatched: vi.fn(),
 	onSignOut: vi.fn(),
@@ -66,6 +68,23 @@ describe('SettingsPanel', () => {
 		expect(hint.classList.contains('sk-desktop-only')).toBe(true);
 		expect(hint.textContent?.trim()).toBe('M mutes all sound.');
 		expect(hint.querySelector('.sk-kbd')?.textContent).toBe('M');
+	});
+
+	it('says when all sound is muted, first in Sound, with Unmute', async () => {
+		const p = props({ muted: true });
+		const screen = await render(SettingsPanel, p);
+		const sound = screen.getByRole('region', { name: 'Sound' });
+		const first = sound.element().querySelector('.sk-set__list > *');
+		expect(first?.textContent).toContain('Muted');
+		await expect.element(sound.getByText('Music and sound effects are silent.')).toBeVisible();
+		await sound.getByRole('button', { name: 'Unmute' }).click();
+		expect(p.onUnmute).toHaveBeenCalledOnce();
+	});
+
+	it('has no Muted line while sound plays', async () => {
+		const screen = await render(SettingsPanel, props());
+		await expect.element(screen.getByText('Muted', { exact: true })).not.toBeInTheDocument();
+		await expect.element(screen.getByRole('button', { name: 'Unmute' })).not.toBeInTheDocument();
 	});
 
 	it('shows no track while music is off', async () => {

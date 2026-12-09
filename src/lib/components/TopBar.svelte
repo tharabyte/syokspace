@@ -21,6 +21,8 @@
 				notesOn?: boolean;
 				/** Music is on: Sound shows pressed. */
 				soundOn?: boolean;
+				/** All sound is muted (M): the sound button says so, and unmutes. */
+				muted?: boolean;
 				/** The live search field (SearchField); without it the field is drawn but inert. */
 				search?: Snippet;
 				onNotes: () => void;
@@ -89,14 +91,24 @@
 						{messages.takeMeSomewhere}
 					</span>
 				</Button>
-				<IconButton
-					icon="sound"
-					variant="glass"
-					class="sk-tablet-up"
-					label={messages.sound}
-					pressed={props.soundOn ?? false}
-					onclick={props.onSound}
-				/>
+				{#if props.muted}
+					<IconButton
+						icon="muted"
+						variant="glass"
+						class="sk-tablet-up"
+						label={messages.soundMutedUnmute}
+						onclick={props.onSound}
+					/>
+				{:else}
+					<IconButton
+						icon="sound"
+						variant="glass"
+						class="sk-tablet-up"
+						label={messages.sound}
+						pressed={props.soundOn ?? false}
+						onclick={props.onSound}
+					/>
+				{/if}
 				<IconButton
 					icon="settings"
 					variant="glass"

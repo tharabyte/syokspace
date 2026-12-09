@@ -6,6 +6,7 @@ export type IconName =
 	| 'ship'
 	| 'notes'
 	| 'sound'
+	| 'muted'
 	| 'user'
 	| 'pause'
 	| 'pen'
